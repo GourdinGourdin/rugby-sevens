@@ -4,11 +4,12 @@
   const R = globalThis.Rugby;
   const { Game, Renderer, Audio, UI, Save } = R;
   const canvas = document.getElementById('game');
-  const renderer = new Renderer(canvas);
+  // 3D (three.js) when WebGL is available, else the 2D canvas renderer
+  const renderer = R.Renderer3D ? R.Renderer3D.create(canvas, Renderer) : new Renderer(canvas);
   const audio = new Audio();
   const $ = (id) => document.getElementById(id);
 
-  // mode: 'menu' (screens over a CPU demo), 'game' (a match), 'pint' (mini-game)
+  // mode: 'menu' (screens over an exhibition match), 'game' (a match), 'pint' (mini-game)
   let game = null, paused = false, mode = 'menu', endShown = false, lastMatch = null, pint = null, prevState = '';
 
   // ---------- input ----------
@@ -122,7 +123,7 @@
     renderer.touchUI = !autopilot && getComputedStyle($('touch')).display !== 'none';
     renderer.popups = []; renderer.particles = [];
     renderer.cam.x = 60; renderer.cam.y = 35;
-    renderer.popup(autopilot ? 'CPU v CPU' : `${teamA.short} v ${teamB.short}`, null);
+    renderer.popup(`${teamA.short} v ${teamB.short}`, null);
     music('match');
     if (audio.stinger) audio.stinger('kickoff');
     if (!autopilot && !Save.data.tutorialDone) { paused = true; $('help').classList.remove('hidden'); }
@@ -134,7 +135,7 @@
     $('touch').classList.add('hidden');
     renderer.touchUI = false;
     for (const id of ['pause', 'end', 'help']) $(id).classList.add('hidden');
-    // a CPU demo plays behind the menus
+    // an exhibition match plays behind the menus
     const pool = R.ALL_TEAMS.length ? R.ALL_TEAMS : [null, null];
     const a = pool[Math.floor(Math.random() * pool.length)], b = pool.filter((t) => t !== a)[Math.floor(Math.random() * (pool.length - 1))];
     game = new Game({ autopilot: true, halfLength: 9999, timeScale: 0.75, teams: a && b ? [a, awayKit(a, b)] : undefined });
@@ -208,7 +209,7 @@
     music('pint');
     pint = new R.PintGame(stage, {
       mode: pmode, difficulty: 'normal', audio,
-      names: pmode === 'cpu' ? ['Toi', 'Le CPU'] : ['Joueur 1', 'Joueur 2'],
+      names: pmode === 'cpu' ? ['Toi', 'Jean-Mi'] : ['Joueur 1', 'Joueur 2'],
       colors: ['#2f6fe0', '#d8343a'],
       onFinish(res) {
         if (pmode !== 'cpu') return;

@@ -12,22 +12,7 @@
       <path d="M14 34 H50 V42 H14Z" fill="${s}" opacity=".9"/><path d="M20 6 Q26 14 32 14 Q38 14 44 6 L41 5 Q37 10 32 10 Q27 10 23 5Z" fill="${s}"/>
       <path d="M2 26 L12 30 L13 27 L4 23Z M62 26 L52 30 L51 27 L60 23Z" fill="${s}"/></svg>`;
   }
-  function figure(c) {
-    const p = c.primary, s = c.secondary || '#fff';
-    return `<svg viewBox="0 0 80 90" aria-hidden="true"><circle cx="40" cy="20" r="14" fill="#e0b48c"/><path d="M26 16 Q40 0 54 16 Q48 9 40 9 Q32 9 26 16Z" fill="#2a1a10"/>
-      <path d="M14 46 Q16 34 28 32 L40 38 L52 32 Q64 34 66 46 L68 90 L12 90Z" fill="${p}"/><path d="M28 32 L40 38 L52 32 L50 30 L40 35 L30 30Z" fill="${s}"/><path d="M12 70 H68 V78 H12Z" fill="${s}" opacity=".85"/></svg>`;
-  }
-  const STAT_KEYS = [['pac', 'PAC'], ['pow', 'POW'], ['tac', 'TAC'], ['han', 'HAN'], ['kic', 'KIC']];
-  function cardHTML(c, extra = '') {
-    const col = c.rarity === 'icon' ? { primary: '#d9b44a', secondary: '#1b1405' } : c.colors || { primary: '#555', secondary: '#ddd' };
-    return `<div class="card ${c.rarity}">${extra}
-      <div class="card-top"><div><div class="card-ovr">${c.ovr}</div><div class="card-pos">${esc(c.pos)}</div></div><div class="card-nat">${esc(c.nat || '')}</div></div>
-      <div class="card-figure">${figure(col)}</div>
-      <div class="card-name">${esc(c.name)}</div>
-      <div class="card-team">${esc(c.team || '')}</div>
-      <div class="card-stats">${STAT_KEYS.map(([k, l]) => `<div><b>${c[k] ?? '–'}</b><span>${l}</span></div>`).join('')}</div>
-    </div>`;
-  }
+  const cardHTML = (c, extra) => R.Cards.html(c, extra);
   const stars = (r) => { const n = Math.max(1, Math.min(5, Math.round((r - 62) / 7))); return '★'.repeat(n) + '<span style="opacity:.25">' + '★'.repeat(5 - n) + '</span>'; };
 
   let toastT = 0;
@@ -127,11 +112,13 @@
     const stage = $('openingStage');
     let refund = 0, flipped = 0;
     stage.innerHTML = results.map((r, i) => `<div class="flip" data-i="${i}" style="animation-delay:${i * 0.12}s">
-      <div class="back r-${r.card.rarity}">R7</div>${cardHTML(r.card, r.isNew ? '<div class="badge">NEW</div>' : `<div class="badge dupe">+${R.DUPE_REFUND[r.card.rarity]} ◉</div>`)}</div>`).join('') + `<div class="tap-hint summary" id="openSummary">Click the cards to reveal them</div>`;
+      <div class="back r-${r.card.rarity}${r.card.ovr >= R.Cards.WALKOUT_MIN ? ' r-walkout' : ''}"><span>R7</span></div>${cardHTML(r.card, r.isNew ? '<div class="badge">NEW</div>' : `<div class="badge dupe">+${R.DUPE_REFUND[r.card.rarity]} ◉</div>`)}</div>`).join('') + `<div class="tap-hint summary" id="openSummary">Click the cards to reveal them</div>`;
     $('revealAll').classList.remove('hidden');
-    const flipOne = (el) => {
-      if (el.classList.contains('flipped')) return;
+    let busy = false;
+    const flipOne = async (el) => {
+      if (busy || el.classList.contains('flipped')) return;
       const r = results[+el.dataset.i];
+      if (r.card.ovr >= R.Cards.WALKOUT_MIN) { busy = true; await R.Cards.walkout(r.card, ctx.audio); busy = false; }
       el.classList.add('flipped');
       // flatten after the flip so the card text renders crisp
       setTimeout(() => { el.classList.add('done'); el.querySelector('.card').classList.add('shine'); }, 650);
@@ -145,7 +132,7 @@
       }
     };
     for (const el of stage.querySelectorAll('.flip')) el.onclick = () => flipOne(el);
-    $('revealAll').onclick = () => [...stage.querySelectorAll('.flip:not(.flipped)')].forEach((el, i) => setTimeout(() => flipOne(el), i * 350));
+    $('revealAll').onclick = async () => { for (const el of stage.querySelectorAll('.flip:not(.flipped)')) { await flipOne(el); await new Promise((ok) => setTimeout(ok, 300)); } };
   }
 
   // ---------- club ----------

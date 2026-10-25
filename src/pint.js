@@ -161,7 +161,7 @@
         this.container = container;
         this.mode = opts.mode === 'duo' ? 'duo' : 'cpu';
         this.difficulty = opts.difficulty || 'normal';
-        this.names = opts.names || (this.mode === 'duo' ? ['Joueur 1', 'Joueur 2'] : ['Toi', 'CPU']);
+        this.names = opts.names || (this.mode === 'duo' ? ['Joueur 1', 'Joueur 2'] : ['Toi', 'Jean-Mi']);
         this.colors = opts.colors || ['#2f6fe0', '#d8343a'];
         this.audio = opts.audio || null;
         this.onFinish = opts.onFinish || null;
@@ -518,7 +518,7 @@
         ctx.strokeStyle = this.colors[i]; ctx.lineWidth = 4; rr(ctx, x, y, w, h, 18); ctx.stroke();
         // keycap
         const cpu = this.mode === 'cpu' && i === 1;
-        const label = cpu ? 'CPU' : (i === 0 ? 'ESPACE' : 'ENTRÉE');
+        const label = cpu ? 'JEAN-MI' : (i === 0 ? 'ESPACE' : 'ENTRÉE');
         const kx = x + 20, ky = y + 24 + v.keyDown * 7;
         ctx.fillStyle = '#26130a'; rr(ctx, kx, y + 38, 112, 100, 14); ctx.fill();
         const kg = ctx.createLinearGradient(0, ky, 0, ky + 92);

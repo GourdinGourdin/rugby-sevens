@@ -49,7 +49,7 @@
           this.players.push({
             id: t * 7 + s, team: t, slot: s, num: s + 1, x: 0, y: 0, vx: 0, vy: 0,
             tx: 0, ty: 0, sprint: false, down: 0, cooldown: 0, dive: 0, stamina: 1,
-            spd: ROLE[s].spd, str: ROLE[s].str, phase: 0, fx: 1, fy: 0, decT: 0, kickCharge: 0, step: 0, stepCd: 0, juke: 0,
+            spd: ROLE[s].spd, str: ROLE[s].str, phase: 0, fx: 1, fy: 0, decT: 0, kickCharge: 0, step: 0, stepCd: 0, juke: 0, offloadT: 0,
             hdx: 0, hdy: 0, svx: 0, svy: 0,
           });
         }
@@ -253,6 +253,7 @@
         this.clock += dt;
         if (!this.timeUp && this.clock >= this.halfLength) { this.timeUp = true; this.ev('siren'); this.ev('popup', { text: 'TIME UP – NEXT STOPPAGE' }); }
       }
+      if (this.passRead) this.passRead.t -= dt;
       for (const p of this.players) { if (p.cooldown > 0) p.cooldown -= dt; if (p.stepCd > 0) p.stepCd -= dt; if (p.juke > 0) p.juke -= dt; }
 
       if (s === 'kickoff') {
@@ -386,7 +387,7 @@
         const ahead = (m.x - c.x) * d;
         if (ahead > 2 && (tx - m.x) * d > 0) tx = m.x - d * Math.min(TUNE.lineStep, (ahead - 2) * 0.5);
         const lat = Math.abs(a.y - c.y);
-        const pull = clamp(0.45 - lat / 40, 0.12, 0.45);
+        const pull = clamp(0.32 - lat / 40, 0.08, 0.32);
         m.tx = tx;
         m.ty = a.y + (c.y - a.y) * pull;
         const offside = (m.x - c.x) * d < 0; // on the wrong side of the ball
@@ -406,7 +407,9 @@
         r.tx = b.tx; r.ty = b.ty; r.sprint = true;
         exclude.add(r);
         this.supportTargets(r.team, { x: b.tx, y: b.ty }, exclude);
-        this.defenceTargets(1 - r.team, { x: b.tx, y: b.ty }, { x: r.vx, y: r.vy }, new Set());
+        const pr = this.passRead;
+        if (pr && pr.t > 0 && pr.team === 1 - r.team) this.defenceTargets(1 - r.team, pr, { x: pr.vx * 0.5, y: pr.vy * 0.5 }, new Set());
+        else this.defenceTargets(1 - r.team, { x: b.tx, y: b.ty }, { x: r.vx, y: r.vy }, new Set());
       } else {
         // kick in flight or loose ball
         const pt = b.state === 'air' ? { x: b.tx, y: b.ty } : { x: b.x + b.vx * 0.35, y: b.y + b.vy * 0.35 };
@@ -438,7 +441,8 @@
       const b = this.ball;
       if (b.carrier === h) {
         if (inp.sidestep && h.stepCd <= 0) { this.sidestep(h, Math.sign(inp.my || 0) || this.awaySide(h)); return; }
-        if (inp.passSmart) { const r = this.pickReceiver(h, 0, 'human'); if (r) { this.pass(h, r); return; } }
+        if (h.offloadT > 0) h.offloadT -= dt;
+        if (inp.passSmart) { const r = this.pickReceiver(h, 0, 'human'); if (r) { this.pass(h, r); return; } h.offloadT = 0.5; }
         if (inp.passUp) { const r = this.pickReceiver(h, -1, 'side'); if (r) { this.pass(h, r); return; } }
         if (inp.passDown) { const r = this.pickReceiver(h, 1, 'side'); if (r) { this.pass(h, r); return; } }
         if (inp.kickHeld) {
@@ -678,6 +682,8 @@
       b.noCatch = p; b.noCatchT = 0.25;
       p.kickCharge = 0;
       this.stats[p.team].passes++;
+      // defenders keep reading the passer for a moment before switching to the receiver
+      this.passRead = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, t: 1 - p.team === 1 ? this.diff.react + 0.15 : 0.35, team: 1 - p.team };
       if (r.team === 0) this.setControlled(r);
       this.ev('pass', { team: p.team });
     }
@@ -719,7 +725,15 @@
           c.down = 1.3; p.down = 0.9; p.dive = 0;
           this.stats[p.team].tackles++;
           this.ev('tackle', { x: c.x, y: c.y, team: p.team, big: p.dive > 0 || Math.hypot(c.vx, c.vy) > 8 });
-          // can the tackled player still be across the line? momentum try
+          // offload in the tackle to a supporting team-mate
+          const d2 = this.dir(c.team);
+          const mate = this.nearest(this.teamPlayers(c.team), c, (q) => q !== c && q.down <= 0 && dist(q, c) < 3.2 && (q.x - c.x) * d2 < 0.5);
+          if (mate && this.rand() < (this.isHuman(c) && c.offloadT > 0 ? 0.75 : 0.22)) {
+            this.pass(c, mate);
+            this.stats[c.team].passes--; // counted as an offload instead
+            this.ev('popup', { text: 'OFFLOAD!', team: c.team });
+            return;
+          }
           this.startRuck(c);
           return;
         }

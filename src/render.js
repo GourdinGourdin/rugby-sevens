@@ -14,6 +14,17 @@
       this.ctx = canvas.getContext('2d');
       this.cam = { x: 60, y: 35, zoom: 1 };
       this.shake = 0;
+      this.crowd = [];
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const shirts = ['#2f6fe0', '#d8343a', '#f2f2f2', '#ffd34d', '#1d1d24', '#5aa1ff', '#ff7a7a', '#8c8c99'];
+      for (const [y0, y1] of [[-17, -7.5], [77.5, 87]]) {
+        for (let x = -14; x < F.L + 14; x += 1.1) {
+          for (let y = y0; y < y1; y += 1.1) {
+            this.crowd.push({ x: x + rnd() * 0.5, y: y + rnd() * 0.5, c: shirts[Math.floor(rnd() * shirts.length)], ph: rnd() * 6.28 });
+          }
+        }
+      }
       this.popups = [];
       this.particles = [];
       this.resize();
@@ -58,8 +69,8 @@
       if (g.state === 'conversion') { tx = (g.conv.x + g.conv.gx) / 2; ty = (g.conv.y + 35) / 2; }
       const halfW = this.w / 2 / this.scale, halfH = this.h / 2 / this.scale;
       tx = Math.max(-4 + halfW, Math.min(F.L + 4 - halfW, tx));
-      ty = Math.max(-5 + halfH, Math.min(F.W + 5 - halfH, ty));
-      if (halfH * 2 > F.W + 10) ty = F.W / 2;
+      ty = Math.max(-13 + halfH, Math.min(F.W + 13 - halfH, ty));
+      if (halfH * 2 > F.W + 26) ty = F.W / 2;
       if (halfW * 2 > F.L + 8) tx = F.L / 2;
       const k = 1 - Math.exp(-dt * 4);
       this.cam.x += (tx - this.cam.x) * k;
@@ -107,10 +118,36 @@
         ctx.fillStyle = owner === 0 ? 'rgba(47,111,224,0.18)' : 'rgba(216,52,58,0.18)';
         ctx.fillRect(this.sx(x0), this.sy(0), (x1 - x0) * s, F.W * s);
       }
-      // surround
+      // surround, stands and crowd
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      ctx.fillRect(this.sx(-12), this.sy(-12), (F.L + 24) * s, 12 * s);
-      ctx.fillRect(this.sx(-12), this.sy(F.W), (F.L + 24) * s, 12 * s);
+      ctx.fillRect(this.sx(-14), this.sy(-6), (F.L + 28) * s, 6 * s);
+      ctx.fillRect(this.sx(-14), this.sy(F.W), (F.L + 28) * s, 6 * s);
+      ctx.fillStyle = '#2b2f3a';
+      ctx.fillRect(this.sx(-16), this.sy(-19), (F.L + 32) * s, 12 * s);
+      ctx.fillRect(this.sx(-16), this.sy(F.W + 7), (F.L + 32) * s, 12 * s);
+      const excite = g.state === 'try' ? 1 : 0.15;
+      const viewL = this.cam.x - this.w / 2 / s - 2, viewR = this.cam.x + this.w / 2 / s + 2;
+      for (const c of this.crowd) {
+        if (c.x < viewL || c.x > viewR) continue;
+        const hop = Math.max(0, Math.sin(g.time * 9 + c.ph)) * excite * 0.5;
+        ctx.fillStyle = c.c;
+        ctx.fillRect(this.sx(c.x), this.sy(c.y, hop), s * 0.7, s * 0.6);
+        ctx.fillStyle = '#e0b48c';
+        ctx.fillRect(this.sx(c.x) + s * 0.18, this.sy(c.y, hop) - s * 0.3, s * 0.34, s * 0.32);
+      }
+      // advertising boards
+      for (const y of [-5.2, F.W + 4.4]) {
+        for (let x = -10, i = 0; x < F.L + 10; x += 12, i++) {
+          ctx.fillStyle = i % 2 ? '#13284f' : '#f4f4f4';
+          ctx.fillRect(this.sx(x), this.sy(y), 11.6 * s, 0.8 * s);
+          if (s > 6) {
+            ctx.fillStyle = i % 2 ? '#ffe14d' : '#13284f';
+            ctx.font = `800 ${Math.round(s * 0.62)}px system-ui, sans-serif`;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(i % 3 === 0 ? 'SEVENS' : i % 3 === 1 ? 'RUGBY' : 'TRY TIME', this.sx(x + 5.8), this.sy(y + 0.42));
+          }
+        }
+      }
 
       ctx.strokeStyle = 'rgba(255,255,255,0.92)';
       ctx.lineWidth = Math.max(1.5, s * 0.12);
@@ -190,6 +227,21 @@
         ctx.beginPath();
         const ty = this.sy(h.y, 3.3);
         ctx.moveTo(X, ty + s * 0.6); ctx.lineTo(X - s * 0.45, ty); ctx.lineTo(X + s * 0.45, ty); ctx.closePath(); ctx.fill();
+      }
+      // smart-pass target
+      if (h && !g.autopilot && g.state === 'play' && b.carrier === h) {
+        const r = g.pickReceiver(h, 0, 'human');
+        if (r) {
+          ctx.strokeStyle = 'rgba(143,184,255,0.9)'; ctx.lineWidth = 2;
+          ctx.setLineDash([4, 5]);
+          ctx.beginPath(); ctx.moveTo(this.sx(h.x), this.sy(h.y)); ctx.lineTo(this.sx(r.x), this.sy(r.y)); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath(); ctx.ellipse(this.sx(r.x), this.sy(r.y), s * 0.8, s * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+      if (g.state === 'ruck') {
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.beginPath(); ctx.ellipse(this.sx(g.ruck.x), this.sy(g.ruck.y), s * 2.2, s * 1.5, 0, 0, Math.PI * 2); ctx.fill();
       }
       // sort by y for overlap
       const list = g.players.slice().sort((a, c) => a.y - c.y);

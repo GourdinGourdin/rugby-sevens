@@ -1,0 +1,31 @@
+# Rugby Game — project notes for Claude
+
+A browser rugby game (rugby sevens, 7 v 7), plain HTML5 Canvas + vanilla JS, no build step.
+Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) — `.claude/launch.json` has a `rugby` config for the preview pane.
+
+## Layout
+- `index.html` — page shell, loads the scripts in order (no ES modules, so `file://` works).
+- `src/engine.js` — all game rules and AI. **No DOM access.** Exposes `Rugby.Game` on `globalThis` and `module.exports`, so it runs headless in Node.
+- `src/render.js` — draws the field, players, ball, HUD, overlays from a `Game` instance. Reads state only.
+- `src/audio.js` — WebAudio synth sounds (no audio files).
+- `src/main.js` — input (keyboard + gamepad), menu, fixed-step loop, wiring events → sounds/popups.
+- `tests/human.js` — scripted dumb-human strategies (straight sprint, zig-zag, idle, passer) v CPU; catches exploits. A dumb strategy should score ≲1 try/match.
+- `tests/sim.js` — headless AI-vs-AI simulation: `node tests/sim.js [matches]`. Checks for NaN, stuck states, and prints balance stats. Run it after every engine change.
+
+## World conventions
+- Units are metres. Field x ∈ [0,120] (in-goals 0–10 and 110–120, try lines at 10 and 110, halfway 60), y ∈ [0,70].
+- `team.dir` = +1 attacks toward x=110, −1 toward x=10. Sides swap at half time.
+- Team 0 = human (BLUES), team 1 = CPU (REDS). `autopilot: true` makes team 0 AI too (used by tests and the menu demo).
+- Ball `state`: `carried | air | loose | dead | anim`. Passes never travel forward (aim is clamped).
+- Game `state`: `kickoff → play ⇄ ruck/restart → try → conversion → kickoff …`, plus `halftime`, `fulltime`.
+- Engine emits events (`game.drainEvents()`) that main.js turns into sounds and popups.
+
+## Controls
+Move: arrows / WASD (physical keys, AZERTY ok) · Sprint: Shift
+Attack: Space smart pass · J pass up-screen · K pass down-screen · E sidestep · hold L kick
+Defence: Space switch player · L dive tackle · Conversion: Space to strike · P / Esc pause
+
+## Working rules
+- Iterate by running `node tests/sim.js` and playtesting in the preview pane; keep the balance targets below.
+- Balance targets (AI v AI, normal, 3-min halves): ~2–6 tries per match total, passes ≫ kicks, turnovers present but < tackles/4, no state stuck > 15 s.
+- Keep engine deterministic given a seed (use `this.rand`, never `Math.random` in engine.js).

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rugby Sevens</title>
+<style>
+  :root { --ink: #eef2fb; --muted: #a9b4c9; --panel: rgba(10, 14, 24, 0.9); --accent: #ffe14d; --blue: #2f6fe0; --red: #d8343a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1d4a22; color: var(--ink); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  canvas { display: block; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4, 10, 6, 0.55); backdrop-filter: blur(3px); }
+  .hidden { display: none !important; }
+  .panel { background: var(--panel); border-radius: 18px; padding: 28px 34px; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: 1px; font-weight: 900; }
+  h1 span { color: var(--accent); }
+  h2 { margin: 0 0 14px; font-size: 28px; font-weight: 900; text-align: center; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; }
+  .seg { display: flex; background: #20283a; border-radius: 10px; padding: 3px; }
+  .seg button { background: none; border: 0; color: var(--muted); padding: 8px 14px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+  .seg button.on { background: var(--blue); color: #fff; }
+  .btn { display: block; width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 12px; background: var(--accent); color: #1a1a1a; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
+  .btn.alt { background: #2a3347; color: var(--ink); font-size: 15px; margin-top: 10px; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; color: var(--muted); margin-top: 18px; }
+  .keys b { color: var(--ink); white-space: nowrap; }
+  kbd { background: #2a3347; border-radius: 5px; padding: 1px 6px; font: inherit; font-size: 12px; color: var(--ink); }
+  .score { display: flex; justify-content: center; align-items: center; gap: 22px; font-size: 48px; font-weight: 900; margin: 6px 0 16px; }
+  .score .b { color: #8fb8ff; } .score .r { color: #ff9a9a; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td { padding: 6px 4px; border-bottom: 1px solid #263046; text-align: center; }
+  td:first-child, td:last-child { width: 25%; font-weight: 700; }
+  td:nth-child(2) { color: var(--muted); }
+  .section { font-weight: 700; margin-top: 16px; font-size: 13px; letter-spacing: 1px; color: var(--muted); }
+  @media (max-width: 480px) { .panel { padding: 20px 16px; } h1 { font-size: 34px; } .seg button { padding: 7px 9px; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>RUGBY <span>SEVENS</span></h1>
+    <p class="sub">Blues v Reds. Run it, pass it backwards, score tries.</p>
+    <div class="row"><span>Difficulty</span>
+      <div class="seg" id="diff"><button data-v="easy">Easy</button><button data-v="normal" class="on">Normal</button><button data-v="hard">Hard</button></div></div>
+    <div class="row"><span>Half length</span>
+      <div class="seg" id="len"><button data-v="120">2 min</button><button data-v="180" class="on">3 min</button><button data-v="300">5 min</button></div></div>
+    <button class="btn" id="start">KICK OFF</button>
+    <button class="btn alt" id="demo">Watch CPU v CPU</button>
+    <div class="section">CONTROLS</div>
+    <div class="keys">
+      <b><kbd>←↑→↓</kbd> / <kbd>WASD</kbd></b><span>Move (ZQSD on AZERTY) · <kbd>Shift</kbd> sprint</span>
+      <b>With the ball</b><span><kbd>Space</kbd> smart pass · <kbd>J</kbd>/<kbd>K</kbd> pass up/down · <kbd>E</kbd> sidestep · hold <kbd>L</kbd> kick</span>
+      <b>Defending</b><span><kbd>Space</kbd> switch player · <kbd>L</kbd> dive tackle</span>
+      <b>Other</b><span><kbd>P</kbd>/<kbd>Esc</kbd> pause · <kbd>M</kbd> mute · gamepad supported</span>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <button class="btn" id="resume">RESUME</button>
+    <button class="btn alt" id="quit">Quit to menu</button>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="panel">
+    <h2 id="endTitle">FULL TIME</h2>
+    <div class="score"><span class="b" id="sB">0</span><span>–</span><span class="r" id="sR">0</span></div>
+    <table id="stats"></table>
+    <button class="btn" id="again">PLAY AGAIN</button>
+    <button class="btn alt" id="menuBtn">Main menu</button>
+  </div>
+</div>
+
+<script src="src/engine.js"></script>
+<script src="src/render.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>

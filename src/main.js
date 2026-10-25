@@ -85,6 +85,7 @@
       padPrev = gp.buttons.map((x) => x.pressed);
     }
     pressed.clear();
+    renderer.aimY = inp.my;
     return inp;
   }
 

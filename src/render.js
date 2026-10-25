@@ -258,6 +258,15 @@
         ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(X, Y, s * 1.8, s * 0.22);
         ctx.fillStyle = h.stamina > 0.3 ? '#7dff8a' : '#ff6a4d'; ctx.fillRect(X, Y, s * 1.8 * h.stamina, s * 0.22);
         if (h.kickCharge > 0) {
+          // predicted landing spot (mirrors Game.kick)
+          const pw = Math.max(0.15, h.kickCharge), d = g.dir(h.team);
+          const ang = Math.max(-1, Math.min(1, this.aimY || 0)) * 0.55, range = 14 + pw * 38;
+          const lx = h.x + d * range * Math.cos(ang), ly = h.y + range * Math.sin(ang);
+          ctx.strokeStyle = 'rgba(255,211,77,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([5, 6]);
+          ctx.beginPath(); ctx.moveTo(this.sx(h.x), this.sy(h.y));
+          ctx.quadraticCurveTo(this.sx((h.x + lx) / 2), this.sy((h.y + ly) / 2, range * 0.35), this.sx(lx), this.sy(ly)); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.beginPath(); ctx.ellipse(this.sx(lx), this.sy(ly), s * 1.2, s * 0.8, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(X, Y + s * 0.35, s * 1.8, s * 0.3);
           ctx.fillStyle = '#ffd34d'; ctx.fillRect(X, Y + s * 0.35, s * 1.8 * h.kickCharge, s * 0.3);
         }

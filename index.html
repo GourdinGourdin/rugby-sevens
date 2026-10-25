@@ -32,6 +32,13 @@
   td:first-child, td:last-child { width: 25%; font-weight: 700; }
   td:nth-child(2) { color: var(--muted); }
   .section { font-weight: 700; margin-top: 16px; font-size: 13px; letter-spacing: 1px; color: var(--muted); }
+  .touch { position: fixed; inset: auto 0 0 0; height: 0; pointer-events: none; }
+  .touch .stick { position: fixed; left: 24px; bottom: 24px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.3); pointer-events: auto; touch-action: none; }
+  .touch .knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); }
+  .touch .btns { position: fixed; right: 18px; bottom: 22px; display: grid; grid-template-columns: repeat(2, 72px); gap: 12px; pointer-events: auto; }
+  .touch .btns button { width: 72px; height: 72px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(10,14,24,.55); color: #fff; font: 700 13px system-ui, sans-serif; touch-action: none; }
+  .touch .btns button.on { background: rgba(255,225,77,.7); color: #111; }
+  @media (hover: hover) and (pointer: fine) { .touch { display: none; } }
   @media (max-width: 480px) { .panel { padding: 20px 16px; } h1 { font-size: 34px; } .seg button { padding: 7px 9px; } }
 </style>
 </head>
@@ -73,6 +80,14 @@
     <table id="stats"></table>
     <button class="btn" id="again">PLAY AGAIN</button>
     <button class="btn alt" id="menuBtn">Main menu</button>
+  </div>
+</div>
+
+<div id="touch" class="touch hidden">
+  <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
+  <div class="btns">
+    <button data-k="KeyE">STEP</button><button data-k="Space">PASS</button>
+    <button data-k="ShiftLeft">SPRINT</button><button data-k="KeyL">KICK<br>DIVE</button>
   </div>
 </div>
 

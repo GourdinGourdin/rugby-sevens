@@ -23,14 +23,39 @@
     if ((e.code === 'Enter' || e.code === 'Space') && mode === 'menu' && !e.repeat) startGame(false);
   });
   addEventListener('keyup', (e) => down.delete(e.code));
+  canvas.addEventListener('pointerdown', () => { audio.init(); if (mode === 'game') pressed.add('Enter'); });
   addEventListener('blur', () => down.clear());
   addEventListener('resize', () => renderer.resize());
+
+  // touch: virtual stick (feeds stick vector) and buttons that press/release key codes
+  const touch = { mx: 0, my: 0 };
+  if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+    const stick = $('stick'), knob = $('knob');
+    const moveStick = (e) => {
+      const r = stick.getBoundingClientRect(), t = e.targetTouches[0];
+      let dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2);
+      const m = Math.hypot(dx, dy), max = r.width / 2;
+      if (m > max) { dx *= max / m; dy *= max / m; }
+      touch.mx = dx / max; touch.my = dy / max;
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      e.preventDefault();
+    };
+    stick.addEventListener('touchstart', (e) => { audio.init(); moveStick(e); }, { passive: false });
+    stick.addEventListener('touchmove', moveStick, { passive: false });
+    stick.addEventListener('touchend', () => { touch.mx = touch.my = 0; knob.style.transform = ''; });
+    for (const btn of document.querySelectorAll('#touch button')) {
+      const code = btn.dataset.k;
+      btn.addEventListener('touchstart', (e) => { e.preventDefault(); audio.init(); pressed.add(code); down.add(code); btn.classList.add('on'); }, { passive: false });
+      btn.addEventListener('touchend', (e) => { e.preventDefault(); down.delete(code); btn.classList.remove('on'); }, { passive: false });
+    }
+  }
 
   let padPrev = [];
   function readInput() {
     const k = (c) => down.has(c), p = (c) => pressed.has(c);
     let mx = (k('ArrowRight') || k('KeyD') ? 1 : 0) - (k('ArrowLeft') || k('KeyA') ? 1 : 0);
     let my = (k('ArrowDown') || k('KeyS') ? 1 : 0) - (k('ArrowUp') || k('KeyW') ? 1 : 0);
+    if (touch.mx || touch.my) { mx = touch.mx; my = touch.my; }
     const inp = {
       mx, my,
       sprint: k('ShiftLeft') || k('ShiftRight'),
@@ -86,6 +111,8 @@
     game = new Game({ difficulty: settings.difficulty, halfLength: settings.halfLength, autopilot });
     mode = 'game'; paused = false; endShown = false;
     for (const id of ['menu', 'pause', 'end']) $(id).classList.add('hidden');
+    $('touch').classList.toggle('hidden', autopilot);
+    renderer.touchUI = !autopilot && getComputedStyle($('touch')).display !== 'none';
     renderer.popups = []; renderer.particles = [];
     renderer.cam.x = 60; renderer.cam.y = 35;
     renderer.popup(autopilot ? 'CPU v CPU' : 'KICK OFF!', null);
@@ -93,6 +120,8 @@
 
   function toMenu() {
     mode = 'menu'; paused = false;
+    $('touch').classList.add('hidden');
+    renderer.touchUI = false;
     $('pause').classList.add('hidden'); $('end').classList.add('hidden'); $('menu').classList.remove('hidden');
     // background demo behind the menu
     game = new Game({ autopilot: true, halfLength: 9999 });

@@ -38,7 +38,7 @@
       this.cv.style.width = this.w + 'px'; this.cv.style.height = this.h + 'px';
     }
 
-    get scale() { return Math.min(this.h / 40, this.w / 62) * this.cam.zoom; }
+    get scale() { return (this.w < this.h ? this.w / 34 : Math.min(this.h / 40, this.w / 62)) * this.cam.zoom; }
 
     // world -> screen (z lifts things up the screen)
     sx(x) { return (x - this.cam.x) * this.scale + this.w / 2; }
@@ -376,7 +376,7 @@
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
       ctx.textAlign = d > 0 ? 'right' : 'left';
       ctx.fillText(d > 0 ? 'BLUES ATTACK  ▶' : '◀  BLUES ATTACK', d > 0 ? this.w - 16 : 16, Y + H + 18);
-      if (ui && ui.hint) {
+      if (ui && ui.hint && !this.touchUI) {
         ctx.textAlign = 'center';
         ctx.font = '500 13px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
@@ -413,7 +413,7 @@
     drawMinimap(g) {
       const ctx = this.ctx;
       const mw = Math.min(200, this.w * 0.28), mh = (mw * F.W) / F.L;
-      const X = this.w - mw - 14, Y = this.h - mh - 14, k = mw / F.L;
+      const X = this.w - mw - 14, Y = this.touchUI ? 112 : this.h - mh - 14, k = mw / F.L;
       ctx.fillStyle = 'rgba(20,60,25,0.85)'; this.round(X - 4, Y - 4, mw + 8, mh + 8, 6); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
       ctx.strokeRect(X, Y, mw, mh);

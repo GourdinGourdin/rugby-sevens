@@ -28,4 +28,14 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
 ## Working rules
 - Iterate by running `node tests/sim.js` and playtesting in the preview pane; keep the balance targets below.
 - Balance targets (AI v AI, normal, 3-min halves): ~2–6 tries per match total, passes ≫ kicks, turnovers present but < tackles/4, no state stuck > 15 s.
+- Human targets (`node tests/human.js 4 <diff>`): `decent` bot clearly wins on easy, roughly even on normal, loses on hard; `straight`/`zigzag`/`idle` score ≲1 try on normal (no exploits).
+- Balance levers: `DIFF` (per-difficulty CPU speed/tackle/intercept/turnover/reaction), `TUNE`, the defensive reaction window (`passRead`), ruck turnover odds in `ruckUpdate`.
+
+## Lessons learned (don't repeat)
+- Human input must not move the receiver during rucks/restarts or a pass in flight — it caused huge exploits (free run behind the defence, dropped passes). `setPieceMove` / the `receiving` check handle this.
+- Defenders read `svx/svy` (smoothed velocity), not raw velocity, so jinking doesn't break them.
+- Instant defensive reaction to passes made passing pointless; the `passRead` window fixes it.
+- The preview pane may be hidden (rAF throttled): use `window.__rugby.step(sec, input)` from the browser console/JS tool to advance and render deterministically.
 - Keep engine deterministic given a seed (use `this.rand`, never `Math.random` in engine.js).
+- The preview browser caches scripts: before `location.reload()`, run `fetch(f, {cache: 'reload'})` for each changed file.
+- Touch UI (virtual stick + buttons) shows on coarse-pointer devices; portrait zooms to ~34 m wide.

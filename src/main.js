@@ -84,7 +84,6 @@
       if (bp(0) && mode === 'menu') startGame(false);
       padPrev = gp.buttons.map((x) => x.pressed);
     }
-    pressed.clear();
     renderer.aimY = inp.my;
     return inp;
   }
@@ -207,8 +206,10 @@
         first = false;
         acc -= STEP;
       }
+      // one-shot presses survive frames that ran no sub-step (high refresh rates)
+      if (!first) pressed.clear();
       handleEvents(dt);
-    }
+    } else pressed.clear();
     renderer.draw(game, paused ? 0 : dt, { hint: hint() });
     if (mode === 'game' && game.state === 'fulltime' && !endShown && game.stateT > 1.5) showEnd();
     requestAnimationFrame(frame);

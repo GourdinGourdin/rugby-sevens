@@ -12,7 +12,7 @@
   ];
   const DIFF = {
     easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55 },
-    normal: { spd: 1.0, tackle: 0.82, intercept: 0.18, turnover: 0.035, react: 0.28, conv: 0.7 },
+    normal: { spd: 1.0, tackle: 0.79, intercept: 0.18, turnover: 0.035, react: 0.33, conv: 0.7 },
     hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82 },
   };
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
@@ -99,6 +99,7 @@
       this.state = 'kickoff';
       this.stateT = 0;
       this.kickoffTeam = k;
+      this.lastPossTeam = -1;
       const dk = this.dir(k);
       for (const p of this.players) {
         if (p.team === k) {
@@ -129,13 +130,14 @@
 
     startRuck(c) {
       const d = this.dir(c.team);
-      const x = clamp(c.x, F.TRY_LO + 5, F.TRY_HI - 5), y = clamp(c.y, 3, 67);
+      const x = clamp(c.x, F.TRY_LO + 1.5, F.TRY_HI - 1.5), y = clamp(c.y, 3, 67);
       this.state = 'ruck';
       this.stateT = 0;
       const b = this.ball;
       Object.assign(b, { x, y, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: c.team });
       const sh = this.nearest(this.teamPlayers(c.team), { x: x - d, y }, (p) => p !== c && p.down <= 0);
       this.ruck = { x, y, team: c.team, tackled: c, sh: sh || c };
+      if (this.timeUp) { this.endHalf(); return; }
       if (c.team === 0) this.setControlled(this.ruck.sh);
       else this.setControlled(this.nearest(this.teamPlayers(0), b, (p) => p.down <= 0) || this.controlled);
     }
@@ -216,10 +218,9 @@
       if (p && p.team === 0) this.controlled = p;
     }
 
-    updateControl(inp) {
+    updateControl(inp, dt = 1 / 120) {
       if (this.autopilot) return;
       const b = this.ball;
-      this.switchT -= 0;
       if (b.carrier && b.carrier.team === 0) { this.controlled = b.carrier; return; }
       if (b.state === 'air' && b.target && b.target.team === 0) { this.controlled = b.target; return; }
       const mine = this.teamPlayers(0).filter((p) => p.down <= 0);
@@ -239,7 +240,7 @@
       // auto-switch when clearly out of the play
       const best = this.nearest(mine, ref);
       if (best && best !== c && dist(c, ref) > 16 && dist(best, ref) < dist(c, ref) - 8) {
-        this.switchT += 1 / 60;
+        this.switchT += dt;
         if (this.switchT > 0.6) { this.controlled = best; this.switchT = 0; }
       } else this.switchT = 0;
     }
@@ -280,7 +281,7 @@
     playUpdate(dt, inp) {
       const poss = this.possessionTeam();
       this.stats[poss].possession += dt;
-      this.updateControl(inp);
+      this.updateControl(inp, dt);
       this.aiTargets(dt);
       this.humanActions(dt, inp);
       if (this.state !== 'play') return;
@@ -417,7 +418,7 @@
           const d = this.dir(t);
           const mine = this.teamPlayers(t).filter((p) => p.down <= 0);
           mine.sort((a, c) => dist(a, pt) - dist(c, pt));
-          const chasers = b.state === 'air' && t !== b.lastTeam ? 1 : 2;
+          const chasers = b.state === 'air' ? (t !== b.lastTeam ? 2 : 1) : 2;
           mine.forEach((p, i) => {
             if (i < chasers) { p.tx = pt.x; p.ty = pt.y; p.sprint = true; return; }
             if (b.state === 'air' && t !== b.lastTeam) {
@@ -445,7 +446,8 @@
         if (inp.passSmart) { const r = this.pickReceiver(h, 0, 'human'); if (r) { this.pass(h, r); return; } h.offloadT = 0.5; }
         if (inp.passUp) { const r = this.pickReceiver(h, -1, 'side'); if (r) { this.pass(h, r); return; } }
         if (inp.passDown) { const r = this.pickReceiver(h, 1, 'side'); if (r) { this.pass(h, r); return; } }
-        if (inp.kickHeld) {
+        if (!inp.kickHeld) h.kickArmed = true;
+        if (inp.kickHeld && h.kickArmed) {
           h.kickCharge = Math.min(1, h.kickCharge + dt * 0.9);
         } else if (h.kickCharge > 0) {
           const pw = Math.max(0.15, h.kickCharge);
@@ -592,7 +594,7 @@
       if (b.z === 0) { const f = Math.exp(-2.2 * dt); b.vx *= f; b.vy *= f; }
 
       for (const p of this.players) {
-        if (p.down > 0 || (b.noCatchT > 0 && p === b.noCatch)) continue;
+        if (p.down > 0 || p.dive > 0 || p.step > 0 || (b.noCatchT > 0 && p === b.noCatch)) continue;
         const d = Math.hypot(p.x - b.x, p.y - b.y);
         if (b.state === 'air') {
           if (d > (p.team === b.lastTeam || b.kicked ? 1.3 : 0.95) || b.z > 2.6 || b.z < 0.15 || b.rolled.has(p.id)) continue;
@@ -600,19 +602,19 @@
           let prob;
           const sameTeam = p.team === b.lastTeam;
           if (sameTeam && !b.kicked && p !== b.target) { b.rolled.delete(p.id); continue; } // passes fly past other team-mates
-          if (b.kicked) prob = 0.9;
+          if (b.kicked) prob = sameTeam ? 0.3 : 0.9; // the kicking side can contest, but rarely wins it
           else {
             const press = this.players.some((o) => o.team !== p.team && o.down <= 0 && dist(o, p) < 1.6);
             prob = press ? 0.9 : 0.985;
           }
           if (!sameTeam && !b.kicked) prob = p.team === 1 ? this.diff.intercept : (this.isHuman(p) ? 0.3 : 0.15);
-          if (this.rand() < prob) { this.giveBall(p, sameTeam ? 'catch' : 'intercept'); return; }
+          if (this.rand() < prob) { this.giveBall(p, sameTeam || b.kicked ? 'catch' : 'intercept'); return; }
+          if (b.kicked && sameTeam) continue; // a failed contest by the chasers: ball runs on
           if (sameTeam || b.kicked) {
-            // fumble
-            b.vx *= 0.25; b.vy *= 0.25; b.vz = 0.5; b.target = null; b.state = 'loose';
-            b.lastTeam = p.team;
+            // knock-on: scrum to the other side
             this.ev('popup', { text: 'KNOCK-ON!', team: p.team });
             this.ev('fumble', { x: b.x, y: b.y });
+            this.startRestart(1 - p.team, b.x, b.y, 'SCRUM');
             return;
           }
         } else if (b.z < 0.7 && d < 0.95) {
@@ -628,7 +630,7 @@
       b.state = 'carried'; b.carrier = p; b.target = null; b.kicked = false; b.rolled = new Set();
       b.noCatch = null; b.noCatchT = 0;
       b.lastTeam = p.team;
-      p.kickCharge = 0;
+      p.kickCharge = 0; p.kickArmed = false;
       if (p.team === 0) this.setControlled(p);
       if (how === 'intercept') { this.stats[p.team].turnovers++; this.ev('popup', { text: 'INTERCEPT!', team: p.team }); this.ev('cheer', { team: p.team }); }
       else if (prevTeam !== p.team && how === 'pickup') { this.stats[p.team].turnovers++; this.ev('popup', { text: 'TURNOVER!', team: p.team }); }
@@ -722,9 +724,10 @@
         base = clamp(base, 0.2, 0.97);
         p.cooldown = 1.3;
         if (this.rand() < base) {
+          const dived = p.dive > 0;
           c.down = 1.3; p.down = 0.9; p.dive = 0;
           this.stats[p.team].tackles++;
-          this.ev('tackle', { x: c.x, y: c.y, team: p.team, big: p.dive > 0 || Math.hypot(c.vx, c.vy) > 8 });
+          this.ev('tackle', { x: c.x, y: c.y, team: p.team, big: dived || Math.hypot(c.vx, c.vy) > 8 });
           // offload in the tackle to a supporting team-mate
           const d2 = this.dir(c.team);
           const mate = this.nearest(this.teamPlayers(c.team), c, (q) => q !== c && q.down <= 0 && dist(q, c) < 3.2 && (q.x - c.x) * d2 < 0.5);
@@ -774,7 +777,8 @@
         this.ev('out');
         const defTeam = this.teams.findIndex((t) => (b.x < 0 ? t.dir > 0 : t.dir < 0));
         const d = this.dir(defTeam);
-        this.startRestart(defTeam, this.ownLine(defTeam) + d * 22, 35, '22 DROP-OUT');
+        if (b.lastTeam === defTeam) this.startRestart(1 - defTeam, this.ownLine(defTeam) + d * 5, b.y, 'SCRUM');
+        else this.startRestart(defTeam, this.ownLine(defTeam) + d * 22, 35, '22 DROP-OUT');
       }
     }
 
@@ -806,7 +810,7 @@
       c.decT = 0.15 + react * this.rand();
       const toOwn = Math.abs(c.x - this.ownLine(c.team));
       const toTry = Math.abs(this.attackLine(c.team) - c.x);
-      if (toOwn < 24 && nd < 8 && this.rand() < 0.55) { this.kick(c, 0.75 + this.rand() * 0.25, (35 - c.y) / 35 * -0.6); return; }
+      if (toOwn < 24 && nd < 8 && this.rand() < 0.55) { this.kick(c, 0.75 + this.rand() * 0.25, (35 - c.y) / 35 * 0.6); return; }
       if (toTry < 4) return; // just go for the line
       if (nd < 3 && c.stepCd <= 0 && this.rand() < (c.team === 1 ? 0.55 - this.diff.react : 0.3)) { this.sidestep(c, this.awaySide(c)); return; }
       const r = this.pickReceiver(c, 0, 'ai');
@@ -847,14 +851,18 @@
     // at set pieces the attacking side is positioned by the AI; a human defender may move but not offside
     setPieceMove(dt, inp, attTeam, x) {
       if (attTeam === 0) { this.idleT = 1; this.moveAll(dt, {}, false); return; }
+      const h = this.controlled, d = this.dir(attTeam), gap = this.state === 'restart' ? 5 : 2.2;
+      if (h && !this.autopilot && (h.x - x) * d < gap) {
+        h.tx = x + d * (gap + 0.5); h.ty = h.y; h.sprint = true;
+        this.idleT = 1; this.moveAll(dt, {}, false);
+        return;
+      }
       this.moveAll(dt, inp, false);
-      const h = this.controlled, d = this.dir(attTeam);
-      if (h && !this.autopilot && (h.x - x) * d < 1.5) h.x = x + d * 1.5;
     }
 
     ruckUpdate(dt, inp) {
       const r = this.ruck, d = this.dir(r.team);
-      this.updateControl(inp);
+      this.updateControl(inp, dt);
       const supp = this.nearest(this.teamPlayers(r.team), r, (p) => p !== r.sh && p !== r.tackled && p.down <= 0);
       this.setPieceTargets(r.x, r.y, r.team, r.sh, 2.2, supp ? [supp] : []);
       this.setPieceMove(dt, inp, r.team, r.x);
@@ -882,7 +890,7 @@
 
     restartUpdate(dt, inp) {
       const r = this.restart, d = this.dir(r.team);
-      this.updateControl(inp);
+      this.updateControl(inp, dt);
       if (r.team === 0) this.setControlled(r.rec);
       this.setPieceTargets(r.x, r.y, r.team, r.rec, 6, []);
       this.setPieceMove(dt, inp, r.team, r.x);

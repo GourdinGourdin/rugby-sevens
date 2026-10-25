@@ -39,3 +39,6 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
 - Keep engine deterministic given a seed (use `this.rand`, never `Math.random` in engine.js).
 - The preview browser caches scripts: before `location.reload()`, run `fetch(f, {cache: 'reload'})` for each changed file.
 - Touch UI (virtual stick + buttons) shows on coarse-pointer devices; portrait zooms to ~34 m wide.
+- Kicked balls: only the receiving side catches reliably (kicking side 0.3); a dropped pass or kick is a knock-on → scrum.
+- After the time-up siren, the next ruck, out, dead ball or try ends the half.
+- One-shot inputs live in `pressed` until a frame actually runs a sub-step (high-refresh safety).

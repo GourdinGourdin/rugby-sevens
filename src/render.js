@@ -101,6 +101,7 @@
       this.drawPopups(dt);
       this.drawMinimap(g);
       if (g.state === 'conversion') this.drawConversion(g);
+      if (g.state === 'halftime') this.drawHalftime(g);
     }
 
     drawField(g) {
@@ -430,6 +431,20 @@
       const halfW = this.w / 2 / this.scale, halfH = this.h / 2 / this.scale;
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.strokeRect(X + (this.cam.x - halfW) * k, Y + (this.cam.y - halfH) * k, halfW * 2 * k, halfH * 2 * k);
+    }
+
+    drawHalftime(g) {
+      const ctx = this.ctx, W = Math.min(380, this.w - 32), H = 170, X = (this.w - W) / 2, Y = this.h / 2 - H / 2;
+      ctx.fillStyle = 'rgba(10,14,24,0.88)'; this.round(X, Y, W, H, 16); ctx.fill();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe14d'; ctx.font = '900 26px system-ui, sans-serif';
+      ctx.fillText('HALF TIME', this.w / 2, Y + 34);
+      ctx.font = '900 44px system-ui, sans-serif';
+      ctx.fillStyle = '#8fb8ff'; ctx.fillText(g.teams[0].score, this.w / 2 - 60, Y + 84);
+      ctx.fillStyle = '#fff'; ctx.fillText('–', this.w / 2, Y + 84);
+      ctx.fillStyle = '#ff9a9a'; ctx.fillText(g.teams[1].score, this.w / 2 + 60, Y + 84);
+      ctx.font = '500 14px system-ui, sans-serif'; ctx.fillStyle = '#b9c4d8';
+      ctx.fillText(g.stateT > 2.5 ? (this.touchUI ? 'Tap to start the second half' : 'Press SPACE for the second half · ends swap') : 'Ends swap for the second half', this.w / 2, Y + 136);
     }
 
     drawConversion(g) {

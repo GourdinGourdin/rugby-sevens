@@ -175,7 +175,6 @@
   function hint() {
     const g = game;
     if (mode !== 'game' || g.autopilot) return '';
-    if (g.state === 'halftime') return g.stateT > 2.5 ? 'Half time — press SPACE for the second half' : 'Half time';
     if (g.state === 'kickoff') return g.kickoffTeam === 0 ? 'Kick-off — chase the ball!' : 'Kick-off — get under the ball';
     if (g.state !== 'play') return '';
     const c = g.controlled;

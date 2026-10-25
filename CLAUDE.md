@@ -12,10 +12,19 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - `tests/human.js` — scripted dumb-human strategies (straight sprint, zig-zag, idle, passer) v CPU; catches exploits. A dumb strategy should score ≲1 try/match.
 - `tests/sim.js` — headless AI-vs-AI simulation: `node tests/sim.js [matches]`. Checks for NaN, stuck states, and prints balance stats. Run it after every engine change.
 
+## Meta-game (menus, data, collection)
+- `index.html` screens: hub → team select / pack store / my club / 3ème mi-temps; `src/ui.js` handles them, `src/style.css` is the design system (Bebas Neue + Inter, dark navy + gold).
+- `src/data/teams_top14.js`, `teams_intl.js`, `icons.js` — researched real squads (2026-27 Top 14, top-10 World Rugby nations as of Oct 2026, ~33 retired legends). Same player shape everywhere: `{name,pos,nat,ovr,pac,pow,tac,han,kic}`.
+- `src/data.js` merges them into `Rugby.ALL_TEAMS`, `Rugby.CARD_POOL` (rarity by ovr: ≥86 gold, ≥77 silver, else bronze; icons separate), pack defs/odds (`Rugby.PACKS`, `openPack`), duplicate refunds and `matchReward`.
+- `src/save.js` — `Rugby.Save` in localStorage (`rugby7.save.v1`): credits (start 100), cards owned, record, settings.
+- Engine takes `teams: [teamDef, teamDef]`; `buildLineup` picks 7 from a squad (slots: 0/6 wings, 1 SH, 2–4 forwards, 5 FH/CE) and ratings map to speed/strength/tackling/handling/kicking. `timeScale` (Slow 0.6 / Normal 0.75 / Fast 1) slows physics without changing the match clock or balance.
+- `src/pint.js` — 3ème mi-temps (`Rugby.PintGame`, headless `PintSim`).
+- `src/audio.js` — procedural music (`music(track)`, `stinger()`) + effects. The user asked for sound OFF during development: the save has `sfxMuted: true`; keep it muted when testing.
+
 ## World conventions
 - Units are metres. Field x ∈ [0,120] (in-goals 0–10 and 110–120, try lines at 10 and 110, halfway 60), y ∈ [0,70].
 - `team.dir` = +1 attacks toward x=110, −1 toward x=10. Sides swap at half time.
-- Team 0 = human (BLUES), team 1 = CPU (REDS). `autopilot: true` makes team 0 AI too (used by tests and the menu demo).
+- Team 0 = human, team 1 = CPU (kits come from team data; main.js gives the away side a contrasting kit). `autopilot: true` makes team 0 AI too (used by tests and the menu demo).
 - Ball `state`: `carried | air | loose | dead | anim`. Passes never travel forward (aim is clamped).
 - Game `state`: `kickoff → play ⇄ ruck/restart → try → conversion → kickoff …`, plus `halftime`, `fulltime`.
 - Engine emits events (`game.drainEvents()`) that main.js turns into sounds and popups.

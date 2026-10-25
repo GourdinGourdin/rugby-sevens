@@ -6,10 +6,6 @@
   const F = { L: 120, W: 70, TRY_LO: 10, TRY_HI: 110, MID: 60 };
   const SLOT_Y = [7, 17, 27, 35, 43, 53, 63];
   const KO_DEPTH = [24, 14, 11, 30, 11, 14, 24];
-  const ROLE = [
-    { spd: 1.07, str: 0.85 }, { spd: 1.0, str: 0.95 }, { spd: 0.95, str: 1.2 }, { spd: 0.94, str: 1.3 },
-    { spd: 0.95, str: 1.2 }, { spd: 1.0, str: 0.95 }, { spd: 1.07, str: 0.85 },
-  ];
   const DIFF = {
     easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55 },
     normal: { spd: 1.0, tackle: 0.79, intercept: 0.18, turnover: 0.035, react: 0.33, conv: 0.7 },
@@ -18,6 +14,41 @@
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
   // balance knobs (tuned with tests/sim.js and tests/human.js)
   const TUNE = { mateTackle: 0.82, humanTackle: 0.88, lineStep: 1.5, breakSprint: 0.04 };
+
+  // ---------- teams & ratings ----------
+  const GENERIC = (prefix) => ['WG', 'SH', 'PR', 'HK', 'FL', 'FH', 'WG'].map((pos, i) => ({ name: `${prefix} ${i + 1}`, pos, ovr: 75, pac: [88, 75, 55, 60, 70, 74, 88][i], pow: [62, 60, 88, 82, 78, 62, 62][i], tac: 75, han: 75, kic: [55, 70, 40, 45, 50, 82, 55][i] }));
+  const DEFAULT_TEAMS = [
+    { id: 'blues', name: 'Blues', short: 'BLU', colors: { primary: '#2f6fe0', secondary: '#173f8f', shorts: '#f4f6fb', socks: '#2f6fe0', text: '#ffffff' }, players: GENERIC('Blue') },
+    { id: 'reds', name: 'Reds', short: 'RED', colors: { primary: '#d8343a', secondary: '#7d1418', shorts: '#1c1c22', socks: '#d8343a', text: '#ffffff' }, players: GENERIC('Red') },
+  ];
+  const FWD = ['PR', 'HK', 'LK', 'FL', 'N8'];
+  // pick a sevens line-up from a squad: slots 0/6 wings, 1 scrum-half, 2-4 forwards, 5 fly-half/centre
+  function buildLineup(squad) {
+    const pool = (squad || []).slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0));
+    const take = (pred, score) => {
+      const c = pool.filter(pred).sort((a, b) => (score ? score(b) - score(a) : 0));
+      const p = c[0] || pool[0];
+      if (p) pool.splice(pool.indexOf(p), 1);
+      return p;
+    };
+    const out = new Array(7);
+    out[2] = take((p) => FWD.includes(p.pos)); out[3] = take((p) => FWD.includes(p.pos)); out[4] = take((p) => FWD.includes(p.pos));
+    out[1] = take((p) => p.pos === 'SH');
+    out[5] = take((p) => p.pos === 'FH' || p.pos === 'CE', (p) => (p.pos === 'FH' ? 5 : 0) + p.ovr);
+    out[0] = take((p) => ['WG', 'FB', 'CE'].includes(p.pos), (p) => p.pac);
+    out[6] = take((p) => ['WG', 'FB', 'CE'].includes(p.pos), (p) => p.pac);
+    const g = GENERIC('Sub');
+    for (let i = 0; i < 7; i++) if (!out[i]) out[i] = g[i];
+    return out;
+  }
+  function ratingsFor(r, slot) {
+    const n = (v, d) => (typeof v === 'number' ? v : d);
+    return {
+      name: r.name, pos: r.pos, ovr: n(r.ovr, 75),
+      spd: 0.85 + n(r.pac, 75) * 0.0025, str: 0.7 + n(r.pow, 75) * 0.0058,
+      tac: n(r.tac, 75), han: n(r.han, 75), kic: n(r.kic, 60),
+    };
+  }
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -38,10 +69,11 @@
       this.halfLength = o.halfLength || 180;
       this.rand = rng(o.seed != null ? o.seed : Math.floor(Math.random() * 1e9));
       this.autopilot = !!o.autopilot;
-      this.teams = [
-        { name: 'BLUES', score: 0, dir: 1, tries: 0 },
-        { name: 'REDS', score: 0, dir: -1, tries: 0 },
-      ];
+      // physics runs at timeScale of real time; the match clock stays real-time
+      this.timeScale = o.timeScale || 1;
+      this.teamDefs = [o.teams && o.teams[0] || DEFAULT_TEAMS[0], o.teams && o.teams[1] || DEFAULT_TEAMS[1]];
+      this.teams = this.teamDefs.map((t, i) => ({ name: t.short || t.name, fullName: t.name, score: 0, dir: i === 0 ? 1 : -1, tries: 0 }));
+      const lineups = this.teamDefs.map((t) => buildLineup(t.players));
       this.stats = [0, 1].map(() => ({ tackles: 0, missed: 0, passes: 0, kicks: 0, turnovers: 0, possession: 0, breaks: 0 }));
       this.players = [];
       for (let t = 0; t < 2; t++) {
@@ -49,7 +81,7 @@
           this.players.push({
             id: t * 7 + s, team: t, slot: s, num: s + 1, x: 0, y: 0, vx: 0, vy: 0,
             tx: 0, ty: 0, sprint: false, down: 0, cooldown: 0, dive: 0, stamina: 1,
-            spd: ROLE[s].spd, str: ROLE[s].str, phase: 0, fx: 1, fy: 0, decT: 0, kickCharge: 0, step: 0, stepCd: 0, juke: 0, offloadT: 0,
+            ...ratingsFor(lineups[t][s], s), phase: 0, fx: 1, fy: 0, decT: 0, kickCharge: 0, step: 0, stepCd: 0, juke: 0, offloadT: 0,
             hdx: 0, hdy: 0, svx: 0, svy: 0,
           });
         }
@@ -192,11 +224,11 @@
       const kx = line - d * (12 + Math.abs(ky - 35) * 0.12);
       const dx = Math.abs(line - kx);
       const ang = Math.abs(Math.atan2(ky - 32.2, dx) - Math.atan2(ky - 37.8, dx));
-      const zone = clamp((ang / 0.37) * 0.24, 0.06, 0.3);
+      const kicker = this.teamPlayers(team).reduce((a, b) => (b.kic > a.kic ? b : a));
+      const zone = clamp((ang / 0.37) * 0.24 * (0.7 + kicker.kic / 200), 0.05, 0.32);
       this.state = 'conversion';
       this.stateT = 0;
       this.conv = { team, x: kx, y: ky, zone, marker: 0, phase: 'aim', result: null, human: team === 0 && !this.autopilot, ft: 0, sx: kx, sy: ky, gx: line, gy: 35 };
-      const kicker = this.teamPlayers(team).find((p) => p.slot === 3);
       this.conv.kicker = kicker;
       for (const p of this.players) {
         if (p === kicker) this.place(p, kx - d * 1.2, ky);
@@ -246,12 +278,13 @@
     }
 
     // ---------- main update ----------
-    update(dt, inp = {}) {
+    update(realDt, inp = {}) {
+      const dt = realDt * this.timeScale;
       this.time += dt;
       this.stateT += dt;
       const s = this.state;
       if (s === 'kickoff' || s === 'play' || s === 'ruck' || s === 'restart') {
-        this.clock += dt;
+        this.clock += realDt;
         if (!this.timeUp && this.clock >= this.halfLength) { this.timeUp = true; this.ev('siren'); this.ev('popup', { text: 'TIME UP – NEXT STOPPAGE' }); }
       }
       if (this.passRead) this.passRead.t -= dt;
@@ -443,7 +476,7 @@
       if (b.carrier === h) {
         if (inp.sidestep && h.stepCd <= 0) { this.sidestep(h, Math.sign(inp.my || 0) || this.awaySide(h)); return; }
         if (h.offloadT > 0) h.offloadT -= dt;
-        if (inp.passSmart) { const r = this.pickReceiver(h, 0, 'human'); if (r) { this.pass(h, r); return; } h.offloadT = 0.5; }
+        if (inp.passSmart) { const r = this.pickReceiver(h, 0, 'human'); if (r) { this.pass(h, r); return; } h.offloadT = 0.5; this.ev('nopass'); }
         if (inp.passUp) { const r = this.pickReceiver(h, -1, 'side'); if (r) { this.pass(h, r); return; } }
         if (inp.passDown) { const r = this.pickReceiver(h, 1, 'side'); if (r) { this.pass(h, r); return; } }
         if (!inp.kickHeld) h.kickArmed = true;
@@ -605,7 +638,7 @@
           if (b.kicked) prob = sameTeam ? 0.3 : 0.9; // the kicking side can contest, but rarely wins it
           else {
             const press = this.players.some((o) => o.team !== p.team && o.down <= 0 && dist(o, p) < 1.6);
-            prob = press ? 0.9 : 0.985;
+            prob = Math.min(0.995, (press ? 0.9 : 0.985) + (p.han - 75) * 0.002);
           }
           if (!sameTeam && !b.kicked) prob = p.team === 1 ? this.diff.intercept : (this.isHuman(p) ? 0.3 : 0.15);
           if (this.rand() < prob) { this.giveBall(p, sameTeam || b.kicked ? 'catch' : 'intercept'); return; }
@@ -632,6 +665,7 @@
       b.lastTeam = p.team;
       p.kickCharge = 0; p.kickArmed = false;
       if (p.team === 0) this.setControlled(p);
+      if (prevTeam !== p.team || how === 'kickoff') this.ev('possession', { team: p.team });
       if (how === 'intercept') { this.stats[p.team].turnovers++; this.ev('popup', { text: 'INTERCEPT!', team: p.team }); this.ev('cheer', { team: p.team }); }
       else if (prevTeam !== p.team && how === 'pickup') { this.stats[p.team].turnovers++; this.ev('popup', { text: 'TURNOVER!', team: p.team }); }
       this.ev('catch', { how, team: p.team });
@@ -674,7 +708,7 @@
       // passes may not go forward
       if ((ax - p.x) * d > 0.2) ax = p.x + d * 0.2;
       // add a little inaccuracy, more for long passes
-      ay += (this.rand() - 0.5) * dd * 0.04;
+      ay += (this.rand() - 0.5) * dd * 0.04 * (1.75 - p.han / 100);
       const dist2 = Math.hypot(ax - p.x, ay - p.y);
       t = Math.max(0.2, dist2 / speed);
       Object.assign(b, { x: p.x, y: p.y, z: 1.2, state: 'air', carrier: null, target: r, kicked: false, lastTeam: p.team, tx: ax, ty: ay });
@@ -692,7 +726,7 @@
 
     kick(p, power, lateral) {
       const b = this.ball, d = this.dir(p.team);
-      const range = 14 + power * 38;
+      const range = (14 + power * 38) * (0.85 + p.kic / 400);
       const ang = clamp(lateral, -1, 1) * 0.55;
       const tx = p.x + d * range * Math.cos(ang), ty = p.y + range * Math.sin(ang);
       const t = 1.3 + power * 1.6;
@@ -716,7 +750,7 @@
         if (p.dive > 0) base += 0.12;
         // a well-timed sidestep leaves front-on tacklers grasping at air
         if (c.juke > 0 && (p.x - c.x) * this.dir(c.team) > -0.3) base -= 0.35 * Math.min(1, c.juke / 0.4);
-        base += (p.str - c.str) * 0.25;
+        base += (p.str - c.str) * 0.25 + (p.tac - 75) * 0.004;
         if (c.isSprinting) base -= TUNE.breakSprint;
         // tackles from behind are easier
         const d = this.dir(c.team);
@@ -915,7 +949,7 @@
           if (cv.human) cv.result = Math.abs(cv.marker) < cv.zone;
           else {
             const base = cv.team === 1 ? this.diff.conv : 0.7;
-            cv.result = this.rand() < base * (0.5 + (cv.zone / 0.3) * 0.5);
+            cv.result = this.rand() < Math.min(0.97, base * (0.5 + (cv.zone / 0.3) * 0.5));
           }
           cv.phase = 'flight';
           cv.ft = 0;
@@ -952,7 +986,7 @@
     }
   }
 
-  const api = { Game, F, SLOT_Y, DIFF, TUNE };
+  const api = { Game, F, SLOT_Y, DIFF, TUNE, buildLineup, DEFAULT_TEAMS };
   root.Rugby = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

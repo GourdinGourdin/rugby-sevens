@@ -4,71 +4,143 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rugby Sevens</title>
-<style>
-  :root { --ink: #eef2fb; --muted: #a9b4c9; --panel: rgba(10, 14, 24, 0.9); --accent: #ffe14d; --blue: #2f6fe0; --red: #d8343a; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #1d4a22; color: var(--ink); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-  canvas { display: block; }
-  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4, 10, 6, 0.55); backdrop-filter: blur(3px); }
-  .hidden { display: none !important; }
-  .panel { background: var(--panel); border-radius: 18px; padding: 28px 34px; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-  h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: 1px; font-weight: 900; }
-  h1 span { color: var(--accent); }
-  h2 { margin: 0 0 14px; font-size: 28px; font-weight: 900; text-align: center; }
-  .sub { color: var(--muted); margin: 0 0 22px; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; }
-  .seg { display: flex; background: #20283a; border-radius: 10px; padding: 3px; }
-  .seg button { background: none; border: 0; color: var(--muted); padding: 8px 14px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
-  .seg button.on { background: var(--blue); color: #fff; }
-  .btn { display: block; width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 12px; background: var(--accent); color: #1a1a1a; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
-  .btn.alt { background: #2a3347; color: var(--ink); font-size: 15px; margin-top: 10px; }
-  .keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; color: var(--muted); margin-top: 18px; }
-  .keys b { color: var(--ink); white-space: nowrap; }
-  kbd { background: #2a3347; border-radius: 5px; padding: 1px 6px; font: inherit; font-size: 12px; color: var(--ink); }
-  .score { display: flex; justify-content: center; align-items: center; gap: 22px; font-size: 48px; font-weight: 900; margin: 6px 0 16px; }
-  .score .b { color: #8fb8ff; } .score .r { color: #ff9a9a; }
-  table { width: 100%; border-collapse: collapse; font-size: 15px; }
-  td { padding: 6px 4px; border-bottom: 1px solid #263046; text-align: center; }
-  td:first-child, td:last-child { width: 25%; font-weight: 700; }
-  td:nth-child(2) { color: var(--muted); }
-  .section { font-weight: 700; margin-top: 16px; font-size: 13px; letter-spacing: 1px; color: var(--muted); }
-  .touch { position: fixed; inset: auto 0 0 0; height: 0; pointer-events: none; }
-  .touch .stick { position: fixed; left: 24px; bottom: 24px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.3); pointer-events: auto; touch-action: none; }
-  .touch .knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.55); }
-  .touch .btns { position: fixed; right: 18px; bottom: 22px; display: grid; grid-template-columns: repeat(2, 72px); gap: 12px; pointer-events: auto; }
-  .touch .btns button { width: 72px; height: 72px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(10,14,24,.55); color: #fff; font: 700 13px system-ui, sans-serif; touch-action: none; }
-  .touch .btns button.on { background: rgba(255,225,77,.7); color: #111; }
-  @media (hover: hover) and (pointer: fine) { .touch { display: none; } }
-  @media (max-width: 480px) { .panel { padding: 20px 16px; } h1 { font-size: 34px; } .seg button { padding: 7px 9px; } }
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/style.css">
 </head>
 <body>
 <canvas id="game"></canvas>
 
-<div id="menu" class="overlay">
-  <div class="panel">
-    <h1>RUGBY <span>SEVENS</span></h1>
-    <p class="sub">Blues v Reds. Run it, pass it backwards, score tries.</p>
-    <div class="row"><span>Difficulty</span>
-      <div class="seg" id="diff"><button data-v="easy">Easy</button><button data-v="normal" class="on">Normal</button><button data-v="hard">Hard</button></div></div>
-    <div class="row"><span>Half length</span>
-      <div class="seg" id="len"><button data-v="120">2 min</button><button data-v="180" class="on">3 min</button><button data-v="300">5 min</button></div></div>
-    <button class="btn" id="start">KICK OFF</button>
-    <button class="btn alt" id="demo">Watch CPU v CPU</button>
-    <div class="section">CONTROLS</div>
-    <div class="keys">
-      <b><kbd>←↑→↓</kbd> / <kbd>WASD</kbd></b><span>Move (ZQSD on AZERTY) · <kbd>Shift</kbd> sprint</span>
-      <b>With the ball</b><span><kbd>Space</kbd> smart pass · <kbd>J</kbd>/<kbd>K</kbd> pass up/down · <kbd>E</kbd> sidestep · hold <kbd>L</kbd> kick</span>
-      <b>Defending</b><span><kbd>Space</kbd> switch player · <kbd>L</kbd> dive tackle</span>
-      <b>Other</b><span><kbd>P</kbd>/<kbd>Esc</kbd> pause · <kbd>M</kbd> mute · gamepad supported</span>
-    </div>
+<!-- ============ HUB ============ -->
+<section id="hub" class="screen">
+  <header class="topbar">
+    <div class="brand">RUGBY <span>SEVENS</span></div>
+    <div class="credits" title="Credits"><i class="coin"></i><b data-credits>100</b></div>
+  </header>
+  <div class="hub-grid">
+    <button class="tile tile-play" data-go="teams">
+      <span class="tile-kicker">Match</span>
+      <span class="tile-title">PLAY</span>
+      <span class="tile-sub">Top 14 clubs · top 10 nations · your club</span>
+    </button>
+    <button class="tile tile-packs" data-go="packs">
+      <span class="tile-kicker">Collect</span>
+      <span class="tile-title">PACKS</span>
+      <span class="tile-sub">Open packs with the credits you win</span>
+    </button>
+    <button class="tile tile-club" data-go="club">
+      <span class="tile-kicker">Collection</span>
+      <span class="tile-title">MY CLUB</span>
+      <span class="tile-sub" data-club-count>0 players</span>
+    </button>
+    <button class="tile tile-pint" data-go="pint">
+      <span class="tile-kicker">Mini-game</span>
+      <span class="tile-title">3ÈME MI‑TEMPS</span>
+      <span class="tile-sub">Pint duel · spam Space</span>
+    </button>
+  </div>
+  <footer class="hub-foot">
+    <button class="link" id="demo">Watch CPU v CPU</button>
+    <span class="sep">·</span>
+    <button class="link" id="howto">How to play</button>
+    <span class="sep">·</span>
+    <label class="vol">Music <input type="range" id="musicVol" min="0" max="1" step="0.05"></label>
+    <button class="link" id="muteBtn">Sound: on</button>
+    <span class="record" data-record></span>
+  </footer>
+</section>
+
+<!-- ============ TEAM SELECT ============ -->
+<section id="teams" class="screen hidden">
+  <header class="topbar">
+    <button class="back" data-go="hub">‹ Back</button>
+    <div class="screen-title" id="pickTitle">CHOOSE YOUR TEAM</div>
+    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+  </header>
+  <div class="matchup">
+    <button class="side" id="sideA"><div class="side-label">YOU</div><div class="side-team">—</div></button>
+    <div class="vs">VS</div>
+    <button class="side" id="sideB"><div class="side-label">OPPONENT</div><div class="side-team">—</div></button>
+  </div>
+  <div class="tabs" id="leagueTabs">
+    <button data-league="top14" class="on">Top 14</button>
+    <button data-league="intl">Nations</button>
+    <button data-league="club">My Club</button>
+    <button data-league="random" class="ghost">🎲 Random opponent</button>
+  </div>
+  <div class="team-grid" id="teamGrid"></div>
+  <div class="settings-bar">
+    <div class="opt"><span>Difficulty</span><div class="seg" id="diff"><button data-v="easy">Easy</button><button data-v="normal" class="on">Normal</button><button data-v="hard">Hard</button></div></div>
+    <div class="opt"><span>Half</span><div class="seg" id="len"><button data-v="120">2 min</button><button data-v="180" class="on">3 min</button><button data-v="300">5 min</button></div></div>
+    <div class="opt"><span>Speed</span><div class="seg" id="speed"><button data-v="0.6">Slow</button><button data-v="0.75" class="on">Normal</button><button data-v="1">Fast</button></div></div>
+    <button class="btn" id="kickoff" disabled>KICK OFF</button>
+  </div>
+</section>
+
+<!-- ============ PACKS ============ -->
+<section id="packs" class="screen hidden">
+  <header class="topbar">
+    <button class="back" data-go="hub">‹ Back</button>
+    <div class="screen-title">PACK STORE</div>
+    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+  </header>
+  <p class="screen-sub">Win credits by playing matches. Duplicates are converted back into credits.</p>
+  <div class="pack-shelf" id="packShelf"></div>
+</section>
+
+<div id="opening" class="opening hidden">
+  <div class="opening-stage" id="openingStage"></div>
+  <div class="opening-actions">
+    <button class="btn alt" id="revealAll">Reveal all</button>
+    <button class="btn" id="openingDone">Continue</button>
   </div>
 </div>
 
+<!-- ============ CLUB ============ -->
+<section id="club" class="screen hidden">
+  <header class="topbar">
+    <button class="back" data-go="hub">‹ Back</button>
+    <div class="screen-title">MY CLUB</div>
+    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+  </header>
+  <div class="club-layout">
+    <aside class="lineup">
+      <h3>YOUR BEST SEVEN</h3>
+      <div id="lineupList"></div>
+      <button class="btn" id="playClub">PLAY WITH MY CLUB</button>
+    </aside>
+    <div class="collection">
+      <div class="filters" id="clubFilters">
+        <button data-r="all" class="on">All</button><button data-r="icon">Icons</button><button data-r="gold">Gold</button><button data-r="silver">Silver</button><button data-r="bronze">Bronze</button>
+        <span class="count" id="clubCount"></span>
+      </div>
+      <div class="card-grid" id="cardGrid"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PINT ============ -->
+<section id="pint" class="screen hidden">
+  <header class="topbar">
+    <button class="back" data-go="hub">‹ Back</button>
+    <div class="screen-title">3ÈME MI-TEMPS</div>
+    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+  </header>
+  <p class="screen-sub">Le premier à finir sa pinte gagne. Spamme la touche pour boire !</p>
+  <div class="pint-choice">
+    <button class="tile tile-pint" id="pintCpu"><span class="tile-kicker">1 joueur</span><span class="tile-title">CONTRE LE CPU</span><span class="tile-sub">Spam ESPACE · victoire +15 crédits</span></button>
+    <button class="tile tile-club" id="pintDuo"><span class="tile-kicker">2 joueurs</span><span class="tile-title">DUEL</span><span class="tile-sub">J1 ESPACE · J2 ENTRÉE</span></button>
+  </div>
+</section>
+<div id="pintStage" class="pint-stage hidden"></div>
+
+<!-- ============ IN-MATCH OVERLAYS ============ -->
 <div id="pause" class="overlay hidden">
   <div class="panel">
     <h2>PAUSED</h2>
     <button class="btn" id="resume">RESUME</button>
+    <button class="btn alt" id="pauseHelp">How to play</button>
     <button class="btn alt" id="quit">Quit to menu</button>
   </div>
 </div>
@@ -76,10 +148,27 @@
 <div id="end" class="overlay hidden">
   <div class="panel">
     <h2 id="endTitle">FULL TIME</h2>
-    <div class="score"><span class="b" id="sB">0</span><span>–</span><span class="r" id="sR">0</span></div>
+    <div class="score"><span id="nA">A</span><b id="sA">0</b><span class="dash">–</span><b id="sB">0</b><span id="nB">B</span></div>
+    <div class="reward" id="reward"></div>
     <table id="stats"></table>
     <button class="btn" id="again">PLAY AGAIN</button>
     <button class="btn alt" id="menuBtn">Main menu</button>
+  </div>
+</div>
+
+<div id="help" class="overlay hidden">
+  <div class="panel wide">
+    <h2>HOW TO PLAY</h2>
+    <div class="help-grid">
+      <div><h4>The aim</h4><p>Carry the ball over the opponent's try line (the shaded zone the arrow points to) for a <b>try: 5 points</b>, then kick the conversion for <b>+2</b>.</p></div>
+      <div><h4>Passing</h4><p>Passes must go <b>backwards</b>. The dotted line shows who <kbd>Space</kbd> passes to. <kbd>J</kbd>/<kbd>K</kbd> pass up/down the screen.</p></div>
+      <div><h4>Beating defenders</h4><p><kbd>E</kbd> sidestep just before contact. <kbd>Shift</kbd> sprints but tires you (green bar). Hold <kbd>L</kbd> to kick ahead.</p></div>
+      <div><h4>Defending</h4><p>You control the player with the <b>yellow ring</b>. Touch the carrier to tackle, <kbd>L</kbd> to dive, <kbd>Space</kbd> to switch. Let go of the keys and the AI positions you.</p></div>
+      <div><h4>Rucks</h4><p>After a tackle the ball is recycled automatically. Defenders must stay behind the dashed offside line.</p></div>
+      <div><h4>Credits</h4><p>Every match earns credits (more for wins, tries and harder levels). Spend them on packs to build your own club.</p></div>
+    </div>
+    <p class="keys-line"><kbd>←↑→↓</kbd>/<kbd>WASD</kbd> (ZQSD on AZERTY) move · <kbd>P</kbd> pause · <kbd>M</kbd> mute · gamepad supported</p>
+    <button class="btn" id="helpClose">GOT IT</button>
   </div>
 </div>
 
@@ -91,9 +180,18 @@
   </div>
 </div>
 
+<div id="toast" class="toast hidden"></div>
+
 <script src="src/engine.js"></script>
+<script src="src/data/teams_top14.js"></script>
+<script src="src/data/teams_intl.js"></script>
+<script src="src/data/icons.js"></script>
+<script src="src/data.js"></script>
+<script src="src/save.js"></script>
 <script src="src/render.js"></script>
 <script src="src/audio.js"></script>
+<script src="src/pint.js"></script>
+<script src="src/ui.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>

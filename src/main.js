@@ -1,26 +1,27 @@
-// Input, menus, game loop.
+// Input, match lifecycle, rewards, game loop. Menus live in ui.js.
 (function () {
   'use strict';
-  const { Game, Renderer, Audio } = globalThis.Rugby;
+  const R = globalThis.Rugby;
+  const { Game, Renderer, Audio, UI, Save } = R;
   const canvas = document.getElementById('game');
   const renderer = new Renderer(canvas);
   const audio = new Audio();
   const $ = (id) => document.getElementById(id);
 
-  let game = null, paused = false, mode = 'menu', settings = { difficulty: 'normal', halfLength: 180 };
-  let endShown = false;
+  // mode: 'menu' (screens over a CPU demo), 'game' (a match), 'pint' (mini-game)
+  let game = null, paused = false, mode = 'menu', endShown = false, lastMatch = null, pint = null, prevState = '';
 
   // ---------- input ----------
   const down = new Set(), pressed = new Set();
   const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyL', 'KeyE', 'ShiftLeft', 'ShiftRight', 'Enter'];
   addEventListener('keydown', (e) => {
     audio.init();
+    if (e.code === 'KeyM' && !e.repeat) toggleMute();
+    if (mode !== 'game') return;
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
     if (!e.repeat) pressed.add(e.code);
     down.add(e.code);
-    if ((e.code === 'KeyP' || e.code === 'Escape') && mode === 'game' && !e.repeat) togglePause();
-    if (e.code === 'KeyM' && !e.repeat) audio.setMuted(!audio.muted);
-    if ((e.code === 'Enter' || e.code === 'Space') && mode === 'menu' && !e.repeat) startGame(false);
+    if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   });
   addEventListener('keyup', (e) => down.delete(e.code));
   canvas.addEventListener('pointerdown', () => { audio.init(); if (mode === 'game') pressed.add('Enter'); });
@@ -64,10 +65,10 @@
       kickHeld: k('KeyL'), dive: p('KeyL'), sidestep: p('KeyE'),
       confirm: p('Space') || p('Enter'),
     };
-    // gamepad: left stick, A pass/switch, LB/RB directional pass, X kick/dive, RT sprint, Start pause
+    // gamepad: left stick, A pass/switch, LB/RB directional pass, X kick/dive, B sidestep, triggers sprint, Start pause
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = pads && Array.from(pads).find((g) => g);
-    if (gp) {
+    if (gp && mode === 'game') {
       const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
       if (Math.hypot(ax, ay) > 0.2) { inp.mx = ax; inp.my = ay; }
       const b = (i) => gp.buttons[i] && gp.buttons[i].pressed;
@@ -80,51 +81,64 @@
       if (b(2)) inp.kickHeld = true;
       if (bp(2)) inp.dive = true;
       if (bp(1)) inp.sidestep = true;
-      if (bp(9) && mode === 'game') togglePause();
-      if (bp(0) && mode === 'menu') startGame(false);
+      if (bp(9)) togglePause();
       padPrev = gp.buttons.map((x) => x.pressed);
     }
     renderer.aimY = inp.my;
     return inp;
   }
 
-  // ---------- menus ----------
-  function seg(id, key, parse) {
-    $(id).addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      for (const x of $(id).children) x.classList.toggle('on', x === b);
-      settings[key] = parse(b.dataset.v);
-      audio.init(); audio.play('menu');
-    });
+  // ---------- sound settings ----------
+  function toggleMute() {
+    audio.setMuted(!audio.muted);
+    Save.set('sfxMuted', audio.muted);
+    $('muteBtn').textContent = audio.muted ? 'Sound: off' : 'Sound: on';
   }
-  seg('diff', 'difficulty', (v) => v);
-  seg('len', 'halfLength', (v) => parseInt(v, 10));
-  $('start').onclick = () => startGame(false);
-  $('demo').onclick = () => startGame(true);
-  $('resume').onclick = () => togglePause();
-  $('quit').onclick = () => toMenu();
-  $('again').onclick = () => startGame(game && game.autopilot);
-  $('menuBtn').onclick = () => toMenu();
+  $('muteBtn').onclick = () => { audio.init(); toggleMute(); };
+  $('musicVol').value = Save.data.musicVol;
+  $('musicVol').oninput = (e) => { audio.init(); const v = parseFloat(e.target.value); if (audio.setMusicVolume) audio.setMusicVolume(v); Save.set('musicVol', v); };
+  if (audio.setMusicVolume) audio.setMusicVolume(Save.data.musicVol);
+  if (Save.data.sfxMuted) { audio.setMuted(true); $('muteBtn').textContent = 'Sound: off'; }
+  const music = (t) => audio.music && audio.music(t);
 
-  function startGame(autopilot) {
+  // ---------- kit clash: give the away side a contrasting kit ----------
+  const rgb = (h) => { const n = parseInt(h.replace('#', '').padEnd(6, '0').slice(0, 6), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const cdist = (a, b) => { const x = rgb(a), y = rgb(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+  function awayKit(home, away) {
+    if (cdist(home.colors.primary, away.colors.primary) > 140) return away;
+    const alt = cdist(home.colors.primary, away.colors.secondary) > 140 ? away.colors.secondary : cdist(home.colors.primary, '#ffffff') > 200 ? '#ffffff' : '#1a1a1a';
+    return Object.assign({}, away, { colors: Object.assign({}, away.colors, { primary: alt, secondary: away.colors.primary, socks: alt }) });
+  }
+
+  // ---------- match lifecycle ----------
+  function startMatch(teamA, teamB, s, autopilot = false) {
     audio.init();
-    game = new Game({ difficulty: settings.difficulty, halfLength: settings.halfLength, autopilot });
-    mode = 'game'; paused = false; endShown = false;
-    for (const id of ['menu', 'pause', 'end']) $(id).classList.add('hidden');
+    lastMatch = { teamA, teamB, s, autopilot };
+    game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot });
+    mode = 'game'; paused = false; endShown = false; prevState = '';
+    UI.hideAll();
+    for (const id of ['pause', 'end']) $(id).classList.add('hidden');
     $('touch').classList.toggle('hidden', autopilot);
     renderer.touchUI = !autopilot && getComputedStyle($('touch')).display !== 'none';
     renderer.popups = []; renderer.particles = [];
     renderer.cam.x = 60; renderer.cam.y = 35;
-    renderer.popup(autopilot ? 'CPU v CPU' : 'KICK OFF!', null);
+    renderer.popup(autopilot ? 'CPU v CPU' : `${teamA.short} v ${teamB.short}`, null);
+    music('match');
+    if (audio.stinger) audio.stinger('kickoff');
+    if (!autopilot && !Save.data.tutorialDone) { paused = true; $('help').classList.remove('hidden'); }
   }
 
-  function toMenu() {
+  function toMenu(screen = 'hub') {
+    if (pint) { pint.destroy(); pint = null; $('pintStage').classList.add('hidden'); }
     mode = 'menu'; paused = false;
     $('touch').classList.add('hidden');
     renderer.touchUI = false;
-    $('pause').classList.add('hidden'); $('end').classList.add('hidden'); $('menu').classList.remove('hidden');
-    // background demo behind the menu
-    game = new Game({ autopilot: true, halfLength: 9999 });
+    for (const id of ['pause', 'end', 'help']) $(id).classList.add('hidden');
+    // a CPU demo plays behind the menus
+    const pool = R.ALL_TEAMS.length ? R.ALL_TEAMS : [null, null];
+    const a = pool[Math.floor(Math.random() * pool.length)], b = pool.filter((t) => t !== a)[Math.floor(Math.random() * (pool.length - 1))];
+    game = new Game({ autopilot: true, halfLength: 9999, timeScale: 0.75, teams: a && b ? [a, awayKit(a, b)] : undefined });
+    UI.show(screen);
   }
 
   function togglePause() {
@@ -136,9 +150,25 @@
   function showEnd() {
     endShown = true;
     const g = game, s = g.stats;
-    $('sB').textContent = g.teams[0].score; $('sR').textContent = g.teams[1].score;
     const [a, b] = [g.teams[0].score, g.teams[1].score];
-    $('endTitle').textContent = g.autopilot ? 'FULL TIME' : a > b ? 'FULL TIME — YOU WIN!' : a < b ? 'FULL TIME — DEFEAT' : 'FULL TIME — DRAW';
+    $('sA').textContent = a; $('sB').textContent = b;
+    $('nA').textContent = g.teamDefs[0].short; $('nB').textContent = g.teamDefs[1].short;
+    $('endTitle').textContent = g.autopilot ? 'FULL TIME' : a > b ? 'VICTORY!' : a < b ? 'DEFEAT' : 'DRAW';
+    if (audio.stinger) audio.stinger(g.autopilot ? 'win' : a > b ? 'win' : a < b ? 'loss' : 'draw');
+    // rewards
+    const rw = $('reward');
+    if (!g.autopilot) {
+      const result = a > b ? 'win' : a < b ? 'loss' : 'draw';
+      const r = R.matchReward({ won: a > b, draw: a === b, tries: g.teams[0].tries, difficulty: g.diffName });
+      Save.record(result);
+      Save.addCredits(r.total);
+      rw.classList.remove('hidden');
+      rw.innerHTML = `<div class="rw-total"><i class="coin"></i>+<span id="rwNum">0</span> credits</div>
+        <div class="rw-parts">${r.parts.map((p) => `${p[0]} ${p[1]}`).join(' · ')}${r.mult !== 1 ? ` · ×${r.mult} ${g.diffName}` : ''} — balance ${Save.credits}</div>`;
+      let n = 0; const step = Math.max(1, Math.round(r.total / 30));
+      const tick = setInterval(() => { n = Math.min(r.total, n + step); const el = $('rwNum'); if (el) el.textContent = n; if (n >= r.total) clearInterval(tick); }, 30);
+      setTimeout(() => audio.play('coin'), 400);
+    } else rw.classList.add('hidden');
     const tot = s[0].possession + s[1].possession || 1;
     const rows = [
       ['Tries', g.teams[0].tries, g.teams[1].tries],
@@ -148,46 +178,93 @@
       ['Tackles missed', s[0].missed, s[1].missed],
       ['Line breaks', s[0].breaks, s[1].breaks],
       ['Turnovers won', s[0].turnovers, s[1].turnovers],
-      ['Kicks', s[0].kicks, s[1].kicks],
     ];
-    $('stats').innerHTML = `<tr><td style="color:#8fb8ff">BLUES</td><td></td><td style="color:#ff9a9a">REDS</td></tr>` +
+    const c0 = g.teamDefs[0].colors.primary, c1 = g.teamDefs[1].colors.primary;
+    $('stats').innerHTML = `<tr><td style="color:${c0}">${g.teamDefs[0].short}</td><td></td><td style="color:${c1}">${g.teamDefs[1].short}</td></tr>` +
       rows.map((r) => `<tr><td>${r[1]}</td><td>${r[0]}</td><td>${r[2]}</td></tr>`).join('');
     $('end').classList.remove('hidden');
   }
 
+  $('resume').onclick = () => togglePause();
+  $('quit').onclick = () => toMenu();
+  $('again').onclick = () => lastMatch && startMatch(lastMatch.teamA, lastMatch.teamB, lastMatch.s, lastMatch.autopilot);
+  $('menuBtn').onclick = () => toMenu();
+  $('demo').onclick = () => { const t = R.ALL_TEAMS; startMatch(t[0], t[t.length - 1], { difficulty: 'normal', halfLength: 120, timeScale: 0.75 }, true); };
+  $('howto').onclick = () => $('help').classList.remove('hidden');
+  $('pauseHelp').onclick = () => $('help').classList.remove('hidden');
+  $('helpClose').onclick = () => {
+    $('help').classList.add('hidden');
+    if (mode === 'game' && !Save.data.tutorialDone) { Save.set('tutorialDone', true); paused = false; }
+  };
+
+  // ---------- 3ème mi-temps ----------
+  function startPint(pmode) {
+    audio.init();
+    if (!R.PintGame) { UI.toast('Mini-game not available'); return; }
+    mode = 'pint';
+    UI.hideAll();
+    const stage = $('pintStage');
+    stage.classList.remove('hidden');
+    music('pint');
+    pint = new R.PintGame(stage, {
+      mode: pmode, difficulty: 'normal', audio,
+      names: pmode === 'cpu' ? ['Toi', 'Le CPU'] : ['Joueur 1', 'Joueur 2'],
+      colors: ['#2f6fe0', '#d8343a'],
+      onFinish(res) {
+        if (pmode !== 'cpu') return;
+        const won = res.winner === 0, gain = won ? 15 : 5;
+        Save.addCredits(gain);
+        UI.toast(won ? `Santé ! +${gain} crédits` : `Perdu… +${gain} crédits pour l'effort`);
+        audio.play('coin');
+      },
+      onQuit() { toMenu('pint'); },
+    });
+  }
+
+  UI.init({ audio, startMatch, startPint });
+
   // ---------- events → sound/popups ----------
-  function handleEvents(dt) {
+  function handleEvents() {
     for (const e of game.drainEvents()) {
-      if (mode === 'menu') continue;
+      if (mode !== 'game') continue;
       if (e.type === 'popup') renderer.popup(e.text, e.team, e.big);
       if (e.type === 'tackle') { renderer.shake = e.big ? 0.8 : 0.4; renderer.burst(e.x, e.y, 10, '#c9b48a'); }
-      if (e.type === 'try') { renderer.shake = 1; renderer.burst(e.x, e.y, 40, e.team === 0 ? '#8fb8ff' : '#ff9a9a'); }
+      if (e.type === 'try') { renderer.shake = 1; renderer.burst(e.x, e.y, 40, game.teamDefs[e.team].colors.primary); }
       if (e.type === 'break') renderer.burst(e.x, e.y, 6, '#ffffff');
       if (e.type === 'sidestep') renderer.burst(e.x, e.y, 5, '#d9f0c0');
+      if (e.type === 'possession' && !game.autopilot) renderer.banner(e.team === 0 ? 'YOUR BALL — ATTACK!' : 'DEFEND!', e.team === 0 ? game.teamDefs[0].colors.primary : '#ff5a5f');
+      if (e.type === 'nopass' && !game.autopilot) renderer.popup('NOBODY BEHIND YOU TO PASS TO', null);
       audio.play(e.type, e);
+    }
+    if (mode === 'game' && game.state !== prevState) {
+      if (game.state === 'halftime' && audio.stinger) audio.stinger('halftime');
+      prevState = game.state;
     }
     // crowd excitement: proximity of the ball to either try line
     const b = game.ball;
     const near = Math.max(0, 1 - Math.min(Math.abs(b.x - 10), Math.abs(b.x - 110)) / 30);
-    audio.crowd(mode === 'menu' ? 0.1 : game.state === 'try' ? 1 : near * 0.7);
+    audio.crowd(mode !== 'game' ? 0.08 : game.state === 'try' ? 1 : 0.15 + near * 0.6);
   }
 
   function hint() {
     const g = game;
     if (mode !== 'game' || g.autopilot) return '';
-    if (g.state === 'kickoff') return g.kickoffTeam === 0 ? 'Kick-off — chase the ball!' : 'Kick-off — get under the ball';
+    if (g.state === 'kickoff') return g.kickoffTeam === 0 ? 'Kick-off — chase the ball!' : 'Kick-off — get under the ball and catch it';
+    if (g.state === 'ruck') return g.ruck.team === 0 ? 'Ruck — your scrum-half will pick the ball up' : 'Ruck — stay behind the dashed offside line';
     if (g.state !== 'play') return '';
     const c = g.controlled;
-    if (g.ball.carrier && c === g.ball.carrier) return 'SPACE pass · J/K pass up/down · E sidestep · hold L kick · SHIFT sprint';
-    if (g.possessionTeam() === 1) return 'SPACE switch player · L dive tackle · SHIFT sprint';
-    return 'SHIFT sprint · SPACE switch player';
+    if (g.ball.carrier && c === g.ball.carrier) return 'Run to the try line ▶ · SPACE pass · E sidestep · hold L kick · SHIFT sprint';
+    if (g.ball.state === 'air' && g.ball.kicked) return 'Get under the ball (white circle) to catch it';
+    if (g.possessionTeam() === 1) return 'Run into the ball carrier to tackle · L dive · SPACE switch player';
+    return 'Support the attack · SPACE switch player';
   }
 
   // debug hook for automated playtesting: step the sim and render without rAF
+  const ONE_SHOT_OFF = { passSmart: false, switch: false, passUp: false, passDown: false, dive: false, sidestep: false, confirm: false };
   window.__rugby = {
-    get game() { return game; }, renderer,
-    step(sec, inp = {}) { const n = Math.round(sec / STEP); for (let i = 0; i < n; i++) game.update(STEP, i === 0 ? inp : Object.assign({}, inp, { passSmart: false, switch: false, passUp: false, passDown: false, dive: false, sidestep: false, confirm: false })); handleEvents(sec); renderer.draw(game, sec, { hint: hint() }); },
-    start: startGame,
+    get game() { return game; }, renderer, audio,
+    step(sec, inp = {}) { const n = Math.round(sec / STEP); for (let i = 0; i < n; i++) game.update(STEP, i === 0 ? inp : Object.assign({}, inp, ONE_SHOT_OFF)); handleEvents(); renderer.draw(game, sec, { hint: hint() }); },
+    startMatch, toMenu, startPint,
   };
 
   // ---------- loop ----------
@@ -196,22 +273,25 @@
   toMenu();
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    const inp = readInput();
-    if (!paused) {
-      acc += dt;
-      let first = true;
-      while (acc >= STEP) {
-        // one-shot actions apply to the first sub-step only
-        game.update(STEP, first ? inp : Object.assign({}, inp, { passSmart: false, switch: false, passUp: false, passDown: false, dive: false, sidestep: false, confirm: false }));
-        first = false;
-        acc -= STEP;
-      }
-      // one-shot presses survive frames that ran no sub-step (high refresh rates)
-      if (!first) pressed.clear();
-      handleEvents(dt);
-    } else pressed.clear();
-    renderer.draw(game, paused ? 0 : dt, { hint: hint() });
-    if (mode === 'game' && game.state === 'fulltime' && !endShown && game.stateT > 1.5) showEnd();
+    if (mode !== 'pint') {
+      const inp = mode === 'game' ? readInput() : {};
+      if (!paused) {
+        acc += dt;
+        let first = true;
+        while (acc >= STEP) {
+          // one-shot actions apply to the first sub-step only
+          game.update(STEP, first ? inp : Object.assign({}, inp, ONE_SHOT_OFF));
+          first = false;
+          acc -= STEP;
+        }
+        // one-shot presses survive frames that ran no sub-step (high refresh rates)
+        if (!first) pressed.clear();
+        handleEvents();
+      } else pressed.clear();
+      renderer.menuMode = mode === 'menu';
+      renderer.draw(game, paused ? 0 : dt, { hint: hint() });
+      if (mode === 'game' && game.state === 'fulltime' && !endShown && game.stateT > 1.5) showEnd();
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -1,0 +1,83 @@
+// Merges the researched squads (src/data/*.js) into team lists and the collectible card pool.
+(function (root) {
+  'use strict';
+  const R = (root.Rugby = root.Rugby || {});
+
+  const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const rarityOf = (ovr) => (ovr >= 86 ? 'gold' : ovr >= 77 ? 'silver' : 'bronze');
+
+  const top14 = R.TEAMS_TOP14 || [];
+  const intl = R.TEAMS_INTL || [];
+  R.ALL_TEAMS = top14.concat(intl);
+  R.teamById = (id) => R.ALL_TEAMS.find((t) => t.id === id);
+
+  // card pool: every squad player once (club side wins, best rating kept), plus icons
+  const pool = new Map();
+  for (const t of top14.concat(intl)) {
+    for (const p of t.players) {
+      const id = slug(p.name);
+      const prev = pool.get(id);
+      if (prev) { if (p.ovr > prev.ovr) Object.assign(prev, { ovr: p.ovr, pac: p.pac, pow: p.pow, tac: p.tac, han: p.han, kic: p.kic, rarity: rarityOf(p.ovr) }); continue; }
+      pool.set(id, { id, name: p.name, pos: p.pos, nat: p.nat, ovr: p.ovr, pac: p.pac, pow: p.pow, tac: p.tac, han: p.han, kic: p.kic, team: t.name, teamId: t.id, colors: t.colors, rarity: rarityOf(p.ovr) });
+    }
+  }
+  for (const p of R.ICONS || []) {
+    const id = 'icon-' + slug(p.name);
+    pool.set(id, { id, name: p.name, pos: p.pos, nat: p.nat, ovr: p.ovr, pac: p.pac, pow: p.pow, tac: p.tac, han: p.han, kic: p.kic, team: 'Icon · ' + (p.era || ''), era: p.era, blurb: p.blurb, rarity: 'icon', colors: { primary: '#1b1405', secondary: '#e8c45a' } });
+  }
+  R.CARD_POOL = [...pool.values()];
+  R.cardById = (id) => pool.get(id);
+  R.RARITIES = ['bronze', 'silver', 'gold', 'icon'];
+
+  // ---------- packs ----------
+  R.PACKS = [
+    { id: 'bronze', name: 'Bronze Pack', price: 40, cards: 3, odds: { bronze: 0.8, silver: 0.18, gold: 0.02 }, guarantee: null, blurb: '3 players · mostly bronze' },
+    { id: 'silver', name: 'Silver Pack', price: 90, cards: 4, odds: { bronze: 0.45, silver: 0.45, gold: 0.1 }, guarantee: 'silver', blurb: '4 players · 1 silver or better' },
+    { id: 'gold', name: 'Gold Pack', price: 180, cards: 5, odds: { bronze: 0.15, silver: 0.5, gold: 0.33, icon: 0.02 }, guarantee: 'gold', blurb: '5 players · 1 gold guaranteed · icon chance' },
+    { id: 'icon', name: 'Icon Pack', price: 450, cards: 3, odds: { silver: 0.2, gold: 0.8 }, guarantee: 'icon', blurb: '3 players · 1 icon legend guaranteed' },
+  ];
+  R.DUPE_REFUND = { bronze: 8, silver: 15, gold: 35, icon: 120 };
+
+  const rank = (r) => R.RARITIES.indexOf(r);
+  function pickRarity(odds, rnd) {
+    let x = rnd(), last = 'bronze';
+    for (const [r, w] of Object.entries(odds)) { last = r; if ((x -= w) < 0) return r; }
+    return last;
+  }
+  function pickCard(rarity, rnd, exclude) {
+    const list = R.CARD_POOL.filter((c) => c.rarity === rarity && !exclude.has(c.id));
+    const all = list.length ? list : R.CARD_POOL.filter((c) => c.rarity === rarity);
+    return all[Math.floor(rnd() * all.length)];
+  }
+  // returns cards sorted so the best is revealed last
+  R.openPack = function (packId, rnd = Math.random) {
+    const pack = R.PACKS.find((p) => p.id === packId);
+    const rarities = [];
+    for (let i = 0; i < pack.cards; i++) rarities.push(pickRarity(pack.odds, rnd));
+    if (pack.guarantee && !rarities.some((r) => rank(r) >= rank(pack.guarantee))) rarities[0] = pack.guarantee;
+    const seen = new Set(), cards = [];
+    for (const r of rarities) { const c = pickCard(r, rnd, seen); if (c) { seen.add(c.id); cards.push(c); } }
+    return cards.sort((a, b) => rank(a.rarity) - rank(b.rarity) || a.ovr - b.ovr);
+  };
+
+  // ---------- rewards ----------
+  R.matchReward = function ({ won, draw, tries, difficulty }) {
+    const mult = { easy: 0.7, normal: 1, hard: 1.4 }[difficulty] || 1;
+    const parts = [['Played', 20], won ? ['Victory', 60] : draw ? ['Draw', 30] : null, tries ? [`Tries ×${tries}`, tries * 10] : null].filter(Boolean);
+    const total = Math.round(parts.reduce((a, p) => a + p[1], 0) * mult);
+    return { parts, mult, total };
+  };
+
+  // the player's own club, built from the cards they own (best seven picked by the engine)
+  R.myClubTeam = function (owned) {
+    const players = owned.map((id) => R.cardById(id)).filter(Boolean);
+    return {
+      id: 'myclub', name: 'My Club', short: 'MYC', league: 'club', city: 'Home',
+      colors: { primary: '#f2c230', secondary: '#111827', shorts: '#111827', socks: '#f2c230', text: '#111827' },
+      rating: players.length ? Math.round(players.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 7).reduce((a, p) => a + p.ovr, 0) / Math.min(7, players.length)) : 50,
+      players,
+    };
+  };
+
+  R.slug = slug;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

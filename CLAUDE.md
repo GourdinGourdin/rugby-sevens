@@ -86,12 +86,15 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
 - Lab pages (serve the repo): `tools/lab/athlete.html?clips=A,B&cam=wide|head|feet`, `tools/lab/cards.html`, `tools/lab/portrait.html`, `tools/lab/logo.html`.
 
 ## Brand & UI
-- Brand: `src/brand.js` (`Rugby.Brand.mark/lockup`): volt (#C8FF2E) rugby ball with an italic 7 cut through it, "SEVENS" in Unbounded 900
-  skewed −8°. Palette ink #0A0D14 / volt / coral #FF5A3C / paper #F4F1EA; gold stays for currency and rarities.
+- Brand: `src/brand.js` (`Rugby.Brand.mark/lockup`): gold-gradient rugby ball with an italic 7 cut through it, "SEVENS" in Unbounded 900
+  skewed −8°. Palette: navy #0A0E1A/#111A2E, champagne gold #E8B64C, crimson #E5484D, ivory #F4EFE6, cobalt #3B6CFF. Never volt green.
 - `src/theme.css` is the design layer over `style.css` (glass tiles, volt CTAs, Unbounded headings, loading screen, daily modal).
   Cards keep Bebas Neue.
 - Hub is a bento grid with 3D hero renders; the pack store shows one pack at a time (`Packs.shelfHTML(credits, idx)`).
-- `src/daily.js`: welcome gift (free Gold Pack once) and 7-day login streak; `UI.openPack(id, free)` opens a pack without spending.
+- `src/daily.js`: welcome gift (free Gold Pack once) and 7-day login streak behind the hub Rewards chip (never pops up by itself); `UI.openPack(id, free)` opens a pack without spending.
+- `src/progress.js`: manager level/XP, 3 daily objectives, milestones (`Save.data.progress`). Wraps `R.matchReward` and reads `__rugby.game`; XP box on the full-time screen.
+- `src/squad.js`: My Club starting seven (`Save.data.squad`, card ids by engine slot) + chemistry; `R.myClubTeam` sets `team.lineup`, which the engine uses as a fixed line-up.
+- `src/pint-hud.js`: DOM HUD of the pub game (load before pint3d.js use).
 - Marketing site: `site/index.html` + `site/site.css`, images in `assets/site/` captured by `tools/site/capture.js`.
 - PWA: `manifest.webmanifest`, `sw.js` (network-first; run `python3 tools/build_sw.py` after changing files), icons via `tools/site/icons.js`.
 

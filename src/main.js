@@ -344,6 +344,18 @@
           ${ready ? `<div class="tx-ready">${ready} card${ready > 1 ? 's' : ''} ready to level up in My Club</div>` : ''}</div>`;
       }
     }
+    // squad-building challenges (challenges.js): evaluate this My Club match, surface the fresh completions
+    if (!g.autopilot && R.Challenges) {
+      try {
+        const done = R.Challenges.track(g, A);
+        if (done.length) {
+          const packName = (id) => { const p = (R.PACKS || []).find((x) => x.id === id); return p ? p.name : 'Pack'; };
+          tr.insertAdjacentHTML('beforeend', `<div class="tx-box"><div class="tx-head"><span>Défis</span><b>${done.length} réussi${done.length > 1 ? 's' : ''}</b></div>
+            <ul class="tx-list">${done.map((d) => `<li class="ready"><span>${escH(d.name)}</span><b>${d.reward.credits ? `+${d.reward.credits} cr` : ''}${d.reward.pack ? (d.reward.credits ? ' + ' : '') + escH(packName(d.reward.pack)) : ''}</b></li>`).join('')}</ul>
+            <div class="tx-ready">Encaisse tes récompenses dans Défis</div></div>`);
+        }
+      } catch (err) { console.error(err); }
+    }
     // optional per-match hook (tournament / season): may override the title, add a note and turn "Play again" into "Continue"
     endInfo = null;
     if (!g.autopilot && lastMatch && lastMatch.onEnd) {

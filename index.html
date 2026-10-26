@@ -68,6 +68,12 @@
       <span class="tile-title">My Club</span>
       <span class="tile-sub" data-club-count>0 players</span>
     </button>
+    <button class="tile tile-chal" data-go="challenges">
+      <svg class="tile-art" viewBox="0 0 200 140" aria-hidden="true"><g class="ta-target"><circle cx="100" cy="70" r="46" fill="none" stroke="#E8B64C" stroke-width="3" opacity=".9"/><circle cx="100" cy="70" r="30" fill="none" stroke="#E8B64C" stroke-width="3" opacity=".65"/><circle cx="100" cy="70" r="14" fill="#E8B64C" opacity=".9"/><path d="M100 18v14M100 108v14M48 70h14M138 70h14" stroke="#F5D58A" stroke-width="4" stroke-linecap="round"/></g><path d="M52 116h96" stroke="rgba(255,255,255,.3)" stroke-width="2"/></svg>
+      <span class="tile-kicker">Objectifs</span>
+      <span class="tile-title">Défis</span>
+      <span class="tile-sub" data-chal-sub>Build your seven · win · collect</span>
+    </button>
     <button class="tile tile-train" data-go="training">
       <svg class="tile-art" viewBox="0 0 200 140"><path d="M20 118H180" stroke="rgba(255,255,255,.3)" stroke-width="2"/><g class="ta-cone"><path d="M60 118L76 50h8l16 68z" fill="#ff8a3d"/><path d="M66 90h28M70 74h20" stroke="#fff" stroke-width="5"/></g><g class="ta-cone2"><path d="M120 118l12-38h6l12 38z" fill="#ff8a3d"/><path d="M125 100h20" stroke="#fff" stroke-width="4"/></g></svg>
       <span class="tile-kicker">Learn</span>
@@ -158,6 +164,17 @@
       <div class="card-grid" id="cardGrid"></div>
     </div>
   </div>
+</section>
+
+<!-- ============ CHALLENGES ============ -->
+<section id="challenges" class="screen hidden">
+  <header class="topbar">
+    <button class="back" data-go="hub">‹ Back</button>
+    <div class="screen-title">DÉFIS</div>
+    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+  </header>
+  <p class="screen-sub">Des défis de construction d'équipe : aligne la bonne composition et gagne pour encaisser.</p>
+  <div id="challengesBody" class="st-grid"></div>
 </section>
 
 <!-- ============ SEVENS CUP ============ -->
@@ -287,6 +304,7 @@
 <script src="src/save.js"></script>
 <script src="src/upgrade.js"></script>
 <script src="src/squad.js"></script>
+<script src="src/challenges.js"></script>
 <script src="src/data/photos.js"></script>
 <script src="src/cards.js"></script>
 <script src="src/packs.js"></script>

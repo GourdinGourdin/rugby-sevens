@@ -39,6 +39,13 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - `checkLineBreak`: carrier with no defender goal-side within 11 m → `linebreak` event (once per possession).
 - Scrums and lineouts form up (`p.bind = 'scrum'|'lineout'`, packs = slots 2–4); ruck penalties (~3 % of rucks) restart as `PENALTY` with a 10 m gap.
 - Per-player stats in `p.st` (tries, tackles, missed, breaks, metres, passes, offloads, turnovers); team stats include `linebreaks`, `penalties`, `metres`.
+- Weather: `new Game({weather: 'auto'|'clear'|'rain', rainIntensity?})` (auto ≈ 1 match in 5 wet). `game.weather = {kind, wet, intensity 0..1}`
+  (`String(game.weather)` gives the kind), `game.wet` mirrors `weather.wet`, `game.wetK` = intensity or 0. Wet: catches/offloads slip
+  (scaled by `han`), the odd ball jolted loose in contact, spilled pick-ups, −3 % top speed / −12 % acceleration, rare slips on hard cuts
+  and sidesteps (`TUNE.slip`, `stepSlip`, `contactSpill`; a carrier who slips goes to a ruck), ball skids further and bounces lower,
+  kicks ~8 % shorter, passes ~8 % slower. About 20 % fewer tries than dry.
+- Events for the presentation: `knockon {x, y, team, cause: 'pass'|'kick'|'offload'|'contact', wet}` (every knock-on; the `fumble` and
+  `KNOCK-ON!` popup events still fire and carry `wet`), `slip {x, y, team, id, name, carrier}`, `spill {x, y, team, name, wet}` (wet pick-up squirts loose).
 
 ## Modes added on top of the match (meta-game)
 - `src/cup.js` — SEVENS CUP logic (no DOM, `node`-loadable): 8 teams, 2 pools of 4, top 2 to semis, Final. Other matches simulated from ratings with a seeded RNG; knockout draws go to tries then a coin flip. State saved in `Save.data.cup`; trophies in `Save.data.trophies`. `src/cupui.js` has the screens (hero, pool tables, fixtures, bracket, trophy cabinet).
@@ -54,6 +61,10 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
 ## Working rules
 - Iterate by running `node tests/sim.js` and playtesting in the preview pane; keep the balance targets below.
 - Balance targets (AI v AI, normal, 3-min halves): ~2–6 tries per match total, passes ≫ kicks, turnovers present but < tackles/4, no state stuck > 15 s.
+  `tests/sim.js` runs every seed dry then wet (`WET=0`/`WET=1` for one only); `WET=1 node tests/human.js` plays the human tests in the rain.
+  Last tuned (2026-10-26, 48 matches each): AI v AI dry ≈ 4.0 tries, 63 passes / 14 kicks, 8 turnovers / 96 tackles; wet ≈ 3.1 tries,
+  9 knock-ons (4 dry), 5 slips. `decent` bot: easy 4.7–0.4 tries, normal 1.6–1.2, hard 0.3–3.3, wet normal 1.2–1.2; straight/zigzag/idle ≤ 0.2.
+  The big lever was the chase: `TUNE.chaseBoost` > 1 and a heavy `carrierDrain` meant every line break was run down from behind.
 - Human targets (`node tests/human.js 4 <diff>`): `decent` bot clearly wins on easy, roughly even on normal, loses on hard; `straight`/`zigzag`/`idle` score ≲1 try on normal (no exploits).
 - Balance levers: `DIFF` (per-difficulty CPU speed/tackle/intercept/turnover/reaction), `TUNE`, the defensive reaction window (`passRead`), ruck turnover odds in `ruckUpdate`.
 

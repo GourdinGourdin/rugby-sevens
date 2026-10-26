@@ -3268,16 +3268,12 @@
       if (halfW * 2 > 130) cx = 60;
       const cy = clamp(this.cam.y * 0.8 + 35 * 0.2, 6, 64) + (portrait ? 5 : 0); // portrait: keep play above the touch controls
       const preset = this.menuMode || this.replayCam ? null : this.camMode;
-      // TV main camera (see docs/GRAPHICS.md): low in the main stand (UEFA: 12-15 deg to the centre spot), so the far stand and the
-      // sky sit in the top of the frame; it rides a rail only part of the way and pans/zooms for the rest, so the lines converge
-      // like a real broadcast instead of a top-down tracking shot. 'high' keeps the old tactical view.
-      const el = (portrait ? 40 : this.menuMode ? 17 : this.replayCam ? 15 : preset === 'close' ? 15 : preset === 'high' ? 40 : 19) * DEG;
+      // broadcast camera: the classic side-on elevated view (FIFA-style), tracking laterally above the near stand;
+      // 'high' keeps the tactical top-down view
+      const el = (portrait ? 40 : this.menuMode ? 26 : this.replayCam ? 15 : preset === 'close' ? 23 : preset === 'high' ? 45 : 30) * DEG;
       const look = this._v.set(cx, 0.6, cy);
-      const track = portrait || preset === 'high' ? 1 : this.menuMode ? 0.4 : 0.55;
-      const Dh = Math.cos(el) * D, camY = Math.sin(el) * D;
+      const pos = this._v2.set(cx, Math.sin(el) * D, cy + Math.cos(el) * D);
       let fovK = 1;
-      const yaw = Math.atan2((60 + (cx - 60) * track) - cx, Dh + (70 - cy) * 0.6);
-      const pos = this._v2.set(cx + Math.sin(yaw) * Dh, camY, cy + Math.cos(yaw) * Dh);
       // portrait (phones): camera behind our own try line, so we attack up the screen
       this.rotated = portrait && !this.menuMode && !this.replayCam ? (g.autopilot ? 1 : g.dir(0)) : 0;
       if (this.rotated) {

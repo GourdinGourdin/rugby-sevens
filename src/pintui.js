@@ -10,7 +10,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const LEVELS = ['easy', 'normal', 'hard'];
   const DUO = [
-    { name: 'Joueur 1', key: 'ESPACE', touch: 'moitié gauche', look: { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'clean', heavy: 0.25, iris: '#4f78a8', face: 0.3 },
+    { name: 'Joueur 1', key: 'ESPACE', touch: 'moitié gauche', look: { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'stubble', heavy: 0.25, iris: '#4f78a8', face: 0.3 },
       kit: { main: '#3B6CFF', hoop: '#F4EFE6', pattern: 'band' }, num: 7 },
     { name: 'Joueur 2', key: 'ENTRÉE', touch: 'moitié droite', look: { skin: '#c99872', hair: '#3a2416', style: 'buzz', beard: 'full', heavy: 0.6, iris: '#5b3a20', face: 0.6 },
       kit: { main: '#E5484D', hoop: '#0A0E1A', pattern: 'hoops' }, num: 8 },
@@ -45,7 +45,7 @@
   const want = new Map(), urls = new Map(); // key -> options, key -> rendered url
   let pumping = false, tries = 0;
   function heroOpts(o) {
-    return { pose: 'Idle_Loop', t: o.t || 0.4, yaw: o.yaw == null ? -0.28 : o.yaw, name: o.name, nat: 'FRA', pos: 'FL', w: 480, h: 560, zoom: 1.0, bust: true,
+    return { pose: 'Idle_Loop', t: o.t || 0.4, yaw: o.yaw == null ? -0.28 : o.yaw, name: o.name, nat: 'FRA', pos: 'FL', w: 420, h: 700, zoom: 1.0,
       look: Object.assign({ african: 0, asian: 0 }, o.look), smile: o.smile || 0.35, num: o.num, crest: o.crest || 'XV', pattern: o.kit.pattern || 'band',
       kit: { main: o.kit.main, stripe: o.kit.hoop, shorts: '#1b2238', socks: o.kit.main } };
   }
@@ -89,7 +89,7 @@
         <div class="pub-hero-copy">
           <div class="pub-kick">Le comptoir du club · après le coup de sifflet</div>
           <h1 class="pub-title">3ème <span>mi-temps</span></h1>
-          <p class="pub-lede">Six habitués, un seul tabouret au bout du comptoir. Bats-les un par un, au meilleur des trois verres, jusqu'à Jean-Mi, invaincu depuis 2009.</p>
+          <p class="pub-lede">Bats les six habitués du comptoir, puis Jean-Mi, invaincu depuis 2009.</p>
         </div>
         <div class="pub-hero-side">
           <div class="pub-prog"><div class="pub-prog-top"><span>Le comptoir</span><b>${nBeaten}<small>/${P.REGULARS.length}</small></b></div>
@@ -138,8 +138,7 @@
         <div class="pd-copy">
           <div class="pub-kick">${r.boss ? 'Le boss du comptoir' : 'Habitué n°' + (i + 1)} · ${'★'.repeat(r.stars)}</div>
           <h2 class="pd-name">${esc(r.name)}</h2>
-          <div class="pd-nick">${esc(r.nick)} <span>· ${esc(r.role)}</span></div>
-          <p class="pd-bio">${esc(r.bio)}</p>
+          <div class="pd-nick">${esc(r.nick)}</div>
           <blockquote class="pd-quote">« ${esc(r.taunt)} »</blockquote>
           <div class="pd-tags"><span>${esc(r.style)}</span>${r.traitName ? `<span class="gold">${esc(r.traitName)}</span>` : ''}</div>
         </div>
@@ -174,7 +173,7 @@
       <div class="pub-duo-play">
         <div class="pd-lab">Choisis la tournée <small>au meilleur des 3 verres</small></div>
         <div class="pub-fmts">${formats}</div>
-        <div class="pd-foot"><div class="pd-note">Même clavier : J1 boit avec <kbd>Espace</kbd>, J2 avec <kbd>Entrée</kbd>. Sur mobile, chacun sa moitié d'écran.</div>
+        <div class="pd-foot"><div class="pd-note">J1 <kbd>Espace</kbd> · J2 <kbd>Entrée</kbd></div>
           <button class="pd-go" data-pub-go>Trinquer<kbd>Entrée</kbd></button></div>
       </div>
     </div>`;
@@ -215,9 +214,8 @@
     }
     if (i !== st.sel) st.format = '';
     st.sel = i; render();
-    // phones: the challenger's card (drinks, level, Défier) sits under the ladder: bring it up
-    const det = document.querySelector('#pint .pub-detail');
-    if (det && det.scrollIntoView && root.innerWidth < 700) try { det.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* ignore */ }
+    const el = document.querySelector(`[data-pub-reg="${i}"]`);
+    if (el && el.scrollIntoView && root.innerWidth < 700) try { el.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* ignore */ }
   }
   function onClick(e) {
     const t = e.target.closest('[data-pub-reg],[data-pub-mode],[data-pub-level],[data-pub-fmt],[data-pub-duo],[data-pub-go]');

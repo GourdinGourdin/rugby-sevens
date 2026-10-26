@@ -133,7 +133,7 @@
     };
     return `<div class="intro-card"><div class="intro-top">Rugby Sevens · ${g.diffName.toUpperCase()}</div>
       <div class="intro-sides">${side(0)}<div class="intro-vs">VS</div>${side(1)}</div>
-      <div class="intro-go">Press <kbd>SPACE</kbd> or click to kick off</div></div>`;
+      <div class="intro-go">${root.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Tap to kick off' : 'Press <kbd>SPACE</kbd> or click to kick off'}</div></div>`;
   }
 
   R.Broadcast = { Replay, Commentary, playerOfMatch, potmHTML, introHTML, surname };

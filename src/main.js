@@ -91,6 +91,8 @@
       if (bp(9)) togglePause();
       padPrev = gp.buttons.map((x) => x.pressed);
     }
+    // rotated portrait camera: stick up = attack direction, stick right = across the pitch
+    if (renderer.rotated) { const a = renderer.rotated, sx = inp.mx, sy = inp.my; inp.mx = -sy * a; inp.my = sx * a; }
     renderer.aimY = inp.my;
     return inp;
   }

@@ -861,9 +861,17 @@
       if (halfW * 2 > 130) cx = 60;
       const cy = clamp(this.cam.y * 0.8 + 35 * 0.2, 6, 64) + (portrait ? 5 : 0); // portrait: keep play above the touch controls
       const preset = this.menuMode || this.replayCam ? null : this.camMode;
-      const el = (portrait ? 50 : this.menuMode ? 30 : this.replayCam ? 17 : preset === 'close' ? 27 : preset === 'high' ? 48 : 35) * DEG;
+      const el = (portrait ? 40 : this.menuMode ? 30 : this.replayCam ? 17 : preset === 'close' ? 27 : preset === 'high' ? 48 : 35) * DEG;
       const look = this._v.set(cx, 0.6, cy);
       const pos = this._v2.set(cx, Math.sin(el) * D, cy + Math.cos(el) * D);
+      // portrait (phones): camera behind our own try line, so we attack up the screen
+      this.rotated = portrait && !this.menuMode && !this.replayCam ? (g.autopilot ? 1 : g.dir(0)) : 0;
+      if (this.rotated) {
+        const ad = this.rotated;
+        const px = clamp(this.cam.x, 4, 116), py = clamp(this.cam.y, 10, 60);
+        look.set(px + ad * 7, 0.6, py);
+        pos.set(px + ad * 7 - ad * Math.cos(el) * D, Math.sin(el) * D, py);
+      }
       if (this.replayCam) {
         // replay: low, tight, slowly orbiting broadcast angle
         const a = Math.sin(this.time * 0.35) * 0.55 + this.replayCam.side * 0.5;
@@ -1206,7 +1214,7 @@
       x += 96;
       // attack direction strip under the bug
       if (!g.autopilot) {
-        const d = g.dir(0), txt = d > 0 ? `${g.teams[0].name} ATTACK  ▶▶` : `◀◀  ${g.teams[0].name} ATTACK`;
+        const d = g.dir(0), txt = this.rotated ? `${g.teams[0].name} ATTACK  ▲` : d > 0 ? `${g.teams[0].name} ATTACK  ▶▶` : `◀◀  ${g.teams[0].name} ATTACK`;
         ctx.font = `400 19px ${DISPLAY}`;
         const tw = ctx.measureText(txt).width + 26;
         ctx.fillStyle = k0.main; slant(ctx, 50, H + 6, tw, 24, 5); ctx.fill();

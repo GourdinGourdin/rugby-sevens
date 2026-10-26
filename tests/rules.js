@@ -391,5 +391,288 @@ function scrumScene(seed, team, autopilot) {
     'kick out over the dead-ball line: 22 drop-out from the 22 to the defence');
 }
 
+// ---------- ruck offside gate ----------
+{
+  // a defender caught on the wrong side of the ball at the tackle is offside: he retires to his own
+  // side and may not make a play for a beat
+  const g = new Game({ seed: 21, halfLength: 9999, autopilot: true, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  const c = g.players[5];
+  for (const q of g.players) {
+    if (q === c) g.place(q, 60, 35);
+    else if (q.team === 0) g.place(q, 40, 10 + q.slot * 9);
+    else g.place(q, 92, 10 + q.slot * 9);
+  }
+  const wrong = g.players[7 + 5];
+  g.place(wrong, 54, 42); // downfield of the ball, on his feet
+  g.giveBall(c, 'pickup'); g.drainEvents();
+  g.startRuck(c);
+  const evs = g.drainEvents();
+  ok(wrong.offside > 0 && has(evs, 'offside', (e) => e.kind === 'gate'),
+    'a defender caught on the wrong side of the ball is offside at the ruck');
+  const x0 = wrong.x;
+  run(g, 0.8, {});
+  ok(wrong.x > x0 + 2, `the offside defender retires to his own side (${x0.toFixed(1)} -> ${wrong.x.toFixed(1)})`);
+  run(g, 1.2, {});
+  ok(wrong.offside <= 0, 'the offside flag runs off after a beat');
+}
+{
+  // an attacker past the tail of the ruck is out of the play for a beat: he may not touch the ball
+  // (and retires behind it); once the flag runs down he is back in the game
+  const g = new Game({ seed: 22, halfLength: 9999, autopilot: true, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  const c = g.players[5];
+  for (const q of g.players) {
+    if (q === c) g.place(q, 60, 35);
+    else if (q.team === 0) g.place(q, 40, 10 + q.slot * 9);
+    else g.place(q, 92, 10 + q.slot * 9);
+  }
+  const past = g.players[2];
+  g.place(past, 61.2, 22); // beyond the tail of the ruck
+  g.giveBall(c, 'pickup'); g.drainEvents();
+  g.startRuck(c);
+  const evs = g.drainEvents();
+  ok(past.offside > 0 && has(evs, 'offside', (e) => e.kind === 'tail'),
+    'an attacker past the tail of the ruck is offside');
+  // back to open play with a loose ball at his feet: he cannot touch it while the flag runs
+  g.state = 'play'; g.stateT = 0;
+  g.place(c, 44, 35); // the old carrier is out of the way: this is the flagged man's race
+  Object.assign(g.ball, { x: past.x, y: past.y, z: 0, vx: 0, vy: 0, vz: 0, state: 'loose', carrier: null, target: null, kicked: false });
+  run(g, 0.45, {});
+  ok(g.ball.state === 'loose' && g.ball.carrier !== past,
+    'the offside attacker may not pick the ball up while the flag runs');
+  run(g, 2.5, {}, (gg) => gg.ball.carrier);
+  ok(g.ball.carrier === past || g.ball.state === 'dead',
+    'once the flag runs down he is back in the play');
+}
+{
+  // a defender arriving from the side cannot contest the breakdown: at the ruck penalty cadence he
+  // is pinged, otherwise he is out of the play for a beat (sevens: flow first)
+  let flags = 0, pens = 0, n = 50;
+  for (let s = 0; s < n; s++) {
+    const g = new Game({ seed: 900 + s, halfLength: 9999, autopilot: true, weather: 'clear' });
+    g.state = 'play'; g.stateT = 0;
+    const c = g.players[5];
+    for (const q of g.players) {
+      if (q === c) g.place(q, 60, 35);
+      else if (q.team === 0) g.place(q, 40, 10 + q.slot * 9);
+      else g.place(q, 92, 10 + q.slot * 9);
+    }
+    // the only defender near the ruck is wide of the gate, on his feet
+    g.place(g.players[7 + 3], 60.7, 37.4);
+    g.giveBall(c, 'pickup'); g.drainEvents();
+    g.startRuck(c);
+    const evs = g.drainEvents();
+    if (has(evs, 'offside', (e) => e.kind === 'gate' && e.id === 7 + 3)) flags++;
+    if (has(evs, 'penalty', (e) => e.reason === 'NOT THROUGH THE GATE')) pens++;
+  }
+  ok(flags >= 3, `side-arrivals are caught by the gate (${flags}/${n} rucks flagged, never able to contest)`);
+  ok(pens >= 1 && pens <= n * 0.15, `side-arrival penalties come at the ruck cadence, not a whistle-fest (${pens}/${n})`);
+}
+{
+  // the human jackal from the side is refused with a word to the wise
+  const g = new Game({ seed: 23, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  const c = g.players[7 + 5]; // their carrier
+  for (const q of g.players) {
+    if (q === c) g.place(q, 60, 35);
+    else if (q.team === 1) g.place(q, 92, 10 + q.slot * 9);
+    else g.place(q, 40, 10 + q.slot * 9);
+  }
+  const h = g.players[3];
+  g.place(h, 60.7, 38.5); // near the ball but wide of the gate
+  g.giveBall(c, 'pickup'); g.drainEvents();
+  g.startRuck(c);
+  g.setControlled(h);
+  const evs = run(g, 0.3, { sidestep: true });
+  ok(has(evs, 'popup', (e) => /GATE/.test(e.text)) && !g.ruck.def,
+    'jackalling in from the side is refused: use the gate');
+}
+
+// ---------- quick throw-in ----------
+{
+  // a kick to touch opens the window; carrying the ball into touch does not
+  const { g, p } = scene(51, 60, 35, { defX: 20 });
+  g.kickTo(p, 100, 74, 2.0, 'punt');
+  run(g, 6, {}, (gg) => gg.state === 'restart');
+  ok(g.state === 'restart' && g.restart.kind === 'LINEOUT' && g.restart.quick,
+    'a kick to touch opens the quick throw window before the lineout forms');
+  const g2 = scene(52, 60, 68.4, { defX: 20 }).g;
+  run(g2, 3, { my: 1 }, (gg) => gg.state === 'restart');
+  ok(g2.state === 'restart' && g2.restart.kind === 'LINEOUT' && !g2.restart.quick,
+    'a carry into touch gets no quick throw: the lineout forms');
+}
+{
+  // the AI slings it in when the defence is not on the ball and the numbers favour going now
+  const g = new Game({ seed: 53, halfLength: 9999, autopilot: true, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  for (const q of g.players) {
+    if (q.team === 1) g.place(q, 95 + q.slot, 12 + q.slot * 7);
+    else g.place(q, 82 + q.slot * 2, 8 + q.slot * 3);
+  }
+  g.kickTo(g.players[7 + 5], 88, -10, 2.0, 'punt'); // out near the waiting receivers
+  const evs = run(g, 12, {}, (gg, e) => has(e, 'quickthrow'));
+  run(g, 6, {}, (gg) => gg.ball.carrier);
+  ok(has(evs, 'quickthrow', (e) => e.team === 0),
+    'the AI takes the quick throw when the numbers favour it');
+  ok(g.state === 'play' && g.ball.carrier && g.ball.carrier.team === 0 && !has(evs, 'lineoutthrow'),
+    'the quick throw puts the ball in play without a lineout forming');
+}
+{
+  // the human option: the thrower is the man under control; pass inside the window slings it in
+  const g = new Game({ seed: 54, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  for (const q of g.players) {
+    if (q.team === 1) g.place(q, 95 + q.slot, 12 + q.slot * 7);
+    else g.place(q, 84 + q.slot * 2, 8 + q.slot * 3);
+  }
+  g.kickTo(g.players[7 + 5], 88, -10, 2.0, 'punt');
+  run(g, 8, {}, (gg) => gg.state === 'restart');
+  ok(g.state === 'restart' && g.quickWindow(g.restart) && g.restart.team === 0,
+    'their kick to touch: the quick throw window is open to us');
+  ok(g.controlled === g.restart.quick.thrower, 'the thrower at the ball is the man under control');
+  const evs = run(g, 5, { passSmart: true }, (gg, e) => has(e, 'quickthrow'));
+  run(g, 4, {}, (gg) => gg.ball.carrier);
+  ok(has(evs, 'quickthrow') && g.state === 'play' && g.ball.carrier && g.ball.carrier.team === 0,
+    'pass inside the window takes the quick throw');
+}
+{
+  // the 5 m law: a defender inside it at the throw may not interfere for a beat, and at the old
+  // penalty cadence is pinged
+  let flagged = 0, pens = 0, n = 40;
+  for (let s = 0; s < n; s++) {
+    const g = new Game({ seed: 1000 + s, halfLength: 9999, weather: 'clear' });
+    g.state = 'play'; g.stateT = 0;
+    for (const q of g.players) {
+      if (q.team === 1) g.place(q, 95 + q.slot, 12 + q.slot * 7);
+      else g.place(q, 55 + q.slot * 2, 10 + q.slot * 9);
+    }
+    g.place(g.players[1], 89, 5.5); // our man is right at the ball on the touchline
+    g.place(g.players[7 + 2], 89.5, 5); // their defender inside the 5 m
+    g.kickTo(g.players[7 + 5], 88, -10, 2.0, 'punt');
+    run(g, 8, {}, (gg) => gg.state === 'restart');
+    const evs = run(g, 5, { passSmart: true }, (gg, e) => has(e, 'quickthrow') || has(e, 'penalty', (x) => /5 METRES/.test(x.reason)));
+    if (has(evs, 'penalty', (e) => /5 METRES/.test(e.reason))) {
+      pens++;
+      ok(g.state === 'restart' && g.restart.kind === 'PENALTY' && g.restart.team === 0,
+        `seed ${1000 + s}: defence not back 5 m at a quick throw: penalty to us`);
+      continue;
+    }
+    if (has(evs, 'quickthrow')) {
+      const d = g.players[7 + 2];
+      if (d.offside > 0 || has(evs, 'offside', (e) => e.kind === 'quick5m')) flagged++;
+    }
+  }
+  ok(flagged + pens >= n * 0.8, `defenders inside 5 m are taken out of the throw (${flagged} flagged, ${pens} pinged of ${n})`);
+  ok(pens >= 1 && pens <= n * 0.2, `the not-back-5 m whistle comes at the old cadence (${pens}/${n})`);
+}
+{
+  // the window closes: no quick throw, and the lineout forms normally
+  const g = new Game({ seed: 55, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  for (const q of g.players) {
+    if (q.team === 1) g.place(q, 95 + q.slot, 12 + q.slot * 7);
+    else g.place(q, 84 + q.slot * 2, 8 + q.slot * 3);
+  }
+  g.kickTo(g.players[7 + 5], 88, -10, 2.0, 'punt');
+  run(g, 8, {}, (gg) => gg.state === 'restart');
+  const evs = run(g, 14, {}, (gg) => gg.state === 'play' && gg.ball.carrier);
+  ok(!has(evs, 'quickthrow') && has(evs, 'lineoutcall') && g.state === 'play',
+    'window left untaken: the lineout forms and resolves as before');
+}
+
+// ---------- dead-ball edge ----------
+{
+  // a defender gathers an attacking kick and carries it back over his own dead-ball line:
+  // drop-out, not the 5 m scrum
+  const g = new Game({ seed: 91, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  for (const q of g.players) {
+    if (q.team === 0) g.place(q, 40, 10 + q.slot * 9);
+    else if (q === g.players[7 + 5]) g.place(q, 104, 35);
+    else g.place(q, 96, 10 + q.slot * 9);
+  }
+  g.kickTo(g.players[5], 104, 35, 2.0, 'punt');
+  g.giveBall(g.players[7 + 5], 'catch');
+  g.drainEvents();
+  const d = g.players[7 + 5];
+  ok(g.ball.carrier === d && g.ball.deadKick === true, 'the gather is remembered: this possession came off a kick');
+  d.x = 121; // carried back over the own dead-ball line
+  g.checkBounds();
+  ok(g.state === 'restart' && g.restart.kind === '22 DROP-OUT' && g.restart.team === 1 && Math.abs(g.restart.x - 88) < 1,
+    `kick gathered and taken back dead: 22 drop-out to the defence (mark x ${g.restart.x.toFixed(1)}), not the 5 m scrum`);
+}
+{
+  // the carry-in by hand from the field of play keeps the 5 m scrum
+  const g = new Game({ seed: 92, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  for (const q of g.players) {
+    if (q.team === 0) g.place(q, 40, 10 + q.slot * 9);
+    else if (q === g.players[7 + 5]) g.place(q, 104, 35);
+    else g.place(q, 96, 10 + q.slot * 9);
+  }
+  g.ball.lastTeam = 0;
+  g.giveBall(g.players[7 + 5], 'pickup'); // won in open play, not off a kick
+  g.drainEvents();
+  const d = g.players[7 + 5];
+  ok(g.ball.deadKick === false, 'a ball won by hand did not come from a kick');
+  d.x = 121;
+  g.checkBounds();
+  ok(g.state === 'restart' && g.restart.kind === 'SCRUM' && g.restart.team === 0 && Math.abs(g.restart.x - 105) < 1,
+    `carried back over the own dead-ball line by hand: 5 m scrum to the attack (mark x ${g.restart.x.toFixed(1)})`);
+}
+
+// ---------- mark inside the 22 ----------
+{
+  // a clean catch, on the full, from an opponent's kick inside the own 22, chase closing: mark
+  const g = new Game({ seed: 71, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  for (const q of g.players) {
+    if (q.team === 0) g.place(q, 20, 10 + q.slot * 9);
+    else g.place(q, 95, 10 + q.slot * 9);
+  }
+  const c = g.players[5];
+  g.place(c, 25, 35); // inside the own 22
+  g.place(g.players[7 + 5], 80, 35); // the kicker
+  g.place(g.players[7 + 2], 30, 35); // the chase, 5 m away
+  g.kickTo(g.players[7 + 5], 25, 35, 2.0, 'punt');
+  const evs = run(g, 6, {}, (gg) => gg.ball.carrier === c);
+  ok(g.ball.carrier === c && has(evs, 'mark', (e) => e.team === 0),
+    'a clean catch off an opponent kick inside the 22 with the chase on is a mark');
+  ok(g.players[7 + 2].offside > 0, 'the chase is stood down for a beat (the free kick\'s 10 m)');
+  const evs2 = run(g, 0.6, {});
+  ok(!has(evs2, 'tackle'), 'the chaser may not make a play while the flag runs');
+}
+{
+  // no pressure, no mark; and outside the 22 there is none either
+  const g = new Game({ seed: 72, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  for (const q of g.players) {
+    if (q.team === 0) g.place(q, 20, 10 + q.slot * 9);
+    else g.place(q, 95, 10 + q.slot * 9);
+  }
+  const c = g.players[5];
+  g.place(c, 25, 35);
+  g.place(g.players[7 + 5], 80, 35);
+  g.place(g.players[7 + 2], 50, 35); // the chase is 25 m away: play on
+  g.kickTo(g.players[7 + 5], 25, 35, 2.0, 'punt');
+  const evs = run(g, 6, {}, (gg) => gg.ball.carrier === c);
+  ok(g.ball.carrier === c && !has(evs, 'mark'), 'unpressured: no mark called, he runs it back');
+
+  const g2 = new Game({ seed: 73, halfLength: 9999, weather: 'clear' });
+  g2.state = 'play'; g2.stateT = 0;
+  for (const q of g2.players) {
+    if (q.team === 0) g2.place(q, 40, 10 + q.slot * 9);
+    else g2.place(q, 95, 10 + q.slot * 9);
+  }
+  const c2 = g2.players[5];
+  g2.place(c2, 60, 35); // outside the 22
+  g2.place(g2.players[7 + 5], 100, 35);
+  g2.place(g2.players[7 + 2], 64, 35); // chase close
+  g2.kickTo(g2.players[7 + 5], 60, 35, 2.0, 'punt');
+  const evs2 = run(g2, 6, {}, (gg) => gg.ball.carrier === c2);
+  ok(g2.ball.carrier === c2 && !has(evs2, 'mark'), 'a catch outside the 22 is no mark');
+}
+
 console.log(`\n${checks - fails}/${checks} checks passed`);
 process.exit(fails ? 1 : 0);

@@ -42,6 +42,10 @@
     diveSpill: 0.2,     // a dive tackle jolts the ball loose (legal spill, live ball): base chance in normal conditions
     aiDive: 0.6,        // AI chasers: per-second chance to launch a covering dive tackle from beyond arm's reach
     scrumWheel: 0.05,   // scrums: chance the scrum wheels on the feed (slower ball, no reset)
+    gate: 1.5,          // the offside gate at a ruck: metres either side of the ball arrivals must use
+    offBeat: 0.45,      // seconds a player caught offside is out of the play: he must retire behind the ball
+    quickThrow: 2.6,    // seconds the quick throw-in window stays open at touch before the lineout forms
+    markPress: 7,       // a mark is only worth claiming with the chase this close (m)
   };
   // goal posts: 5.6 m apart, crossbar at 3 m
   const POST_HALF = 2.8, BAR = 3.0;
@@ -138,7 +142,7 @@
       this.teamDefs = [o.teams && o.teams[0] || DEFAULT_TEAMS[0], o.teams && o.teams[1] || DEFAULT_TEAMS[1]];
       this.teams = this.teamDefs.map((t, i) => ({ name: t.short || t.name, fullName: t.name, score: 0, dir: i === 0 ? 1 : -1, tries: 0, drops: 0 }));
       const lineups = this.teamDefs.map((t) => buildLineup(t.players, t.lineup));
-      this.stats = [0, 1].map(() => ({ tackles: 0, missed: 0, passes: 0, kicks: 0, turnovers: 0, possession: 0, breaks: 0, linebreaks: 0, penalties: 0, metres: 0, offloads: 0, conceded: 0, yellows: 0, territory: 0, drops: 0, dropAtt: 0, fifty22: 0, lineouts: 0, lineoutsWon: 0, lineoutSteals: 0 }));
+      this.stats = [0, 1].map(() => ({ tackles: 0, missed: 0, passes: 0, kicks: 0, turnovers: 0, possession: 0, breaks: 0, linebreaks: 0, penalties: 0, metres: 0, offloads: 0, conceded: 0, yellows: 0, territory: 0, drops: 0, dropAtt: 0, fifty22: 0, lineouts: 0, lineoutsWon: 0, lineoutSteals: 0, marks: 0, quickthrows: 0 }));
       this.players = [];
       for (let t = 0; t < 2; t++) {
         for (let s = 0; s < 7; s++) {
@@ -147,7 +151,7 @@
             tx: 0, ty: 0, sprint: false, down: 0, cooldown: 0, dive: 0, stamina: 1,
             ...ratingsFor(lineups[t][s], s), phase: 0, fx: 1, fy: 0, decT: 0, kickCharge: 0, step: 0, stepCd: 0, juke: 0, offloadT: 0,
             hdx: 0, hdy: 0, svx: 0, svy: 0, fend: 0, fendCd: 0, bind: null, calls: 0,
-            off: 0, held: false, maxSt: 1, kickType: '', kickSide: 0,
+            off: 0, held: false, maxSt: 1, kickType: '', kickSide: 0, offside: 0,
             dropCharge: 0, dropSet: 0, dropArmed: false,
             st: { tries: 0, tackles: 0, missed: 0, breaks: 0, metres: 0, passes: 0, offloads: 0, turnovers: 0, kicks: 0, drops: 0 },
           });
@@ -156,6 +160,7 @@
       this.ball = {
         x: 60, y: 35, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, lastTeam: 0,
         target: null, kicked: false, noCatch: null, noCatchT: 0, rolled: new Set(), tx: 60, ty: 35, spin: 0,
+        deadKick: false,
       };
       this.half = 1;
       this.clock = 0;
@@ -240,6 +245,7 @@
       this.lastPossTeam = -1;
       const dk = this.dir(k);
       for (const p of this.players) {
+        p.offside = 0;
         if (p.team === k) {
           const x = p.slot === 3 ? F.MID - dk * 1.2 : F.MID - dk * (2 + Math.abs(p.slot - 3) * 0.7);
           this.place(p, x, SLOT_Y[p.slot]);
@@ -250,7 +256,7 @@
       }
       this.placeBenched();
       this.contact = null;
-      Object.assign(this.ball, { x: F.MID, y: 35, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: k, penTouch: -1 });
+      Object.assign(this.ball, { x: F.MID, y: 35, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: k, penTouch: -1, kickType: '', deadKick: false });
       this.setControlled(this.nearest(this.teamPlayers(0), this.ball));
       this.ev('whistle', { short: true });
       this.ev('kickoffset', { team: k });
@@ -277,7 +283,16 @@
       this.stateT = 0;
       const b = this.ball;
       Object.assign(b, { x, y, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: c.team });
-      const sh = this.nearest(this.teamPlayers(c.team), { x: x - d, y }, (p) => p !== c && p.down <= 0);
+      // the offside gate at the tackle: everyone must win their own side of the ball. A defender caught
+      // on the wrong side, or an attacker past the tail of the ruck, may not make a play on the ball for
+      // a beat and must retire behind it (in the tackle itself, within arm's reach, the contest is fair)
+      for (const p of this.players) {
+        if (p.off || p === c || p.down > 0 || p.held || p.offside > 0 || Math.hypot(p.x - x, p.y - y) < 1.4) continue;
+        if (p.team === c.team) {
+          if ((p.x - x) * d > 0.5) { p.offside = TUNE.offBeat; this.ev('offside', { team: p.team, id: p.id, name: p.name, x: p.x, y: p.y, kind: 'tail' }); }
+        } else if ((p.x - x) * d < -0.4) { p.offside = TUNE.offBeat; this.ev('offside', { team: p.team, id: p.id, name: p.name, x: p.x, y: p.y, kind: 'gate' }); }
+      }
+      const sh = this.nearest(this.teamPlayers(c.team), { x: x - d, y }, (p) => p !== c && p.down <= 0 && p.offside <= 0) || this.nearest(this.teamPlayers(c.team), { x: x - d, y }, (p) => p !== c && p.down <= 0);
       for (const p of this.players) p.held = false;
       this.contact = null;
       // breakdown contest: the defence may jackal (one player over the ball) or counter-ruck (two drive over it);
@@ -296,12 +311,25 @@
       const near = (team, rad) => this.players.filter((p) => p.team === team && !p.off && p.down <= 0 && p !== r.tackled && dist(p, r) < rad).length;
       if (!defHuman) {
         const jk = defTeam === 1 ? this.diff.jackal : 0.12;
-        const close = this.nearest(this.teamPlayers(defTeam), r, (p) => p.down <= 0);
         // an isolated carrier (no support in close) invites the counter-ruck
         const iso = near(r.team, 4) <= 1;
         const u = this.rand();
-        if (close && dist(close, r) < 3 && u < jk) { r.def = 'jackal'; r.jackal = close; }
-        else if (near(defTeam, 4) >= 2 && u < jk + 0.06 + (iso ? 0.08 : 0)) r.def = 'counter';
+        // arrivals must use the gate: behind the ball, inside the tackle's width
+        const cands = this.teamPlayers(defTeam).filter((p) => p.down <= 0 && p.offside <= 0 && p !== r.tackled);
+        const byDist = (a, b) => dist(a, r) - dist(b, r);
+        const through = cands.filter((p) => Math.abs(p.y - r.y) <= TUNE.gate + 0.6).sort(byDist)[0] || null;
+        if (through && dist(through, r) < 3 && u < jk) { r.def = 'jackal'; r.jackal = through; }
+        else {
+          // nobody home through the gate: a defender arriving from the side is offside at the ruck.
+          // At the ruck penalty cadence the whistle goes; otherwise he may not make a play for a beat
+          // and the defensive shape has to come from somewhere else
+          const side = !through && (cands.filter((p) => Math.abs(p.y - r.y) > TUNE.gate + 0.6).sort(byDist)[0] || null);
+          if (side && dist(side, r) < 2.6 && u < jk + 0.08) {
+            if (this.rand() < 0.3) { this.concede(defTeam, 'NOT THROUGH THE GATE', r.x, r.y, side); return; }
+            side.offside = TUNE.offBeat;
+            this.ev('offside', { team: side.team, id: side.id, name: side.name, x: side.x, y: side.y, kind: 'gate' });
+          } else if (near(defTeam, 4) >= 2 && u < jk + 0.06 + (iso ? 0.08 : 0)) r.def = 'counter';
+        }
       }
       if (!attHuman) {
         const threat = near(defTeam, 3.5) > near(r.team, 3.5);
@@ -317,7 +345,11 @@
       if (r.team === 1 && !r.def) {
         if (inp.sidestep) {
           const c = this.controlled && dist(this.controlled, r) < 3.6 && this.controlled.down <= 0 ? this.controlled : this.nearest(this.teamPlayers(0), r, (p) => p.down <= 0);
-          if (c && dist(c, r) < 4.2) { r.def = 'jackal'; r.jackal = c; c.tx = r.x; c.ty = r.y; this.ev('jackal', { team: 0, name: c.name }); this.ev('popup', { text: 'JACKAL!', team: 0 }); }
+          if (c && dist(c, r) < 4.2) {
+            // the gate: arriving from the side is a penalty in a real match — here the attempt is refused
+            if (Math.abs(c.y - r.y) > TUNE.gate + 0.5 || c.offside > 0) this.ev('popup', { text: 'NOT THROUGH THE GATE', team: 0 });
+            else { r.def = 'jackal'; r.jackal = c; c.tx = r.x; c.ty = r.y; this.ev('jackal', { team: 0, name: c.name }); this.ev('popup', { text: 'JACKAL!', team: 0 }); }
+          }
           else this.ev('popup', { text: 'TOO FAR TO JACKAL', team: 0 });
           this.consume('sidestep');
         } else if (inp.fend) {
@@ -330,16 +362,16 @@
       }
     }
 
-    startRestart(team, x, y, kind) {
+    startRestart(team, x, y, kind, info) {
       if (this.timeUp) { this.endHalf(); return; }
       x = clamp(x, F.TRY_LO + 5, F.TRY_HI - 5);
       y = clamp(y, 4, 66);
       this.state = 'restart';
       this.stateT = 0;
-      Object.assign(this.ball, { x, y, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: team, penTouch: -1 });
+      Object.assign(this.ball, { x, y, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: team, penTouch: -1, kickType: '', deadKick: false });
       const d = this.dir(team);
       this.contact = null;
-      for (const p of this.players) { p.down = 0; p.dive = 0; p.bind = null; p.held = false; p.step = 0; }
+      for (const p of this.players) { p.down = 0; p.dive = 0; p.bind = null; p.held = false; p.step = 0; p.offside = 0; }
       // scrums and lineouts: the three forwards of each side form up at the mark
       const packs = [[], []];
       if (kind === 'SCRUM' || kind === 'LINEOUT') {
@@ -354,6 +386,12 @@
       this.restart = { team, x, y, kind, rec, packs, gap: kind === 'PENALTY' ? 10 : kind === 'SCRUM' ? 5 : 6, choice: null, lo: null, thrower: null };
       // the lineout throw is taken from touch by the back nearest the mark
       if (kind === 'LINEOUT' && packs[team].length) this.restart.thrower = this.nearest(this.teamPlayers(team), { x, y: y < 35 ? 0 : F.W }, (p) => !p.bind);
+      // a kick into touch: before the lineout forms, a small window for a quick throw-in — the nearest
+      // man to the ball at the touchline can sling it straight back in (a carry into touch gets none)
+      if (kind === 'LINEOUT' && info && info.fromKick) {
+        const qt = this.nearest(this.teamPlayers(team), { x, y }, (p) => p.down <= 0);
+        this.restart.quick = { t: TUNE.quickThrow, thrower: qt, decided: false, aiTake: false, done: false };
+      }
       this.setControlled(team === 0 ? rec : this.nearest(this.teamPlayers(0), { x, y }, (p) => !p.bind));
       this.ev('whistle', { short: true });
       if (kind !== 'PENALTY') this.ev('popup', { text: kind, team });
@@ -556,7 +594,7 @@
       }
       if (this.passRead) this.passRead.t -= dt;
       if (this.counter && (this.counter.t -= dt) <= 0) this.counter = null;
-      for (const p of this.players) { if (p.cooldown > 0) p.cooldown -= dt; if (p.stepCd > 0) p.stepCd -= dt; if (p.juke > 0) p.juke -= dt; if (p.fend > 0) p.fend -= dt; if (p.fendCd > 0) p.fendCd -= dt; if (p.passAnim > 0) p.passAnim -= dt; if (p.kickAnim > 0) p.kickAnim -= dt; if (p.fromRuck > 0) p.fromRuck -= dt; if (p.calls > 0) p.calls -= dt; }
+      for (const p of this.players) { if (p.cooldown > 0) p.cooldown -= dt; if (p.stepCd > 0) p.stepCd -= dt; if (p.juke > 0) p.juke -= dt; if (p.fend > 0) p.fend -= dt; if (p.fendCd > 0) p.fendCd -= dt; if (p.passAnim > 0) p.passAnim -= dt; if (p.kickAnim > 0) p.kickAnim -= dt; if (p.fromRuck > 0) p.fromRuck -= dt; if (p.calls > 0) p.calls -= dt; if (p.offside > 0) p.offside -= dt; }
 
       if (s === 'kickoff') {
         this.idleTargets();
@@ -649,8 +687,9 @@
       } else if (s === 'ruck' && this.ruck && this.stateT < this.ruck.window) {
         if (this.ruck.team === 1 && !this.ruck.def) out.push('jackal', 'counter');
         else if (this.ruck.team === 0 && !this.ruck.att) out.push('quick', 'secure');
-      } else if (s === 'restart' && this.restart && this.restart.kind === 'PENALTY' && this.restart.team === 0 && !this.restart.choice) {
-        out.push('tap', 'touch');
+      } else if (s === 'restart' && this.restart) {
+        if (this.restart.kind === 'PENALTY' && this.restart.team === 0 && !this.restart.choice) out.push('tap', 'touch');
+        else if (this.restart.team === 0 && this.quickWindow(this.restart)) out.push('pass');
       } else if (s === 'conversion' && this.conv && this.conv.human && this.conv.phase === 'aim') out.push('strike');
     }
 
@@ -826,6 +865,18 @@
       }
     }
 
+    // players caught offside are out of the play for a beat: they turn and retire behind the ball
+    // before they may take part again (the flag itself stops tackles, catches and steals)
+    offsideRetreat() {
+      const b = this.ball;
+      for (const p of this.players) {
+        if (p.offside <= 0 || p.off || p.down > 0 || p.held || this.isHuman(p)) continue;
+        p.tx = b.x - this.dir(p.team) * 5;
+        p.ty = clamp(p.y + (b.y - p.y) * 0.3, 2, 68);
+        p.sprint = true;
+      }
+    }
+
     aiTargets() {
       const b = this.ball;
       const exclude = new Set();
@@ -863,6 +914,7 @@
           });
         }
       }
+      this.offsideRetreat();
     }
 
     // ---------- human ----------
@@ -1134,7 +1186,7 @@
         else return; // rising towards the posts: out of everyone's reach
       }
       for (const p of this.players) {
-        if (p.off || p.held || p.down > 0 || p.dive > 0 || p.step > 0 || (b.noCatchT > 0 && p === b.noCatch)) continue;
+        if (p.off || p.held || p.down > 0 || p.dive > 0 || p.step > 0 || (b.noCatchT > 0 && p === b.noCatch) || p.offside > 0) continue;
         const d = Math.hypot(p.x - b.x, p.y - b.y);
         if (b.state === 'air') {
           if (d > (p.team === b.lastTeam || b.kicked ? 1.3 : 0.95) || b.z > 2.6 || b.z < 0.15 || b.rolled.has(p.id)) continue;
@@ -1174,6 +1226,9 @@
       const b = this.ball;
       const prevTeam = b.lastTeam;
       const kt = b.kickType;
+      // did this possession begin with gathering an opponent's kick? (the dead-ball law: taking such
+      // a ball back over the own dead-ball line is a drop-out, not the 5 m scrum of a carry-in)
+      if (prevTeam !== p.team) b.deadKick = !!(kt && kt !== 'kickoff' && kt !== 'dropout');
       b.state = 'carried'; b.carrier = p; b.target = null; b.kicked = false; b.rolled = new Set();
       b.noCatch = null; b.noCatchT = 0; b.kickType = ''; b.penTouch = -1; b.drop = null; b.kickFrom = null; b.bounced = false;
       b.lastTeam = p.team;
@@ -1204,6 +1259,24 @@
       if (kt && prevTeam !== p.team && (p.x - own) * d < 0 && this.state === 'play') {
         this.ev('popup', { text: 'TOUCHED DOWN', team: p.team });
         this.startRestart(p.team, own + d * 22, 35, '22 DROP-OUT');
+        return;
+      }
+      // a mark: a clean catch, on the full, from an opponent's kick inside your own 22 — but only
+      // worth calling with the chase bearing down. The free kick's 10 m is the beat of space the
+      // catcher gets: the defence may not make a play while the flag runs down.
+      if (how === 'catch' && kt && kt !== 'kickoff' && kt !== 'dropout' && prevTeam !== p.team && this.state === 'play') {
+        const inOwn = (p.x - own) * d;
+        const chasers = this.teamPlayers(1 - p.team).filter((o) => o.down <= 0);
+        const press = this.nearest(chasers, p);
+        if (inOwn >= 0 && inOwn < 22 && press && dist(press, p) < TUNE.markPress) {
+          this.stats[p.team].marks++;
+          this.ev('mark', { team: p.team, name: p.name, x: p.x, y: p.y });
+          this.ev('popup', { text: 'MARK!', team: p.team });
+          for (const o of chasers) if (dist(o, p) < 10) {
+            o.offside = 0.9;
+            this.ev('offside', { team: o.team, id: o.id, name: o.name, x: o.x, y: o.y, kind: 'mark10' });
+          }
+        }
       }
     }
 
@@ -1212,7 +1285,7 @@
       let best = null, bs = -1e9;
       const opps = this.teamPlayers(1 - p.team).filter((o) => o.down <= 0);
       for (const t of this.teamPlayers(p.team)) {
-        if (t === p || t.down > 0) continue;
+        if (t === p || t.down > 0 || t.offside > 0) continue;
         const fwd = (t.x - p.x) * d;
         if (fwd > 0.8) continue;
         if ((t.x - this.ownLine(p.team)) * d < 0.5) continue; // never pass into our own in-goal
@@ -1339,7 +1412,7 @@
       const c = this.ball.carrier;
       if (!c || this.contact || c.held) return;
       for (const p of this.players) {
-        if (p.team === c.team || p.off || p.held || p.down > 0 || p.cooldown > 0) continue;
+        if (p.team === c.team || p.off || p.held || p.down > 0 || p.cooldown > 0 || p.offside > 0) continue;
         const r = p.dive > 0 ? 1.75 : 1.15;
         if (dist(p, c) > r) continue;
         let base = p.team === 1 ? this.diff.tackle : this.isHuman(p) ? TUNE.humanTackle : TUNE.mateTackle;
@@ -1409,7 +1482,7 @@
       if (!c || this.contact) return;
       let best = null, bd = 1e9;
       for (const p of this.teamPlayers(1 - c.team)) {
-        if (this.isHuman(p) || p.off || p.held || p.down > 0 || p.dive > 0 || p.cooldown > 0 || p.step > 0) continue;
+        if (this.isHuman(p) || p.off || p.held || p.down > 0 || p.dive > 0 || p.cooldown > 0 || p.step > 0 || p.offside > 0) continue;
         const dd = dist(p, c);
         if (dd < 1.5 || dd > 2.5) continue;
         if (dd < bd) { bd = dd; best = p; }
@@ -1505,7 +1578,7 @@
         // the genuinely better-positioned supporter: the most grass, not the nearest body
         let mate = null, best = -1e9;
         for (const q of this.teamPlayers(c.team)) {
-          if (q === c || q.held || q.down > 0 || dist(q, c) > 5.5 || (q.x - c.x) * d > 0.6) continue;
+          if (q === c || q.held || q.down > 0 || q.offside > 0 || dist(q, c) > 5.5 || (q.x - c.x) * d > 0.6) continue;
           const o = this.nearest(this.teamPlayers(1 - c.team), q, (z) => z.down <= 0);
           const sc = (o ? dist(o, q) : 30) - dist(q, c) * 0.2;
           if (sc > best) { best = sc; mate = q; }
@@ -1571,8 +1644,10 @@
           return;
         }
         if (c.x < 0 || c.x > F.L) {
-          // carried over own dead-ball line: 5m scrum to the attackers
-          this.startRestart(1 - c.team, this.ownLine(c.team) + d * 5, c.y, 'SCRUM');
+          // carried over the own dead-ball line: a kick gathered and taken back is a drop-out —
+          // only a carry-in from the field of play is the 5 m scrum to the attackers
+          if (b.deadKick) this.startRestart(c.team, this.ownLine(c.team) + d * 22, 35, '22 DROP-OUT');
+          else this.startRestart(1 - c.team, this.ownLine(c.team) + d * 5, c.y, 'SCRUM');
         }
         return;
       }
@@ -1580,7 +1655,7 @@
       if ((b.y < 0 || b.y > F.W) && (b.z < 3 || b.state === 'loose' || Math.abs(b.y - 35) > 37)) {
         this.ev('out');
         // a penalty kicked to touch: the kicking side throws in
-        if (b.penTouch >= 0) { this.ev('popup', { text: 'FOUND TOUCH', team: b.penTouch }); this.startRestart(b.penTouch, b.x, b.y < 0 ? 4 : 66, 'LINEOUT'); return; }
+        if (b.penTouch >= 0) { this.ev('popup', { text: 'FOUND TOUCH', team: b.penTouch }); this.startRestart(b.penTouch, b.x, b.y < 0 ? 4 : 66, 'LINEOUT', { fromKick: true }); return; }
         if (this.isFifty22()) {
           const t = b.lastTeam;
           this.stats[t].fifty22++;
@@ -1588,7 +1663,7 @@
           this.ev('fifty22', { team: t, name: b.kickFrom.name, x: b.x, y: b.y });
           this.ev('popup', { text: '50:22!', team: t, big: true });
           this.ev('cheer', { team: t });
-          this.startRestart(t, b.x, b.y < 0 ? 4 : 66, 'LINEOUT');
+          this.startRestart(t, b.x, b.y < 0 ? 4 : 66, 'LINEOUT', { fromKick: true });
           return;
         }
         // kicked out on the full from open play outside the kicker's own 22: no gain of ground —
@@ -1599,17 +1674,19 @@
           const src = b.kickFrom || (b.kickType === 'drop' && b.drop ? { x: b.drop.kicker.x, team: b.drop.team } : null);
           if (src && src.team === b.lastTeam) {
             const kd = this.dir(src.team), own22 = this.ownLine(src.team) + kd * 22;
-            if ((src.x - own22) * kd > 0) { this.startRestart(1 - b.lastTeam, src.x, b.y < 0 ? 4 : 66, 'LINEOUT'); return; }
+            if ((src.x - own22) * kd > 0) { this.startRestart(1 - b.lastTeam, src.x, b.y < 0 ? 4 : 66, 'LINEOUT', { fromKick: true }); return; }
           }
         }
-        this.startRestart(1 - b.lastTeam, b.x, b.y < 0 ? 4 : 66, 'LINEOUT');
+        this.startRestart(1 - b.lastTeam, b.x, b.y < 0 ? 4 : 66, 'LINEOUT', { fromKick: true });
         return;
       }
       if (b.x < 0 || b.x > F.L) {
         this.ev('out');
         const defTeam = this.teams.findIndex((t) => (b.x < 0 ? t.dir > 0 : t.dir < 0));
         const d = this.dir(defTeam);
-        if (b.lastTeam === defTeam) this.startRestart(1 - defTeam, this.ownLine(defTeam) + d * 5, b.y, 'SCRUM');
+        // made dead over their own dead-ball line: only a defence whose possession did not come off
+        // an attacking kick concedes the 5 m scrum — otherwise it is the drop-out
+        if (b.lastTeam === defTeam && !b.deadKick) this.startRestart(1 - defTeam, this.ownLine(defTeam) + d * 5, b.y, 'SCRUM');
         else this.startRestart(defTeam, this.ownLine(defTeam) + d * 22, 35, '22 DROP-OUT');
       }
     }
@@ -1878,14 +1955,16 @@
       this.setPieceTargets(r.x, r.y, r.team, r.sh, 2.2, extra);
       const defCommit = [];
       if (r.def === 'jackal' && r.jackal && !r.jackal.off) defCommit.push(r.jackal);
-      if (r.def === 'counter') defCommit.push(...this.teamPlayers(1 - r.team).filter((p) => p.down <= 0).sort((a, b) => dist(a, r) - dist(b, r)).slice(0, 2));
+      // the counter-ruck drives in through the gate too: behind the ball, inside its width
+      if (r.def === 'counter') defCommit.push(...this.teamPlayers(1 - r.team).filter((p) => p.down <= 0 && p.offside <= 0 && Math.abs(p.y - r.y) <= TUNE.gate + 1.5).sort((a, b) => dist(a, r) - dist(b, r)).slice(0, 2));
       for (const p of defCommit) { p.tx = r.x + d * 0.5; p.ty = r.y + (p === defCommit[1] ? 0.7 : 0); p.sprint = true; }
       r.commit = defCommit;
+      this.offsideRetreat();
       this.setPieceMove(dt, inp, r.team, r.x, defCommit);
       const shReady = dist(r.sh, { x: r.x - d, y: r.y }) < 2.2;
       // ball speed scales with support numbers: bodies in close = quick ball, a lone half-back = slow ball,
       // and defenders over the ball slow the recycle. Slow ball lets the defence step up and compress.
-      const near = (team) => this.players.filter((p) => p.team === team && !p.off && p !== r.tackled && p.down <= 0 && dist(p, r) < 3.5).length;
+      const near = (team) => this.players.filter((p) => p.team === team && !p.off && p !== r.tackled && p.down <= 0 && p.offside <= 0 && dist(p, r) < 3.5).length;
       const na = near(r.team), nd = near(1 - r.team);
       const base = r.att === 'quick' ? 0.45 : r.att === 'secure' ? 1.1 : 0.85;
       const wait = clamp(base - 0.15 * clamp(na - 1, 0, 2) + (na === 0 ? 0.35 : 0) + 0.08 * Math.max(0, nd - na), 0.3, 2.2);
@@ -1952,12 +2031,18 @@
       if (r && r._lane >= 2 && r._open > 4.5) this.pass(sh, r);
     }
 
+    // the quick throw-in window: open from the moment the ball finds touch until it closes or is used
+    quickWindow(r) { return !!(r && r.kind === 'LINEOUT' && r.quick && !r.quick.done && r.quick.t > 0); }
+
     restartUpdate(dt, inp) {
       const r = this.restart, d = this.dir(r.team);
       // at a lineout SPACE / J / K call (or read) the throw: they must not switch player
       this.updateControl(r.kind === 'LINEOUT' ? Object.assign({}, inp, { switch: false }) : inp, dt);
-      if (r.team === 0) this.setControlled(r.rec);
-      else if (this.controlled && this.controlled.bind) this.setControlled(this.nearest(this.teamPlayers(0), r, (p) => !p.bind) || this.controlled);
+      // while the quick throw-in window is open the man at the ball is the one under control
+      if (r.team === 0) {
+        const qw = this.quickWindow(r) && r.quick.thrower && !r.quick.thrower.off;
+        this.setControlled(qw ? r.quick.thrower : r.rec);
+      } else if (this.controlled && this.controlled.bind) this.setControlled(this.nearest(this.teamPlayers(0), r, (p) => !p.bind) || this.controlled);
       const packed = r.packs[0].concat(r.packs[1]);
       const lineout = r.kind === 'LINEOUT', scrum = r.kind === 'SCRUM';
       // the receiving point: behind the scrum, or the jumper in the lineout
@@ -1975,7 +2060,17 @@
       // the thrower stands just off the field at the mark
       const th = lineout && r.thrower && !r.thrower.off ? r.thrower : null;
       if (th) { th.tx = r.x; th.ty = r.y < 35 ? -0.4 : F.W + 0.4; th.sprint = dist(th, { x: th.tx, y: th.ty }) > 4; }
+      // the quick throw-in window: the nearest man runs to the ball at touch and the side with the
+      // throw may sling it straight back in before the lineout forms (decided before the move step,
+      // so the thrower actually runs to the ball)
+      let quickOpen = false;
+      if (lineout && r.quick && !r.quick.done) {
+        this.quickThrowUpdate(dt, inp, r);
+        if (this.state !== 'restart') return;   // taken (or the defence pinged): play on
+        quickOpen = !r.quick.done;               // still open: no lineout forms yet
+      }
       this.setPieceMove(dt, inp, r.team, r.x);
+      if (quickOpen) return;
       if (r.kind === 'PENALTY' && this.penaltyChoice(r, inp)) return;
       for (const p of packed) {
         if (dist(p, { x: p.tx, y: p.ty }) > 0.8) continue;
@@ -2016,6 +2111,63 @@
         this.ev(lineout ? 'lineout' : scrum ? 'scrum' : 'restart', { team: r.team, x: r.x, y: r.y });
         this.giveBall(r.rec, 'restart');
       }
+    }
+
+    // ---------- the quick throw-in ----------
+    // A small window after a kick to touch: the throwing side's nearest man goes to the ball and may
+    // sling it back in before the lineout forms. The defence must be back 5 m — anyone inside it may
+    // not interfere, and at the old restart penalty cadence is pinged. The AI weighs the numbers; the
+    // human has the thrower under control and presses pass within the window.
+    quickThrowUpdate(dt, inp, r) {
+      const q = r.quick, human = r.team === 0 && !this.autopilot;
+      q.t -= dt;
+      const th = q.thrower;
+      if (th && !th.off) { th.tx = r.x; th.ty = clamp(r.y, 2, 68); th.sprint = true; }
+      if (!q.decided && this.stateT > 0.35) {
+        q.decided = true;
+        if (!human) q.aiTake = this.aiWantsQuickThrow(r);
+        // a thrower already on his way earns the time to reach the ball (a one-shot budget, capped)
+        if (th && !th.off && (human ? dist(th, r) < 14 : q.aiTake)) q.t = Math.max(q.t, Math.min(4.2, (dist(th, r) - 1.5) / 8 + 1.1));
+      }
+      if (!human && q.decided && !q.aiTake) { q.done = true; return; } // not on: form the lineout
+      if (q.t <= 0) { q.done = true; return; }
+      if (!th || th.off || dist(th, r) > 3.2) return;
+      if (human) {
+        if (inp.passSmart && this.stateT > 0.25) { this.consume('passSmart'); this.quickThrow(r, th); }
+      } else if (q.aiTake) this.quickThrow(r, th);
+    }
+
+    // the AI takes it when the defence is not on the ball at the mark and the numbers favour going
+    // now: runners to throw to within reach, only the chasers close enough to smother it counted
+    aiWantsQuickThrow(r) {
+      const defs = this.teamPlayers(1 - r.team).filter((p) => p.down <= 0);
+      const near = this.nearest(defs, r);
+      if (near && dist(near, r) < 4) return false;   // the defence is on the ball: no quick throw
+      const thrower = r.quick.thrower;
+      const atts = this.teamPlayers(r.team).filter((p) => p !== thrower && p.down <= 0 && dist(p, r) < 15).length;
+      const nd = defs.filter((p) => dist(p, r) < 8).length;
+      return atts >= nd && this.rand() < 0.85;
+    }
+
+    quickThrow(r, th) {
+      r.quick.done = true;
+      for (const p of this.players) p.bind = null;
+      const defTeam = 1 - r.team;
+      // not back 5 m: they may not interfere with the throw for a beat, and at the penalty cadence
+      // the whistle goes against them
+      const close = this.teamPlayers(defTeam).filter((p) => dist(p, r) < 5);
+      for (const p of close) { p.offside = 0.9; this.ev('offside', { team: p.team, id: p.id, name: p.name, x: p.x, y: p.y, kind: 'quick5m' }); }
+      if (close.length && this.rand() < 0.05) { this.concede(defTeam, 'NOT BACK 5 METRES', r.x, r.y, close[0]); return; }
+      this.place(th, r.x - this.dir(r.team) * 0.5, clamp(r.y, 2, 68));
+      this.state = 'play';
+      this.stateT = 0;
+      this.stats[r.team].quickthrows++;
+      this.ev('quickthrow', { team: r.team, x: r.x, y: r.y, name: th.name });
+      this.ev('popup', { text: 'QUICK THROW!', team: r.team });
+      this.giveBall(th, 'restart');
+      // the throw itself: flat to the best-placed team-mate, never forward
+      const m = this.pickReceiver(th, 0, 'ai');
+      if (m) this.pass(th, m);
     }
 
     // ---------- the scrum feed ----------

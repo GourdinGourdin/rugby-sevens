@@ -741,7 +741,8 @@
 
     draw(g, dt, ui) {
       this.time += dt;
-      if (g !== this.game) { this.game = g; this.applyKits(g); this.snap = true; this.pitchKey = ''; }
+      const base = g.__base || g;
+      if (base !== this.game) { this.game = base; this.applyKits(g); this.snap = true; this.pitchKey = ''; }
       const key = `${g.teamDefs[0].id}|${g.teamDefs[1].id}|${g.teams[0].dir}|${kitOf(g, 0).main}|${kitOf(g, 1).main}|${this.fontGen}`;
       if (key !== this.pitchKey) { this.pitchKey = key; this.drawPitch(g); this.applyKits(g); }
       this.updateCamera(g, dt);
@@ -768,7 +769,7 @@
       const k = 1 - Math.exp(-dt * 3);
       this.cam.x += (tx - this.cam.x) * k;
       this.cam.y += (ty - this.cam.y) * k;
-      const zt = this.menuMode ? 0.82 : g.state === 'try' ? 1.32 : 1;
+      const zt = this.menuMode ? 0.82 : this.replayCam ? 1.75 : g.state === 'try' ? 1.32 : 1;
       this.cam.zoom += (zt - this.cam.zoom) * (1 - Math.exp(-dt * 1.6));
       this.shake = Math.max(0, this.shake - dt * 3);
 
@@ -779,9 +780,15 @@
       let cx = clamp(this.cam.x, -4 + halfW * 0.85, 124 - halfW * 0.85);
       if (halfW * 2 > 130) cx = 60;
       const cy = clamp(this.cam.y * 0.8 + 35 * 0.2, 6, 64) + (portrait ? 5 : 0); // portrait: keep play above the touch controls
-      const el = (portrait ? 50 : this.menuMode ? 30 : 35) * DEG;
+      const el = (portrait ? 50 : this.menuMode ? 30 : this.replayCam ? 17 : 35) * DEG;
       const look = this._v.set(cx, 0.6, cy);
       const pos = this._v2.set(cx, Math.sin(el) * D, cy + Math.cos(el) * D);
+      if (this.replayCam) {
+        // replay: low, tight, slowly orbiting broadcast angle
+        const a = Math.sin(this.time * 0.35) * 0.55 + this.replayCam.side * 0.5;
+        look.set(this.cam.x, 0.9, this.cam.y);
+        pos.set(this.cam.x + Math.sin(a) * D, Math.sin(el) * D, this.cam.y + Math.cos(a) * D);
+      }
       let fovK = 1;
       // conversion: kicking-tee camera behind the kicker, looking at the posts
       if (g.state === 'conversion' && g.conv && !this.menuMode) {
@@ -826,7 +833,10 @@
         const falling = p.down > 0 || p.dive > 0 ? 1 : 0;
         r.fall += (falling - r.fall) * Math.min(1, dt * (falling ? 14 : 5));
         const inRuck = g.state === 'ruck' && g.ruck && p.down <= 0 && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
-        r.crouch += ((inRuck ? 1 : 0) - r.crouch) * kr;
+        const scrum = p.bind === 'scrum' && g.state === 'restart', lineout = p.bind === 'lineout' && g.state === 'restart';
+        r.crouch += ((inRuck || scrum ? 1 : 0) - r.crouch) * kr;
+        r.lift = (r.lift || 0) + ((lineout ? 1 : 0) - (r.lift || 0)) * kr;
+        r.fend = (r.fend || 0) + ((p.fend > 0 ? 1 : 0) - (r.fend || 0)) * Math.min(1, dt * 18);
         let kc = p.kickCharge > 0 ? p.kickCharge : 0;
         // conversion kicker: wind-up while aiming, follow-through after the strike
         if (g.state === 'conversion' && g.conv && p === g.conv.kicker) kc = g.conv.phase === 'aim' ? 0.35 : g.conv.ft < 0.5 ? -1.4 : 0;
@@ -847,6 +857,9 @@
           r.arms[1].sh.rotation.z = s * 0.75 * run + cr * 1.4;
           r.arms[0].el.rotation.z = r.arms[1].el.rotation.z = 0.35 + 0.8 * run;
         }
+        // lineout: arms up for the throw; hand-off: stiff arm out front
+        if (r.lift > 0.02) for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 3.0, r.lift); a.el.rotation.z = lerp(a.el.rotation.z, 0.15, r.lift); }
+        if (r.fend > 0.02) { r.arms[1].sh.rotation.z = lerp(r.arms[1].sh.rotation.z, 1.55, r.fend); r.arms[1].el.rotation.z = lerp(r.arms[1].el.rotation.z, 0.05, r.fend); }
         // torso lean, side lean on sidesteps
         const leanT = -(0.12 * run + (p.sprint ? 0.12 : 0)) - cr * 0.95 + r.kick * 0.25;
         r.torso.rotation.z += (leanT - r.torso.rotation.z) * kr;
@@ -1053,7 +1066,9 @@
       ctx.fillStyle = this.vig.gr; ctx.fillRect(0, 0, this.w, this.h);
       this.drawPlayerMeters(g);
       this.drawScoreBug(g);
-      this.drawHint(ui);
+      if (!this.replayCam) this.drawHint(ui);
+      this.drawCommentary(dt);
+      if (this.replayCam) this.drawReplayBadge();
       this.drawBanner(dt);
       this.drawPopups(dt);
       this.drawMinimap(g);
@@ -1109,6 +1124,43 @@
         ctx.fillStyle = luminance(k0.main) > 0.62 ? '#0b1530' : '#ffffff'; ctx.textAlign = 'center';
         ctx.fillText(txt, 50 + tw / 2, H + 19);
       }
+      ctx.restore();
+    }
+
+    // commentary lower-third: one line at a time, slides in from the left
+    commentary(text, color) { this.comm = { text, color: color || GOLD, t: 0 }; }
+    drawCommentary(dt) {
+      const c = this.comm;
+      if (!c) return;
+      c.t += dt;
+      const life = 3.6;
+      if (c.t > life) { this.comm = null; return; }
+      const ctx = this.ctx, inK = Math.min(1, c.t / 0.25), outK = Math.min(1, (life - c.t) / 0.35), k = Math.min(inK, outK);
+      ctx.save();
+      ctx.globalAlpha = k;
+      ctx.font = `600 ${this.w < 600 ? 13 : 15}px ${BODY}`;
+      const tw = Math.min(this.w - 60, ctx.measureText(c.text).width + 40);
+      const X = 18 - (1 - inK) * 60, Y = this.h - (this.touchUI ? 200 : 104), H = 34;
+      ctx.fillStyle = 'rgba(9,14,28,0.9)'; slant(ctx, X, Y, tw + 44, H, 8); ctx.fill();
+      ctx.fillStyle = c.color; slant(ctx, X, Y, 34, H, 8); ctx.fill();
+      ctx.fillStyle = luminance(c.color) > 0.6 ? '#0b1530' : '#fff'; ctx.font = `400 18px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🎙', X + 17, Y + H / 2 + 1);
+      ctx.fillStyle = '#eef2fb'; ctx.font = `600 ${this.w < 600 ? 13 : 15}px ${BODY}`; ctx.textAlign = 'left';
+      ctx.fillText(c.text, X + 44, Y + H / 2 + 1, tw - 10);
+      ctx.restore();
+    }
+    drawReplayBadge() {
+      const ctx = this.ctx, X = this.w - 150, Y = 18;
+      ctx.save();
+      ctx.fillStyle = 'rgba(9,14,28,0.92)'; slant(ctx, X, Y, 132, 36, 7); ctx.fill();
+      ctx.fillStyle = '#e8202a'; ctx.beginPath(); ctx.arc(X + 20, Y + 18, 6 + Math.sin(this.time * 6) * 1.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = `400 24px ${DISPLAY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('REPLAY', X + 34, Y + 19);
+      ctx.font = `700 10px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.textAlign = 'center';
+      ctx.fillText(this.touchUI ? 'TAP TO SKIP' : 'SPACE TO SKIP', this.w / 2, this.h - 22);
+      // letterbox bars for a cinematic feel
+      ctx.fillStyle = 'rgba(0,0,0,0.85)';
+      ctx.fillRect(0, 0, this.w, Math.max(0, 6)); ctx.fillRect(0, this.h - 6, this.w, 6);
       ctx.restore();
     }
 

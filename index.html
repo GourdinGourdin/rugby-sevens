@@ -177,7 +177,7 @@
     <div class="help-grid">
       <div><h4>The aim</h4><p>Carry the ball over the opponent's try line (the shaded zone the arrow points to) for a <b>try: 5 points</b>, then kick the conversion for <b>+2</b>.</p></div>
       <div><h4>Passing</h4><p>Passes must go <b>backwards</b>. The dotted line shows who <kbd>Space</kbd> passes to. <kbd>J</kbd>/<kbd>K</kbd> pass up/down the screen.</p></div>
-      <div><h4>Beating defenders</h4><p><kbd>E</kbd> sidestep just before contact. <kbd>Shift</kbd> sprints but tires you (green bar). Hold <kbd>L</kbd> to kick ahead.</p></div>
+      <div><h4>Beating defenders</h4><p><kbd>E</kbd> sidestep just before contact, <kbd>F</kbd> hand-off a defender in front of you. <kbd>Shift</kbd> sprints but tires you (green bar). Hold <kbd>L</kbd> to kick ahead.</p></div>
       <div><h4>Defending</h4><p>You control the player with the <b>yellow ring</b>. Touch the carrier to tackle, <kbd>L</kbd> to dive, <kbd>Space</kbd> to switch. Let go of the keys and the AI positions you.</p></div>
       <div><h4>Rucks</h4><p>After a tackle the ball is recycled automatically. Defenders must stay behind the dashed offside line.</p></div>
       <div><h4>Credits</h4><p>Every match earns credits (more for wins, tries and harder levels). Spend them on packs to build your own club.</p></div>
@@ -190,7 +190,7 @@
 <div id="touch" class="touch hidden">
   <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
   <div class="btns">
-    <button data-k="KeyE">STEP</button><button data-k="Space">PASS</button>
+    <button data-k="KeyE">STEP</button><button data-k="Space">PASS</button><button data-k="KeyF">FEND</button>
     <button data-k="ShiftLeft">SPRINT</button><button data-k="KeyL">KICK<br>DIVE</button>
   </div>
 </div>
@@ -208,6 +208,7 @@
 <script src="vendor/three.min.js"></script>
 <script src="src/render.js"></script>
 <script src="src/render3d.js"></script>
+<script src="src/broadcast.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/pint.js"></script>
 <script src="src/pint3d.js"></script>

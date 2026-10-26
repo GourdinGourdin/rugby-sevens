@@ -37,6 +37,7 @@ const strategies = {
     for (const o of opps) { const dd = Math.hypot(o.x - c.x, o.y - c.y); if ((o.x - c.x) * d > -1 && dd < nd) { nd = dd; ny = o.y - c.y; } }
     inp.mx = d; inp.my = Math.max(-1, Math.min(1, (nd < 8 ? -Math.sign(ny) * 0.6 : 0) + (c.y < 12 ? 0.8 : c.y > 58 ? -0.8 : 0))); inp.sprint = c.stamina > 0.25 || nd < 6;
     if (nd < 3 && c.stepCd <= 0) inp.sidestep = true;
+    else if (nd < 2.5 && c.fendCd <= 0) inp.fend = true;
     else if (nd < 2.2 && st.t > 0.4) { const r = g.pickReceiver(c, 0, 'human'); if (r && r._open > 5) { inp.passSmart = true; st.t = 0; } }
     return inp;
   },

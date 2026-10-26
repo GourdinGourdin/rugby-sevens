@@ -11,10 +11,13 @@
 
   // mode: 'menu' (screens over an exhibition match), 'game' (a match), 'pint' (mini-game)
   let game = null, paused = false, mode = 'menu', endShown = false, lastMatch = null, pint = null, prevState = '';
+  // presentation: try replays, commentary, pre-match line-up card
+  const BC = R.Broadcast, replay = new BC.Replay(), comm = new BC.Commentary();
+  let replaying = null, intro = false;
 
   // ---------- input ----------
   const down = new Set(), pressed = new Set();
-  const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyL', 'KeyE', 'ShiftLeft', 'ShiftRight', 'Enter'];
+  const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyL', 'KeyE', 'KeyF', 'ShiftLeft', 'ShiftRight', 'Enter'];
   addEventListener('keydown', (e) => {
     audio.init();
     if (e.code === 'KeyM' && !e.repeat) toggleMute();
@@ -22,10 +25,12 @@
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
     if (!e.repeat) pressed.add(e.code);
     down.add(e.code);
+    if (intro && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) { closeIntro(); pressed.clear(); return; }
+    if (replaying && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !e.repeat) { stopReplay(); pressed.clear(); return; }
     if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   });
   addEventListener('keyup', (e) => down.delete(e.code));
-  canvas.addEventListener('pointerdown', () => { audio.init(); if (mode === 'game') pressed.add('Enter'); });
+  canvas.addEventListener('pointerdown', () => { audio.init(); if (replaying) { stopReplay(); return; } if (mode === 'game') pressed.add('Enter'); });
   addEventListener('blur', () => down.clear());
   addEventListener('resize', () => renderer.resize());
 
@@ -63,7 +68,7 @@
       sprint: k('ShiftLeft') || k('ShiftRight'),
       passSmart: p('Space'), switch: p('Space'),
       passUp: p('KeyJ'), passDown: p('KeyK'),
-      kickHeld: k('KeyL'), dive: p('KeyL'), sidestep: p('KeyE'),
+      kickHeld: k('KeyL'), dive: p('KeyL'), sidestep: p('KeyE'), fend: p('KeyF'),
       confirm: p('Space') || p('Enter'),
     };
     // gamepad: left stick, A pass/switch, LB/RB directional pass, X kick/dive, B sidestep, triggers sprint, Start pause
@@ -82,6 +87,7 @@
       if (b(2)) inp.kickHeld = true;
       if (bp(2)) inp.dive = true;
       if (bp(1)) inp.sidestep = true;
+      if (bp(3)) inp.fend = true;
       if (bp(9)) togglePause();
       padPrev = gp.buttons.map((x) => x.pressed);
     }
@@ -126,7 +132,36 @@
     renderer.popup(`${teamA.short} v ${teamB.short}`, null);
     music('match');
     if (audio.stinger) audio.stinger('kickoff');
-    if (!autopilot && !Save.data.tutorialDone) { paused = true; $('help').classList.remove('hidden'); }
+    replay.reset(); replaying = null; renderer.replayCam = null; comm.next = 0;
+    if (!autopilot) showIntro();
+  }
+
+  function showIntro() {
+    let el = $('intro');
+    if (!el) { el = document.createElement('div'); el.id = 'intro'; el.className = 'overlay intro'; document.body.appendChild(el); }
+    el.innerHTML = BC.introHTML(game);
+    el.classList.remove('hidden');
+    paused = true; intro = true;
+    el.onclick = closeIntro;
+  }
+  function closeIntro() {
+    if (!intro) return;
+    intro = false;
+    $('intro').classList.add('hidden');
+    if (!Save.data.tutorialDone) $('help').classList.remove('hidden');
+    else paused = false;
+  }
+
+  // instant replay of the last seconds before a try, then back to the match
+  function startReplay() {
+    const clip = replay.clip(game.time);
+    if (!clip) return;
+    replaying = { clip, t: clip.t0 };
+    renderer.replayCam = { side: Math.random() < 0.5 ? -1 : 1 };
+    renderer.snap = true;
+  }
+  function stopReplay() {
+    replaying = null; renderer.replayCam = null; renderer.snap = true;
   }
 
   function toMenu(screen = 'hub') {
@@ -135,6 +170,8 @@
     $('touch').classList.add('hidden');
     renderer.touchUI = false;
     for (const id of ['pause', 'end', 'help']) $(id).classList.add('hidden');
+    if ($('intro')) $('intro').classList.add('hidden');
+    intro = false; replaying = null; renderer.replayCam = null;
     // an exhibition match plays behind the menus
     const pool = R.ALL_TEAMS.length ? R.ALL_TEAMS : [null, null];
     const a = pool[Math.floor(Math.random() * pool.length)], b = pool.filter((t) => t !== a)[Math.floor(Math.random() * (pool.length - 1))];
@@ -143,7 +180,7 @@
   }
 
   function togglePause() {
-    if (!game || game.state === 'fulltime') return;
+    if (!game || game.state === 'fulltime' || intro) return;
     paused = !paused;
     $('pause').classList.toggle('hidden', !paused);
   }
@@ -177,12 +214,18 @@
       ['Passes', s[0].passes, s[1].passes],
       ['Tackles made', s[0].tackles, s[1].tackles],
       ['Tackles missed', s[0].missed, s[1].missed],
-      ['Line breaks', s[0].breaks, s[1].breaks],
+      ['Metres gained', Math.round(Math.max(0, s[0].metres)), Math.round(Math.max(0, s[1].metres))],
+      ['Line breaks', s[0].linebreaks, s[1].linebreaks],
+      ['Broken tackles', s[0].breaks, s[1].breaks],
+      ['Penalties won', s[0].penalties, s[1].penalties],
       ['Turnovers won', s[0].turnovers, s[1].turnovers],
     ];
     const c0 = g.teamDefs[0].colors.primary, c1 = g.teamDefs[1].colors.primary;
     $('stats').innerHTML = `<tr><td style="color:${c0}">${g.teamDefs[0].short}</td><td></td><td style="color:${c1}">${g.teamDefs[1].short}</td></tr>` +
       rows.map((r) => `<tr><td>${r[1]}</td><td>${r[0]}</td><td>${r[2]}</td></tr>`).join('');
+    let pm = $('potm');
+    if (!pm) { pm = document.createElement('div'); pm.id = 'potm'; $('stats').before(pm); }
+    pm.innerHTML = BC.potmHTML(g);
     $('end').classList.remove('hidden');
   }
 
@@ -235,10 +278,15 @@
       if (e.type === 'sidestep') renderer.burst(e.x, e.y, 5, '#d9f0c0');
       if (e.type === 'possession' && !game.autopilot) renderer.banner(e.team === 0 ? 'YOUR BALL — ATTACK!' : 'DEFEND!', e.team === 0 ? game.teamDefs[0].colors.primary : '#ff5a5f');
       if (e.type === 'nopass' && !game.autopilot) renderer.popup('NOBODY BEHIND YOU TO PASS TO', null);
+      if (renderer.commentary && !game.autopilot) {
+        const line = comm.line(e, game, game.time);
+        if (line) renderer.commentary(line, e.team != null ? game.teamDefs[e.team].colors.primary : null);
+      }
       audio.play(e.type, e);
     }
     if (mode === 'game' && game.state !== prevState) {
       if (game.state === 'halftime' && audio.stinger) audio.stinger('halftime');
+      if (game.state === 'halftime' && renderer.commentary && !game.autopilot) renderer.commentary(`Half time: ${game.teamDefs[0].name} ${game.teams[0].score} – ${game.teams[1].score} ${game.teamDefs[1].name}`);
       prevState = game.state;
     }
     // crowd excitement: proximity of the ball to either try line
@@ -254,7 +302,7 @@
     if (g.state === 'ruck') return g.ruck.team === 0 ? 'Ruck — your scrum-half will pick the ball up' : 'Ruck — stay behind the dashed offside line';
     if (g.state !== 'play') return '';
     const c = g.controlled;
-    if (g.ball.carrier && c === g.ball.carrier) return 'Run to the try line ▶ · SPACE pass · E sidestep · hold L kick · SHIFT sprint';
+    if (g.ball.carrier && c === g.ball.carrier) return 'Run to the try line ▶ · SPACE pass · E sidestep · F hand-off · hold L kick · SHIFT sprint';
     if (g.ball.state === 'air' && g.ball.kicked) return 'Get under the ball (white circle) to catch it';
     if (g.possessionTeam() === 1) return 'Run into the ball carrier to tackle · L dive · SPACE switch player';
     return 'Support the attack · SPACE switch player';
@@ -264,7 +312,15 @@
   const ONE_SHOT_OFF = { passSmart: false, switch: false, passUp: false, passDown: false, dive: false, sidestep: false, confirm: false };
   window.__rugby = {
     get game() { return game; }, renderer, audio,
-    step(sec, inp = {}) { const n = Math.round(sec / STEP); for (let i = 0; i < n; i++) game.update(STEP, i === 0 ? inp : Object.assign({}, inp, ONE_SHOT_OFF)); handleEvents(); renderer.draw(game, sec, { hint: hint() }); },
+    step(sec, inp = {}) {
+      if (replaying) { replaying.t += sec * 0.6; if (replaying.t >= replaying.clip.t1) stopReplay(); else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), sec, {}); return; } }
+      const n = Math.round(sec / STEP);
+      for (let i = 0; i < n; i++) { game.update(STEP, i === 0 ? inp : Object.assign({}, inp, ONE_SHOT_OFF)); if (i % 2 === 0 && !game.autopilot) replay.record(game); }
+      handleEvents();
+      if (!game.autopilot && game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed) { game.tryReplayed = true; startReplay(); }
+      renderer.draw(game, sec, { hint: hint() });
+    },
+    get replaying() { return replaying; }, closeIntro: () => closeIntro(),
     startMatch, toMenu, startPint,
   };
 
@@ -274,6 +330,13 @@
   toMenu();
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (mode === 'game' && replaying && !paused) {
+      // playing back a try: the match itself is frozen meanwhile
+      readInput(); pressed.clear();
+      replaying.t += dt * 0.6;
+      if (replaying.t >= replaying.clip.t1) stopReplay();
+      else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), dt, {}); requestAnimationFrame(frame); return; }
+    }
     if (mode !== 'pint') {
       const inp = mode === 'game' ? readInput() : {};
       if (!paused) {
@@ -288,6 +351,11 @@
         // one-shot presses survive frames that ran no sub-step (high refresh rates)
         if (!first) pressed.clear();
         handleEvents();
+        if (mode === 'game' && !game.autopilot) {
+          replay.record(game);
+          if (game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed && Save.data.replays !== false) { game.tryReplayed = true; startReplay(); }
+          if (game.state !== 'try') game.tryReplayed = false;
+        }
       } else pressed.clear();
       renderer.menuMode = mode === 'menu';
       renderer.draw(game, paused ? 0 : dt, { hint: hint() });

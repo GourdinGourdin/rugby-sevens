@@ -9,33 +9,131 @@
   // Web Animations helper: resolves when done (or immediately when cancelled)
   const anim = (el, frames, o) => { if (!el || !el.animate) return Promise.resolve(); const a = el.animate(frames, Object.assign({ fill: 'both', easing: 'cubic-bezier(.2,.8,.2,1)' }, o)); return a.finished.catch(() => {}); };
 
-  // crimped wrapper edge (zig-zag top and bottom) shared by every pack
-  (function crimp() {
-    const pts = [], n = 22, d = 2.2;
-    for (let i = 0; i <= n; i++) pts.push(`${(i / n) * 100}% ${i % 2 ? d : 0}%`);
-    for (let i = n; i >= 0; i--) pts.push(`${(i / n) * 100}% ${100 - (i % 2 ? d : 0)}%`);
-    if (typeof document !== 'undefined') document.documentElement.style.setProperty('--crimp', `polygon(${pts.join(',')})`);
+  // ---------- pack art ----------
+  // A foil sachet drawn as one SVG (viewBox 200 x 300): crimped seals top and bottom, a metal body with a real texture
+  // (hammered copper, brushed chrome, liquid gold, marble + black for icons), embossed lettering lit by SVG lighting filters,
+  // then HTML layers on top for the moving specular sweep, glow and sparkles.
+  const f1 = (v) => +v.toFixed(2);
+  const OUTLINE = (() => {
+    const p = [], n = 36, d = 2.6, x0 = 1, x1 = 199;
+    for (let i = 0; i <= n; i++) p.push([x0 + (x1 - x0) * i / n, i % 2 ? d : 0]);
+    p.push([x1, 20], [197, 23], [198.4, 90], [198.6, 150], [198.4, 210], [197, 277], [x1, 280]);
+    for (let i = n; i >= 0; i--) p.push([x0 + (x1 - x0) * i / n, 300 - (i % 2 ? d : 0)]);
+    p.push([x0, 280], [3, 277], [1.6, 210], [1.4, 150], [1.6, 90], [3, 23], [x0, 20]);
+    return p;
   })();
+  const PK_PATH = 'M' + OUTLINE.map(([x, y]) => `${f1(x)} ${f1(y)}`).join('L') + 'Z';
+  if (typeof document !== 'undefined') document.documentElement.style.setProperty('--pk-shape', `polygon(${OUTLINE.map(([x, y]) => `${f1(x / 2)}% ${f1(y / 3)}%`).join(',')})`);
 
-  const RIBBON = { bronze: '3 players', silver: '1 silver guaranteed', gold: '1 gold guaranteed', icon: '1 legend guaranteed' };
-  // the star printed on each pack: the best card of that tier
-  const FEATURE = { bronze: (c) => c.rarity === 'bronze', silver: (c) => c.rarity === 'silver', gold: (c) => c.rarity === 'gold', icon: (c) => c.rarity === 'icon' };
-  function featured(p) {
-    const f = FEATURE[p.id];
-    return f ? R.CARD_POOL.filter(f).sort((a, b) => b.ovr - a.ovr)[0] : null;
+  const STAR = (x, y, r) => { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; d += (i ? 'L' : 'M') + f1(x + Math.cos(a) * rr) + ' ' + f1(y + Math.sin(a) * rr); } return d + 'Z'; };
+  const FONT = `font-family="'Bebas Neue', Impact, 'Arial Narrow', sans-serif"`;
+  // per tier: body gradient stops, emboss shadow colour, lettering gradient
+  const METAL = {
+    bronze: { body: [[0, '#d98f62'], [0.22, '#9c5531'], [0.45, '#c47a4c'], [0.62, '#7e3f1f'], [0.8, '#b56a3e'], [1, '#6a3216']], dark: '#2a0f03', txt: [[0, '#ffd8b8'], [0.45, '#e09868'], [0.55, '#b86a3c'], [1, '#e6a57a']] },
+    silver: { body: [[0, '#fbfcfd'], [0.18, '#b4bcc7'], [0.36, '#f1f3f6'], [0.54, '#8d96a3'], [0.72, '#e6e9ee'], [0.88, '#a2aab6'], [1, '#eef1f4']], dark: '#262d3a', txt: [[0, '#ffffff'], [0.42, '#e3e7ed'], [0.52, '#8a94a3'], [0.62, '#6f7989'], [1, '#d8dde5']] },
+    gold: { body: [[0, '#fff1b0'], [0.16, '#eebf3c'], [0.34, '#fde88e'], [0.52, '#c08516'], [0.7, '#f3cf5c'], [0.86, '#cf9524'], [1, '#fbe39a']], dark: '#4a2c00', txt: [[0, '#fffbe6'], [0.42, '#ffe680'], [0.52, '#c98d17'], [0.62, '#a8700c'], [1, '#f4cf62']] },
+    icon: { body: [[0, '#ffffff'], [0.3, '#e8e8e6'], [0.55, '#fafaf8'], [0.8, '#d6d6d2'], [1, '#f4f4f1']], dark: '#000', txt: [[0, '#fff6d6'], [0.5, '#e8c45a'], [1, '#b8862a']] },
+  };
+  const stops = (a) => a.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('');
+  let pkUid = 0;
+
+  function packSVG(p) {
+    const id = 'pk' + (++pkUid), t = p.id in METAL ? p.id : 'gold', M = METAL[t], u = (s) => `url(#${id}${s})`;
+    const emboss = (k, dark, sc = 1) => `<filter id="${id}${k}" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="${1.1 * sc}" result="b"/>
+        <feSpecularLighting in="b" surfaceScale="${2.6 * sc}" specularConstant=".75" specularExponent="18" lighting-color="#fff" result="s"><feDistantLight azimuth="235" elevation="42"/></feSpecularLighting>
+        <feComposite in="s" in2="SourceAlpha" operator="in" result="s"/>
+        <feOffset in="SourceAlpha" dx="${1 * sc}" dy="${1.5 * sc}" result="o"/><feGaussianBlur in="o" stdDeviation="${0.8 * sc}" result="o"/>
+        <feFlood flood-color="${dark}" flood-opacity=".85"/><feComposite in2="o" operator="in" result="sh"/>
+        <feOffset in="SourceAlpha" dx="${-0.6 * sc}" dy="${-0.8 * sc}" result="o2"/><feFlood flood-color="#fff" flood-opacity=".6"/><feComposite in2="o2" operator="in" result="hl"/>
+        <feMerge><feMergeNode in="sh"/><feMergeNode in="hl"/><feMergeNode in="SourceGraphic"/><feMergeNode in="s"/></feMerge></filter>`;
+    // body texture, generated (no image): an opaque grey relief map blended over the metal
+    const TEX = {
+      bronze: `<filter id="${id}t" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".075" numOctaves="2" seed="4" result="n"/>
+          <feDiffuseLighting in="n" surfaceScale="3.6" diffuseConstant=".64" lighting-color="#fff"><feDistantLight azimuth="235" elevation="52"/></feDiffuseLighting></filter>`,
+      silver: `<filter id="${id}t" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".003 .55" numOctaves="2" seed="2"/>
+          <feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  2.2 0 0 0 -.7"/></filter>`,
+      gold: `<filter id="${id}t" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".011 .016" numOctaves="2" seed="9" result="n"/>
+          <feSpecularLighting in="n" surfaceScale="9" specularConstant="1" specularExponent="26" lighting-color="#fff8dc"><feDistantLight azimuth="240" elevation="58"/></feSpecularLighting></filter>`,
+      icon: `<filter id="${id}t" x="0" y="0" width="100%" height="100%"><feTurbulence type="turbulence" baseFrequency=".012 .028" numOctaves="5" seed="7"/>
+          <feColorMatrix values="0 0 0 0 .42  0 0 0 0 .43  0 0 0 0 .46  -7 0 0 0 1.2"/></filter>`,
+    };
+    const texLayer = t === 'bronze' ? `<rect width="200" height="300" filter="${u('t')}" style="mix-blend-mode:overlay" opacity=".75"/>`
+      : t === 'silver' ? `<g transform="rotate(-32 100 150)"><rect x="-120" y="-80" width="440" height="460" filter="${u('t')}" style="mix-blend-mode:overlay" opacity=".9"/></g>`
+      : t === 'gold' ? `<rect width="200" height="300" filter="${u('t')}" style="mix-blend-mode:screen" opacity=".55"/>`
+      : `<rect width="200" height="300" filter="${u('t')}" opacity=".9"/>`;
+    const players = `${p.cards} PLAYERS`;
+    let art = '';
+    if (t === 'bronze') {
+      // aged copper: dark patina in the corners, scratches, rivets, an engraved frame, the shield crest with a ball and a star
+      const shield = 'M100 72L142 85V124C142 153 123 170 100 181C77 170 58 153 58 124V85Z';
+      art = `<rect width="200" height="300" fill="${u('pat')}"/>
+        <g stroke="#ffe2c8" stroke-opacity=".28" stroke-width=".5" fill="none"><path d="M24 58l30 9M140 230l26-14M38 250l12 4M150 60l14-6M60 196l-9 18M168 150l-4 22"/></g>
+        <g filter="${u('e')}" fill="none" stroke="${u('tx')}" stroke-width="2.2"><path d="M16 34H184V266H16Z" stroke-width="1.6"/></g>
+        <g filter="${u('e')}" fill="${u('tx')}">${[[24, 42], [176, 42], [24, 258], [176, 258]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.2"/>`).join('')}</g>
+        <g filter="${u('e2')}"><path d="${shield}" fill="${u('tx')}"/></g>
+        <path d="${shield}" transform="translate(100 126) scale(.84) translate(-100 -126)" fill="none" stroke="${M.dark}" stroke-opacity=".45" stroke-width="1.4"/>
+        <g filter="${u('e')}" transform="rotate(-30 100 120)"><ellipse cx="100" cy="120" rx="26" ry="15.5" fill="${u('ball')}"/>
+          <path d="M76 120H124" stroke="#4a1d08" stroke-opacity=".55" stroke-width="1.1"/><path d="M90 116v8M95 116v8M100 116v8M105 116v8M110 116v8" stroke="#ffe0c4" stroke-width="1.4" stroke-linecap="round"/></g>
+        <path d="${STAR(100, 160, 7.5)}" fill="${u('tx')}" filter="${u('e')}"/>
+        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="226" font-size="38" letter-spacing="2">BRONZE</text><text x="100" y="256" font-size="32" letter-spacing="3">PACK</text></g>`;
+    } else if (t === 'silver' || t === 'gold') {
+      // faceted chrome / gold: big diagonal light planes, a bevelled frame, huge embossed lettering
+      const g = t === 'gold';
+      art = `<g style="mix-blend-mode:screen"><path d="M0 70L200 -30V36L0 150Z" fill="${u('fa')}" opacity="${g ? 0.55 : 0.7}"/><path d="M0 238L200 128V156L0 266Z" fill="${u('fa')}" opacity=".45"/></g>
+        <path d="M118 300L200 196V300Z" fill="#000" opacity=".1"/><path d="M0 0H70L0 60Z" fill="#fff" opacity=".18"/>
+        <g filter="${u('e')}" fill="none" stroke="${u('tx')}" stroke-width="2"><path d="M26 32H174L186 44V256L174 268H26L14 256V44Z"/></g>
+        <path d="M14 44L1 22M186 44L199 22M14 256L1 278M186 256L199 278" stroke="#fff" stroke-opacity=".55" stroke-width="1"/>
+        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="${g ? 150 : 146}" font-size="${g ? 70 : 60}" letter-spacing="2">${g ? 'GOLD' : 'SILVER'}</text><text x="100" y="${g ? 204 : 198}" font-size="${g ? 54 : 50}" letter-spacing="4">PACK</text></g>
+        ${g ? `<g style="mix-blend-mode:screen" fill="none" stroke-linecap="round"><path d="M-6 236C40 214 70 238 112 196S168 120 214 108" stroke="#fff6c8" stroke-width="5" opacity=".55" filter="${u('bl')}"/><path d="M-6 236C40 214 70 238 112 196S168 120 214 108" stroke="#fff" stroke-width="1.1"/>
+          <path d="M-8 96C30 78 54 104 92 70S150 30 210 40" stroke="#fff6c8" stroke-width="4" opacity=".45" filter="${u('bl')}"/><path d="M-8 96C30 78 54 104 92 70S150 30 210 40" stroke="#fff" stroke-width=".8" opacity=".9"/></g>` : ''}`;
+    } else {
+      // icon: marble frame, black centre, gold laurel wreath around a white shield, three stars, ICON PACK
+      const leaves = []; const cx = 100, cy = 126, r = 46;
+      for (let side = -1; side <= 1; side += 2) for (let i = 0; i < 9; i++) {
+        const a = (90 + side * (14 + i * 17)) * Math.PI / 180, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r, rot = (a * 180 / Math.PI) + 90 + side * 28;
+        leaves.push(`<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="3.4" ry="8" transform="rotate(${f1(rot)} ${f1(x)} ${f1(y)})"/>`);
+        const x2 = cx + Math.cos(a) * (r - 9), y2 = cy + Math.sin(a) * (r - 9);
+        if (i < 8) leaves.push(`<ellipse cx="${f1(x2)}" cy="${f1(y2)}" rx="2.6" ry="6.4" transform="rotate(${f1(rot - side * 48)} ${f1(x2)} ${f1(y2)})"/>`);
+      }
+      const shield = 'M100 98L125 105V128C125 145 114 154 100 160C86 154 75 145 75 128V105Z';
+      art = `<rect x="18" y="32" width="164" height="236" rx="7" fill="${u('blk')}"/>
+        <rect x="18" y="32" width="164" height="236" rx="7" fill="none" stroke="${u('tx')}" stroke-width="2.2" filter="${u('e')}"/>
+        <rect x="24" y="38" width="152" height="224" rx="4" fill="none" stroke="#e8c45a" stroke-opacity=".55" stroke-width=".8"/>
+        <circle cx="100" cy="126" r="70" fill="${u('halo')}"/>
+        <g fill="${u('tx')}" filter="${u('e')}"><path d="M100 176c-8 0-16-3-22-8l2-2c6 5 13 7 20 7s14-2 20-7l2 2c-6 5-14 8-22 8z"/>${leaves.join('')}</g>
+        <g fill="${u('tx')}" filter="${u('e')}"><path d="${STAR(80, 72, 5)}"/><path d="${STAR(100, 66, 6.5)}"/><path d="${STAR(120, 72, 5)}"/></g>
+        <g filter="${u('e2')}"><path d="${shield}" fill="#f6f3ec" stroke="${u('tx')}" stroke-width="2.4"/></g>
+        <text x="100" y="138" ${FONT} font-size="22" letter-spacing="1.5" text-anchor="middle" fill="#14110b">ICON</text>
+        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="232" font-size="36" letter-spacing="2.5">ICON PACK</text></g>`;
+    }
+    const engr = t === 'icon' ? '#e8c45a' : M.dark;
+    return `<svg class="pk-svg" viewBox="0 0 200 300" preserveAspectRatio="none" aria-hidden="true"><defs>
+      <clipPath id="${id}c"><path d="${PK_PATH}"/></clipPath>
+      <linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1">${stops(M.body)}</linearGradient>
+      <linearGradient id="${id}tx" x1="0" y1="0" x2="0" y2="1">${stops(M.txt)}</linearGradient>
+      <linearGradient id="${id}fa" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <linearGradient id="${id}sd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".12" stop-color="#000" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".12"/><stop offset=".88" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
+      <linearGradient id="${id}sv" x1="0" y1="0" x2="0" y2="1"><stop offset=".06" stop-color="#000" stop-opacity=".45"/><stop offset=".13" stop-color="#000" stop-opacity="0"/><stop offset=".87" stop-color="#000" stop-opacity="0"/><stop offset=".94" stop-color="#000" stop-opacity=".45"/></linearGradient>
+      <radialGradient id="${id}pat" cx=".5" cy=".5" r=".75"><stop offset=".55" stop-color="#3b1a08" stop-opacity="0"/><stop offset="1" stop-color="#2a1205" stop-opacity=".65"/></radialGradient>
+      <radialGradient id="${id}ball" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#e8a479"/><stop offset=".6" stop-color="#9a5229"/><stop offset="1" stop-color="#5e2a10"/></radialGradient>
+      <radialGradient id="${id}blk" cx=".5" cy=".42" r=".7"><stop offset="0" stop-color="#2a2a2c"/><stop offset=".6" stop-color="#0d0d0f"/><stop offset="1" stop-color="#030304"/></radialGradient>
+      <radialGradient id="${id}halo" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe7a0" stop-opacity=".22"/><stop offset="1" stop-color="#ffe7a0" stop-opacity="0"/></radialGradient>
+      <pattern id="${id}rg" width="3.4" height="20" patternUnits="userSpaceOnUse"><rect width="1.5" height="20" fill="#000" opacity=".35"/><rect x="1.5" width="1.2" height="20" fill="#fff" opacity=".4"/></pattern>
+      <filter id="${id}bl" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.2"/></filter>
+      ${TEX[t]}${emboss('e', M.dark, 0.8)}${emboss('e2', M.dark, 1.2)}</defs>
+      <g clip-path="${u('c')}">
+        <rect width="200" height="300" fill="${u('g')}"/>${texLayer}
+        <rect width="200" height="300" fill="${u('sd')}"/><rect width="200" height="300" fill="${u('sv')}"/>
+        ${art}
+        <g ${FONT} text-anchor="middle" font-size="11" letter-spacing="3.2" fill="${engr}" opacity=".75"><text x="100" y="${t === 'bronze' ? 31 : 29}" opacity="${t === 'icon' ? 1 : 0.7}">SEVENS</text><text x="100" y="276.5" font-size="8" letter-spacing="2.6" opacity="${t === 'icon' ? 1 : 0.7}">${players}</text></g>
+        <g style="mix-blend-mode:overlay"><rect width="200" height="20" fill="${u('rg')}"/><rect y="280" width="200" height="20" fill="${u('rg')}"/></g>
+        <path d="M0 20.5H200M0 279.5H200" stroke="#000" stroke-opacity=".35" stroke-width="1"/><path d="M0 21.6H200M0 278.4H200" stroke="#fff" stroke-opacity=".45" stroke-width=".8"/>
+      </g></svg>`;
   }
-  // designed stand-in shown while the featured player's portrait renders: a head-and-shoulders silhouette with the
-  // same rim light, and a slow sheen; the portrait cross-fades over it once loaded (.pk-star.ok)
-  const SILHOUETTE = `<svg class="pk-ph" viewBox="0 0 100 100" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M50 12c11 0 17.5 8.4 17.5 20.5 0 9.5-3.6 17.6-9.2 21.6v5.4c3.6 1.7 9.8 3.6 17.6 6.2C87 69.3 93 76 95 100H5c2-24 8-30.7 19.1-34.3 7.8-2.6 14-4.5 17.6-6.2v-5.4c-5.6-4-9.2-12.1-9.2-21.6C32.5 20.4 39 12 50 12z"/></svg>`;
-  function packArt(p, o = {}) {
-    const sparks = p.id === 'gold' || p.id === 'icon' ? [[18, 22], [78, 34], [30, 80], [70, 70]].map(([x, y], i) => `<i class="pk-spark" style="left:${x}%;top:${y}%;animation-delay:${i * 0.7}s"></i>`).join('') : '';
-    const star = o.star === false ? null : featured(p);
-    const mk = R.Brand ? R.Brand.mark({ cls: 'pk-mark', fg: p.id === 'icon' ? '#f5d77a' : '#0A0D14', bg: p.id === 'icon' ? '#120d03' : 'var(--c1)' }) : '';
-    return `<div class="pk pk-${p.id}"><div class="pk-foil"></div><div class="pk-holo"></div><div class="pk-frame"></div><div class="pk-crimp top"></div><div class="pk-crimp bot"></div>
-      <div class="pk-head">${mk}<span class="pk-brand">SEVENS</span><span class="pk-count">${p.cards}</span></div>
-      ${star ? `<div class="pk-star">${SILHOUETTE}<img class="rc-photo pk-photo" data-pid="${esc(star.id)}" alt="" draggable="false" onload="this.parentNode.classList.add('ok')"></div>` : ''}
-      <div class="pk-body"><div class="pk-name">${esc(p.name.replace(' Pack', '').toUpperCase())}</div><div class="pk-sub">${p.cards} players</div></div>
-      <div class="pk-ribbon">${esc(RIBBON[p.id] || '')}</div>${sparks}</div>`;
+  function packArt(p) {
+    const sparks = p.id === 'gold' || p.id === 'icon' ? [[-6, 18, 1.1], [92, 10, 0.8], [104, 46, 1.2], [-8, 70, 0.9], [96, 88, 1], [30, -4, 0.7], [70, 102, 0.8]].map(([x, y, s], i) => `<i class="pk-spark" style="left:${x}%;top:${y}%;--s:${s};animation-delay:${(i * 0.53).toFixed(2)}s"></i>`).join('') : '';
+    return `<div class="pk pk-${p.id}"><div class="pk-aura"></div>${packSVG(p)}<div class="pk-sheen"></div><div class="pk-spec"></div>${sparks}</div>`;
   }
   // store: one pack at a time, big, with its odds and the open button
   let storeIdx = 2;
@@ -71,6 +169,8 @@
       const pk = it.querySelector('.pk'), r = pk.getBoundingClientRect();
       pk.style.setProperty('--prx', (((r.top + r.height / 2) - e.clientY) / r.height * 16).toFixed(1) + 'deg');
       pk.style.setProperty('--pry', ((e.clientX - (r.left + r.width / 2)) / r.width * 20).toFixed(1) + 'deg');
+      pk.style.setProperty('--pmx', ((e.clientX - r.left) / r.width * 100).toFixed(0) + '%');
+      pk.style.setProperty('--pmy', ((e.clientY - r.top) / r.height * 100).toFixed(0) + '%');
       it.classList.add('is-tilting');
     });
     document.addEventListener('pointerout', (e) => {
@@ -106,7 +206,11 @@
 
   // ---------- the opening ----------
   const INT = { bronze: 0, silver: 1, gold: 2, elite: 3, icon: 3 };
-  const HINT = ['#e0965a', '#dfe6ff', '#f5c542', '#ffd45a'];
+  // light colour per tier: copper, ice white, gold, deep gold (90+), ivory-gold (icons)
+  const TIER_HINT = { bronze: '#e39a62', silver: '#dfe8ff', gold: '#f5c542', elite: '#ffb928', icon: '#fff0c4' };
+  const hintOf = (c) => TIER_HINT[R.Cards.tier(c)] || '#f5c542';
+  // a torn edge: jagged line across the pack at y% (top piece keeps above, the pack keeps below)
+  const jag = (y, top) => { const pts = []; for (let i = 0; i <= 18; i++) pts.push(`${(i / 18 * 100).toFixed(1)}% ${(y + (i % 2 ? 1.1 : -0.9) + Math.sin(i * 2.3) * 0.6).toFixed(2)}%`); return top ? `polygon(-5% -5%, 105% -5%, ${pts.reverse().join(', ')})` : `polygon(${pts.join(', ')}, 105% 105%, -5% 105%)`; };
   const intensityOf = (c) => INT[R.Cards.tier(c)] || 0;
   // banner colours for the nationality screen
   const NAT_COL = { FRA: ['#0055A4', '#EF4135'], ENG: ['#ffffff', '#CE1124'], IRL: ['#169B62', '#FF883E'], SCO: ['#005EB8', '#0b2a5b'], WAL: ['#00B140', '#D30731'], RSA: ['#007749', '#FFB81C'],
@@ -116,9 +220,10 @@
   function open(pack, results, opts = {}) {
     const audio = opts.audio || { play() {} };
     const best = Math.max(...results.map((r) => intensityOf(r.card)));
+    const bestCard = results.map((r) => r.card).sort((a, b) => intensityOf(b) - intensityOf(a) || (b.rarity === 'icon') - (a.rarity === 'icon'))[0];
     const o = document.createElement('div');
     o.className = 'po';
-    o.style.setProperty('--hint', HINT[best]);
+    o.style.setProperty('--hint', hintOf(bestCard));
     o.innerHTML = `<div class="po-glow"></div><div class="po-rays"></div><div class="po-stage"></div><div class="po-flash"></div>
       <div class="po-top"><div class="po-count"></div><div class="po-btns"><button class="po-btn" data-act="skip">Skip</button><button class="po-btn" data-act="all">Open all</button></div></div>
       <div class="po-foot"></div><div class="po-hint">Click the pack to open it</div>`;
@@ -155,7 +260,7 @@
       hint.style.display = 'none';
       const pk = stage.querySelector('.po-pack');
       pk.classList.add('charging');
-      if (best >= 2) $('.po-rays').style.opacity = best >= 3 ? '.85' : '.5';
+      if (best >= 2) $('.po-rays').style.opacity = best >= 3 ? '.55' : '.35';
       $('.po-glow').style.opacity = String(0.3 + best * 0.15);
       const amp0 = 1.5, amp1 = [4, 6, 10, 16][best], T = reduced() ? 200 : 900 + best * 350;
       const t0 = performance.now();
@@ -170,10 +275,10 @@
       // tear the top strip off and let the cards out
       const tear = document.createElement('div');
       tear.className = 'po-tear'; tear.innerHTML = packArt(pack);
-      tear.firstChild.style.clipPath = 'inset(0 0 78% 0)';
+      tear.firstChild.style.clipPath = jag(8.2, true);
       pk.appendChild(tear);
       pk.classList.remove('charging');
-      pk.querySelector(':scope > .pk').style.clipPath = 'inset(22% 0 0 0)';
+      pk.querySelector(':scope > .pk').style.clipPath = jag(8.2, false);
       fire(0.5 + best * 0.15); audio.play('card_flip');
       requestAnimationFrame(() => tear.classList.add('fly'));
       pk.classList.add('torn');
@@ -186,7 +291,7 @@
         const r = results[i], c = r.card, it = intensityOf(c);
         count.textContent = `CARD ${i + 1} / ${results.length}`;
         o.dataset.int = it;
-        o.style.setProperty('--hint', HINT[it]);
+        o.style.setProperty('--hint', hintOf(c));
         await revealCard(c, it, r, i === results.length - 1);
         foot.innerHTML = `<button class="btn">${i === results.length - 1 ? 'SEE ALL' : 'NEXT CARD'}</button>`;
         if (!openAll) await next();
@@ -196,7 +301,7 @@
       $('.po-top').style.visibility = 'hidden';
       $('.po-rays').style.opacity = '0';
       $('.po-glow').style.opacity = '.25';
-      o.style.setProperty('--hint', HINT[best]);
+      o.style.setProperty('--hint', hintOf(bestCard));
       recap();
     })();
 
@@ -219,7 +324,7 @@
           <div class="wo-layer"><div class="wo-banner b1"><div class="wo-flag" style="--f1:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[0]};--f2:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[1]}"><div class="wo-sheen"></div><div class="wo-kicker">Nationality</div>${R.Cards.flag(c.nat)}<div class="wo-big">${esc(nat)}</div></div></div></div>
           <div class="wo-layer"><div class="wo-banner b2"><div class="wo-flag" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-sheen"></div><div class="wo-kicker">${icon ? 'Legend' : t && t.league === 'intl' ? 'Team' : 'Club'}</div>${icon ? '' : t ? R.Cards.crest(t) : ''}<div class="wo-big">${esc(icon ? (c.era || 'Icon') : t ? t.name : c.team || '')}</div></div></div></div>
           <div class="wo-layer"><div class="wo-post"><div class="wo-kicker">Position</div><div class="wo-big">${esc(R.Cards.POSITION[c.pos] || c.pos)}</div></div></div>
-          <div class="wo-layer"><div class="wo-shock"></div><div class="wo-cardwrap"><div class="wo-halo"></div>${R.Cards.html(c, r.isNew ? '<div class="badge">NEW</div>' : `<div class="badge dupe">+${R.DUPE_REFUND[c.rarity]} ◉</div>`, { flippable: true })}
+          <div class="wo-layer"><div class="wo-burst t-${R.Cards.tier(c)}"></div><div class="wo-shock"></div><div class="wo-cardwrap"><div class="wo-halo"></div>${R.Cards.html(c, r.isNew ? '<div class="badge">NEW</div>' : `<div class="badge dupe">+${R.DUPE_REFUND[c.rarity]} ◉</div>`, { flippable: true })}
             <div class="wo-name">${esc(c.name)}</div><div class="wo-meta">${esc(c.team || '')}</div></div></div>`;
         const q = (s) => stage.querySelector(s);
         const cw = q('.wo-cardwrap'), halo = q('.wo-halo'), shock = q('.wo-shock');
@@ -232,6 +337,7 @@
           for (const el of stage.querySelectorAll('.wo-banner, .wo-post')) el.style.opacity = '0';
           if (it >= 1) fire(it >= 3 ? 1 : it === 2 ? 0.7 : 0.35);
           audio.play('reveal_' + c.rarity);
+          anim(q('.wo-burst'), [{ opacity: 0, transform: 'scale(.15) rotate(-20deg)' }, { opacity: 1, transform: 'scale(1.08) rotate(0deg)', offset: 0.35 }, { opacity: it >= 2 ? 0.8 : 0.55, transform: 'scale(1) rotate(8deg)' }], { duration: it >= 2 ? 1400 : 900, easing: 'cubic-bezier(.2,.9,.2,1)' });
           if (it >= 2) anim(shock, [{ opacity: 0.9, transform: 'scale(.1)' }, { opacity: 0, transform: 'scale(6)' }], { duration: 900, easing: 'ease-out' });
           anim(halo, [{ opacity: 0, transform: 'scale(.5) rotate(0)' }, { opacity: it ? 0.9 : 0.45, transform: 'scale(1) rotate(40deg)' }], { duration: 800 });
           const hero = stage.querySelector('.wo-hero');
@@ -249,7 +355,7 @@
         skipPre = () => { skipped = true; cancel.forEach((f) => f()); reveal(); };
         const S = it >= 3 ? 1.25 : 1;
         stage.querySelectorAll('.wo-ring').forEach((rg, k) => anim(rg, [{ opacity: 0.85, transform: 'scale(.03)' }, { opacity: 0, transform: 'scale(1.7)' }], { duration: 750, delay: k * 130, easing: 'ease-in' }));
-        $('.po-rays').style.opacity = it >= 3 ? '.8' : '.5';
+        $('.po-rays').style.opacity = it >= 3 ? '.55' : '.35';
         if (it >= 3) { let tt = 200, gap = 520; while (tt < 4200) { anim(q('.wo-beat'), [{ opacity: 0.5, transform: 'scale(1.1)' }, { opacity: 0, transform: 'scale(.95)' }], { duration: Math.min(400, gap * 0.9), delay: tt, easing: 'ease-out', fill: 'none' }); tt += gap; gap = Math.max(110, gap * 0.82); } }
         const banner = (el, ms) => [anim(el, [{ opacity: 0, transform: 'translateX(-110%) rotate(-2deg)' }, { opacity: 1, transform: 'translateX(0) rotate(-2deg)' }], { duration: 300 }),
           timed(() => anim(el, [{ opacity: 1, transform: 'translateX(0) rotate(1deg)' }, { opacity: 0, transform: 'translateX(110%) rotate(1deg)' }], { duration: 220, easing: 'ease-in' }), ms)];

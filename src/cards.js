@@ -47,17 +47,30 @@
   const teamOf = (c) => (c.teamId && R.teamById ? R.teamById(c.teamId) : null);
 
   // ---------- card ----------
+  // FC-style shield: rating + position (abbreviated) top-left over the flag and club crest, the player large on the right,
+  // his name under the photo, then a two-column stat block (3 + 2, abbreviated labels) and the competition at the tip.
   const STATS = [['pac', 'PAC', 'Pace'], ['pow', 'POW', 'Power'], ['tac', 'TAC', 'Tackling'], ['han', 'HAN', 'Handling'], ['kic', 'KIC', 'Kicking']];
   const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   function tier(c) { return c.rarity === 'icon' ? 'icon' : c.rarity === 'gold' && c.ovr >= 90 ? 'elite' : c.rarity; }
   const TIER_LABEL = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', elite: 'Gold Rare', icon: 'Icon' };
   function surnameOf(name) { const parts = name.split(' '); return parts.length > 1 && parts[parts.length - 1].length > 2 ? parts.slice(1).join(' ') : name; }
+  // the card outline (100 x 140): notched top corners, a shoulder dip, straight sides, shield tip. Same points as --shape in cards.css.
+  const SHAPE = 'M0 8.5L2.2 8.21L4.25 7.36L6.01 6.01L7.36 4.25L8.21 2.2L8.5 0L34 0L38 1.6L62 1.6L66 0L91.5 0L91.79 2.2L92.64 4.25L93.99 6.01L95.75 7.36L97.8 8.21L100 8.5L100 102L99.47 106.57L97.96 110.79L95.56 114.69L92.37 118.3L88.48 121.64L84 124.75L79.02 127.65L73.63 130.37L67.94 132.94L62.04 135.38L56.03 137.72L50 140L43.97 137.72L37.96 135.38L32.06 132.94L26.37 130.37L20.98 127.65L16 124.75L11.52 121.64L7.63 118.3L4.44 114.69L2.04 110.79L0.53 106.57L0 102Z';
+  // engraved lines drawn over the plate: inner outline, name rule, stat divider (non-scaling 1px strokes, crisp at every size)
+  const LINES = `<svg class="rc-lines" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">
+    <path class="l-in" d="${SHAPE}" transform="translate(50 70) scale(.9 .925) translate(-50 -70)"/>
+    <path class="l-rule" d="M16 98.4H84"/><path class="l-div" d="M50 101.6V123.4"/></svg>`;
 
-  // stylised player bust in the team's jersey (no photos): silhouette head, shaded torso, kit pattern
+  // small gold laurel badge used where an icon has no club
+  const ICON_BADGE = `<svg class="crest crest-icon" viewBox="0 0 40 46" aria-hidden="true"><path d="M20 1L38 7V22C38 34 30 41 20 45C10 41 2 34 2 22V7Z" fill="#14100a" stroke="#E8B64C" stroke-width="2.4"/>
+    ${[0, 1, 2, 3, 4].map((i) => `<ellipse cx="${11.5 - i * 0.2}" cy="${34 - i * 4.6}" rx="1.9" ry="3.4" transform="rotate(${-30 + i * 9} ${11.5 - i * 0.2} ${34 - i * 4.6})" fill="#E8B64C"/><ellipse cx="${28.5 + i * 0.2}" cy="${34 - i * 4.6}" rx="1.9" ry="3.4" transform="rotate(${30 - i * 9} ${28.5 + i * 0.2} ${34 - i * 4.6})" fill="#E8B64C"/>`).join('')}
+    ${star(20, 23, 6.5, '#f5d58a')}</svg>`;
+
+  // stylised player bust in the team's jersey, shown until the portrait has loaded (or if WebGL is missing)
   function bust(c, t) {
     const icon = c.rarity === 'icon';
-    const p = icon ? '#f5e6b8' : (t && t.colors.primary) || (c.colors && c.colors.primary) || '#556';
-    const s2 = icon ? '#b8891d' : (t && t.colors.secondary) || (c.colors && c.colors.secondary) || '#ddd';
+    const p = icon ? '#2a2418' : (t && t.colors.primary) || (c.colors && c.colors.primary) || '#556';
+    const s2 = icon ? '#d9b65c' : (t && t.colors.secondary) || (c.colors && c.colors.secondary) || '#ddd';
     const h = hash(c.name), id = 'b' + h.toString(36);
     const pat = ['band', 'hoops', 'v', 'plain', 'yoke'][h % 5];
     const hair = ['M33 30 Q35 14 50 13 Q66 14 67 30 Q62 21 50 21 Q38 21 33 30Z', 'M34 27 Q38 15 50 15 Q62 15 66 27 Q60 24 50 24 Q40 24 34 27Z', 'M32 33 Q30 11 50 10 Q71 11 68 33 Q66 20 50 19 Q35 20 32 33Z', ''][(h >> 4) % 4];
@@ -74,44 +87,55 @@
       <g clip-path="url(#${id}c)"><rect width="100" height="100" fill="${p}"/>${stripes}<rect width="100" height="100" fill="url(#${id}k)"/><rect width="100" height="100" fill="url(#${id}r)"/></g>
       <path d="M38 60 Q50 70 62 60 L60 58 Q50 66 40 58Z" fill="${s2}"/>
       <path d="M50 15 C62 15 66.5 24.5 66 35 C65.5 44.5 61 51.5 54 54.5 L46 54.5 C39 51.5 34.5 44.5 34 35 C33.5 24.5 38 15 50 15Z" fill="url(#${id}s)"/>
-      <path d="M50 15 C62 15 66.5 24.5 66 35 C65.5 44.5 61 51.5 54 54.5" fill="none" stroke="color-mix(in srgb, var(--c1) 45%, #fff)" stroke-width="1.1" opacity=".75"/>
-      <path d="M60 60 Q68 63 80 68 Q94 74 96 100" fill="none" stroke="color-mix(in srgb, var(--c1) 45%, #fff)" stroke-width="1.2" opacity=".6"/>
       <ellipse cx="34.5" cy="37" rx="2.6" ry="4.5" fill="#1a1e29"/><ellipse cx="65.5" cy="37" rx="2.6" ry="4.5" fill="#1a1e29"/>
       ${hair ? `<path d="${hair}" fill="#07090e"/>` : ''}
       <ellipse cx="56" cy="28" rx="6" ry="9" fill="#fff" opacity=".07"/>
 </svg>`;
   }
 
+  // twinkles around gold / elite / icon cards: seeded by the name so a card always sparkles the same way
+  function sparks(c, tr) {
+    const n = tr === 'gold' ? 5 : tr === 'elite' ? 8 : tr === 'icon' ? 7 : 0;
+    if (!n) return '';
+    let h = hash(c.name + tr), out = '';
+    const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) % 10000) / 10000;
+    for (let i = 0; i < n; i++) {
+      // along the rim: alternate left / right edges, a few on the top and the shoulders
+      const side = i % 4, t = rnd();
+      const [x, y] = side === 0 ? [-3 + rnd() * 8, 8 + t * 60] : side === 1 ? [95 + rnd() * 8, 8 + t * 60] : side === 2 ? [10 + t * 80, -3 + rnd() * 6] : [8 + t * 84, 70 + rnd() * 18];
+      out += `<i style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--s:${(0.6 + rnd() * 0.8).toFixed(2)};animation-delay:${(rnd() * 3.2).toFixed(2)}s"></i>`;
+    }
+    return `<div class="rc-sparks" aria-hidden="true">${out}</div>`;
+  }
+
   // card markup. opts: { flippable, size } — size is a CSS length for --w
   function html(c, extra = '', opts = {}) {
-    const t = teamOf(c), tr = tier(c);
-    const colors = c.rarity === 'icon' ? { primary: '#b8891d', secondary: '#f5d77a' } : (t && t.colors) || c.colors || { primary: '#556', secondary: '#ccd' };
+    const t = teamOf(c), tr = tier(c), icon = c.rarity === 'icon';
+    const colors = icon ? { primary: '#b8891d', secondary: '#f5d77a' } : (t && t.colors) || c.colors || { primary: '#556', secondary: '#ccd' };
     const surname = surnameOf(c.name);
-    // upgrade level (upgrade.js): gold chevron pips under the position
+    // upgrade level (upgrade.js): chevron pips under the badges
     const lvl = c.lv ? `<div class="rc-lv" title="Level ${c.lv} · +${c.lv} on every stat" aria-label="Level ${c.lv}">${Array.from({ length: (R.Upgrade && R.Upgrade.MAX) || 5 }, (_, i) => `<i class="${i < c.lv ? 'on' : ''}"></i>`).join('')}</div>` : '';
-    const nk = Math.min(1, 9 / Math.max(6, surname.length));
-    const statCell = ([k, l]) => `<div class="rc-stat"><span>${l}</span><b>${c[k] ?? '–'}</b></div>`;
-    // bottom badge row: nation · competition · club (icons: nation · ICON)
-    const league = c.rarity === 'icon' ? `<span class="rc-lg rc-lg-icon">ICON</span>` : t && t.league === 'top14' ? `<span class="rc-lg">TOP<b>14</b></span>` : `<span class="rc-lg rc-lg-int">INT</span>`;
-    const badges = `<div class="rc-badges">${flag(c.nat)}${league}${c.rarity !== 'icon' && t ? crest(t) : ''}</div>`;
-    const back = `<div class="rc-face rc-back"><div class="rc-bezel"></div><div class="rc-plate">
-        <div class="rc-bk"><div class="rc-bk-name">${esc(c.name)}</div>
-        <div class="rc-bk-sub">${flag(c.nat)}<span>${esc(COUNTRY[c.nat] || c.nat || '')}</span><span>·</span><span>${esc(POSITION[c.pos] || c.pos)}</span></div>
-        <div class="rc-bk-team">${c.rarity === 'icon' ? `Legend · ${esc(c.era || '')}` : esc(c.team || '')}</div>
-        <ul class="rc-bars">${STATS.map(([k, , L], i) => `<li style="--i:${i};--v:${(c[k] || 0) / 100}"><span>${L}</span><i><u></u></i><b>${c[k] ?? '–'}</b></li>`).join('')}</ul>
-        ${c.blurb ? `<p class="rc-bk-blurb">${esc(c.blurb)}</p>` : ''}
-        <div class="rc-bk-tier">${TIER_LABEL[tr]} · ${c.ovr} OVR${c.lv ? ` · level ${c.lv}` : ''}</div></div></div></div>`;
+    const nk = Math.min(1, 9.5 / Math.max(6, surname.length));
+    const cell = ([k, l]) => `<div class="rc-stat"><b>${c[k] ?? '–'}</b><span>${l}</span></div>`;
+    const league = icon ? 'ICON' : t && t.league === 'top14' ? 'TOP 14' : t && t.league === 'intl' ? 'TEST RUGBY' : '';
+    const back = `<div class="rc-face rc-back"><div class="rc-bezel"></div><div class="rc-plate"><div class="rc-tex"></div>
+        <div class="rc-bk"><div class="rc-bk-top"><div class="rc-bk-ovr"><b>${c.ovr}</b><span>${esc(c.pos)}</span></div><div class="rc-bk-id"><div class="rc-bk-name">${esc(c.name)}</div>
+        <div class="rc-bk-sub">${flag(c.nat)}<span>${esc(c.nat || '')}</span>${!icon && t ? crest(t) : ''}<span>${esc(icon ? (c.era || '') : t ? t.short || '' : '')}</span></div></div></div>
+        <ul class="rc-bars">${STATS.map(([k, l], i) => `<li style="--i:${i};--v:${(c[k] || 0) / 100}"><span>${l}</span><i><u></u></i><b>${c[k] ?? '–'}</b></li>`).join('')}</ul>
+        ${c.blurb ? `<p class="rc-bk-blurb">${esc(c.blurb)}</p>` : `<p class="rc-bk-blurb">${esc(c.team || '')}</p>`}
+        <div class="rc-bk-tier">${TIER_LABEL[tr]} · ${c.ovr} OVR${c.lv ? ` · LV ${c.lv}` : ''}</div></div></div></div>`;
     return `<div class="rc rc-${tr}${opts.flippable ? ' rc-flippable' : ''}${c.lv ? ' rc-up' : ''}" style="--c1:${colors.primary};--c2:${colors.secondary || '#fff'};--nk:${nk}${opts.size ? `;--w:${opts.size}` : ''}" data-id="${esc(c.id || '')}">
       <div class="rc-inner">
         <div class="rc-face rc-front"><div class="rc-bezel"></div><div class="rc-plate">
-          <div class="rc-fx"></div><div class="rc-halo"></div>
+          <div class="rc-tex"></div><div class="rc-fx"></div>
           <div class="rc-art">${bust(c, t)}<img class="rc-photo" data-pid="${esc(c.id || '')}" alt="" decoding="async" draggable="false"></div>
-          <svg class="rc-lines" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true"><path class="l1" d="M4 30 Q20 26 26 10"/><path class="l2" d="M96 96 Q78 92 74 104"/><path class="l1" d="M10 124 Q50 134 90 124"/></svg>
-          <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div>${lvl}</div>
+          ${LINES}
+          <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div>
+            <div class="rc-nat">${flag(c.nat)}</div><div class="rc-club">${icon ? ICON_BADGE : t ? crest(t) : ''}</div>${lvl}</div>
           <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>
-          <div class="rc-stats">${STATS.map(statCell).join('')}</div>
-          ${badges}
-        </div><div class="rc-glare"></div></div>
+          <div class="rc-stats"><div class="rc-col">${STATS.slice(0, 3).map(cell).join('')}</div><div class="rc-col">${STATS.slice(3).map(cell).join('')}</div></div>
+          ${league ? `<div class="rc-lg">${league}</div>` : ''}
+        </div><div class="rc-glare"></div>${sparks(c, tr)}</div>
         ${opts.flippable ? back : ''}
       </div>${extra}</div>`;
   }
@@ -140,5 +164,5 @@
     });
   }
 
-  R.Cards = { html, flag, crest, tier, bust, surnameOf, TIER_LABEL, WALKOUT_MIN: 86, COUNTRY, POSITION, teamOf };
+  R.Cards = { html, flag, crest, tier, bust, surnameOf, SHAPE, TIER_LABEL, WALKOUT_MIN: 86, COUNTRY, POSITION, teamOf };
 })(globalThis);

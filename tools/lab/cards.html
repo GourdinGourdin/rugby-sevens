@@ -1,18 +1,37 @@
 <!doctype html><meta charset="utf-8"><title>Cards lab</title>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../../src/style.css"><link rel="stylesheet" href="../../src/cards.css">
-<body style="background:#0b0f1c;padding:30px;display:flex;flex-wrap:wrap;gap:34px 22px;align-items:flex-start">
-<script src="../../src/engine.js"></script><script src="../../src/data/teams_top14.js"></script><script src="../../src/data/teams_intl.js"></script><script src="../../src/data/icons.js"></script>
-<script src="../../src/data.js"></script><script src="../../src/data/photos.js"></script><script src="../../src/cards.js"></script>
-<script src="../../vendor/three.min.js"></script><script src="../../vendor/three-post.js"></script><script src="../../src/data/athlete.js"></script><script src="../../src/athlete3d.js"></script>
-<script>if (location.search.includes('noenv')) window.__noenv = 1;</script><script src="../../src/render3d.js"></script><script src="../../src/portraits.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Serve the repo root (python3 -m http.server) and open /tools/lab/cards.html
+     ?w=230            card width          ?ids=a,b,c   pick cards by id
+     ?view=all         packs + cards + backs + small sizes (default)
+     ?view=cards|packs|backs|sizes   one section only -->
+<base href="../../">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;700;800;900&family=Unbounded:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/style.css"><link rel="stylesheet" href="src/theme.css"><link rel="stylesheet" href="src/cards.css">
+<style>
+  html, body { overflow: auto; height: auto; }
+  body { background: radial-gradient(120% 80% at 50% 0%, #16213d, #0a0e1a 70%); padding: 28px; min-height: 100vh; }
+  h3 { font: 800 11px/1 Inter, sans-serif; letter-spacing: .3em; text-transform: uppercase; color: #E8B64C; margin: 26px 0 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 34px 22px; align-items: flex-end; }
+  .row .pk { --pk-w: 200px; }
+  .pkcell { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .pkcell span { font: 400 22px/1 'Bebas Neue', sans-serif; letter-spacing: .06em; color: #F4EFE6; }
+</style>
+<body>
+<script src="src/engine.js"></script><script src="src/data/teams_top14.js"></script><script src="src/data/teams_intl.js"></script><script src="src/data/icons.js"></script>
+<script src="src/data.js"></script><script src="src/data/photos.js"></script><script src="src/cards.js"></script><script src="src/packs.js"></script>
+<script src="vendor/three.min.js"></script><script src="vendor/three-post.js"></script><script src="src/data/athlete.js"></script><script src="src/athlete3d.js"></script>
+<script>if (location.search.includes('noenv')) window.__noenv = 1;</script><script src="src/render3d.js"></script><script src="src/portraits.js"></script>
 <script>
-const q = new URLSearchParams(location.search), P = Rugby.CARD_POOL;
-const pick = (q.get('ids') || '').split(',').filter(Boolean).map((id) => Rugby.cardById(id));
-const auto = ['bronze', 'silver', 'gold', 'icon'].flatMap((r) => P.filter((c) => c.rarity === r).slice(0, r === 'gold' ? 3 : 2));
-const elite = P.filter((c) => c.rarity === 'gold' && c.ovr >= 90).slice(0, 1);
-const list = pick.length ? pick : auto.concat(elite);
-document.body.insertAdjacentHTML('beforeend', list.map((c) => Rugby.Cards.html(c, '', { size: (q.get('w') || 230) + 'px' })).join(''));
-const t0 = performance.now();
-const iv = setInterval(() => { const n = document.querySelectorAll('.rc.has-photo').length; if (n >= list.length || performance.now() - t0 > 40000) { clearInterval(iv); window.done = true; } }, 200);
+const q = new URLSearchParams(location.search), P = Rugby.CARD_POOL, view = q.get('view') || 'all', W = +(q.get('w') || 230);
+const pick = (q.get('ids') || '').split(',').filter(Boolean).map((id) => Rugby.cardById(id)).filter(Boolean);
+const by = (r, n, f = () => true) => P.filter((c) => c.rarity === r && f(c)).sort((a, b) => b.ovr - a.ovr).slice(0, n);
+const auto = [...by('bronze', 2), ...by('silver', 2), ...by('gold', 2, (c) => c.ovr < 90), ...by('gold', 1, (c) => c.ovr >= 90), ...by('icon', 2)];
+const list = pick.length ? pick : auto;
+const sec = (title, inner) => document.body.insertAdjacentHTML('beforeend', `<h3>${title}</h3><div class="row">${inner}</div>`);
+if (view === 'all' || view === 'packs') sec('Packs', Rugby.PACKS.map((p) => `<div class="pkcell">${Rugby.Packs.packArt(p)}<span>${p.name.toUpperCase()}</span></div>`).join(''));
+if (view === 'all' || view === 'cards') sec('Cards', list.map((c) => Rugby.Cards.html(c, '', { size: W + 'px' })).join(''));
+if (view === 'all' || view === 'backs') { sec('Backs', list.slice(0, 5).map((c) => Rugby.Cards.html(c, '', { size: W + 'px', flippable: true })).join('')); document.querySelectorAll('.rc-flippable').forEach((e) => e.classList.add('is-flipped')); }
+if (view === 'all' || view === 'sizes') sec('Small sizes (74 / 92 / 140)', [74, 92, 140].flatMap((w) => list.slice(0, 9).filter((_, i) => i % 2 === 0).map((c) => Rugby.Cards.html(c, '', { size: w + 'px' }))).join(''));
+const t0 = performance.now(), want = document.querySelectorAll('.rc').length;
+const iv = setInterval(() => { const n = document.querySelectorAll('.rc.has-photo').length; if (n >= want || performance.now() - t0 > 40000) { clearInterval(iv); window.done = true; } }, 200);
 </script>

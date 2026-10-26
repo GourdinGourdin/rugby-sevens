@@ -15,6 +15,9 @@
   const BC = R.Broadcast, replay = new BC.Replay(), comm = new BC.Commentary();
   let replaying = null, intro = false, slowmo = 0;
   let walkout = false; // tunnel walk-out cinematic (renderer.walkout) before the line-up card
+  // broadcast moments beyond tries: a big hit, dive-tackle spill, intercept, 50:22, mark or breakdown
+  // steal is flagged as it happens, then cut in once at the next break in play
+  let pending = null, possMark = null, possReplayed = false, momentReplays = 0, replayN = 0;
 
   // ---------- input ----------
   const down = new Set(), pressed = new Set();
@@ -147,6 +150,7 @@
     music('match');
     if (audio.stinger) audio.stinger('kickoff');
     replay.reset(); replaying = null; renderer.replayCam = null; comm.next = 0;
+    pending = null; possMark = null; possReplayed = false; momentReplays = 0;
     if (practice) R.Practice.attach(game, s.practice, { exit: (screen) => toMenu(screen), cheer: () => audio.play('coin'), coin: () => audio.play('coin') });
     else if (!autopilot) startWalkout();
   }
@@ -175,16 +179,55 @@
     else paused = false;
   }
 
-  // instant replay of the last seconds before a try, then back to the match
-  function startReplay() {
-    const clip = replay.clip(game.time);
+  // instant replay: a clip from the rolling buffer, played back at 0.6x (a try takes the last 5 s;
+  // a flagged moment takes a tight window around it, with a 0.3x dip on the impact frame)
+  function startReplay(clip, impact) {
     if (!clip) return;
-    replaying = { clip, t: clip.t0 };
-    renderer.replayCam = { side: Math.random() < 0.5 ? -1 : 1 };
+    replaying = { clip, t: clip.t0, impact: impact != null ? impact : null };
+    renderer.replayCam = { side: replayN++ % 2 ? -1 : 1 }; // alternate the low touchline angle per replay
     renderer.snap = true;
   }
   function stopReplay() {
     replaying = null; renderer.replayCam = null; renderer.snap = true;
+  }
+  const replayRate = (rp) => rp.impact != null && Math.abs(rp.t - rp.impact) < 0.3 ? 0.3 : 0.6;
+
+  // ---------- moment replays ----------
+  // the moments a broadcast cuts back to: big hits, dive-tackle spills, intercepts, 50:22s, marks and
+  // breakdown steals. Flagged as they happen, shown once at the next break in play.
+  function markMoment(e) {
+    if (pending || possReplayed || game.autopilot || practice || Save.data.replays === false) return;
+    if (momentReplays >= 2 && !tightLate()) return;
+    const dip = (e.type === 'tackle' && e.big) || (e.type === 'spill' && e.kind === 'dive');
+    if (!dip && e.type !== 'intercept' && e.type !== 'fifty22' && e.type !== 'mark' && e.type !== 'steal' && e.type !== 'jackal' && e.type !== 'scrumsteal') return;
+    pending = { t: e.t, dip };
+  }
+  function tightLate() {
+    const g = game;
+    return g.half >= 2 && Math.abs(g.teams[0].score - g.teams[1].score) <= 5 &&
+      (g.timeUp || g.periodLen() - g.clock < g.periodLen() * 0.2);
+  }
+  function firePending() {
+    const g = game;
+    if (!g) return;
+    // one moment per possession (a restart or a change of team on the ball starts a new one)
+    const r = g.restart;
+    const key = g.state === 'restart' && r ? 'r' + r.team + r.kind : 'p' + g.possessionTeam();
+    if (key !== possMark) { possMark = key; possReplayed = false; }
+    if (!pending || g.autopilot || replaying || intro || walkout) return; // the live loop only calls this unpaused
+    if (possReplayed || momentReplays >= 2 && !tightLate()) { pending = null; return; }
+    if (g.time - pending.t > 7) { pending = null; return; } // the rolling buffer has moved on
+    if (g.time - pending.t < 0.8) return; // let a beat of aftermath play out first
+    if (g.state !== 'restart' || !r) {
+      // tries own their own replay; the show goes on without one at kicks and dead ends
+      if (g.state !== 'play' && g.state !== 'ruck' && g.state !== 'kickoff') pending = null;
+      return;
+    }
+    if (r.quick && !r.quick.done) return; // quick throw-in window: the player stays live
+    if (r.sc) return; // scrum feed window: the player stays live
+    const mom = pending;
+    pending = null; possReplayed = true; momentReplays++;
+    startReplay(replay.clip(mom.t + 1.2, 2.8), mom.dip ? mom.t : null);
   }
 
   function toMenu(screen = 'hub') {
@@ -194,7 +237,7 @@
     renderer.touchUI = false;
     for (const id of ['pause', 'end', 'help']) $(id).classList.add('hidden');
     if ($('intro')) $('intro').classList.add('hidden');
-    intro = false; replaying = null; renderer.replayCam = null;
+    intro = false; replaying = null; renderer.replayCam = null; pending = null;
     if (walkout) { walkout = false; if (renderer.walkoutEnd) renderer.walkoutEnd(true); }
     // an exhibition match plays behind the menus
     const pool = R.ALL_TEAMS.length ? R.ALL_TEAMS : [null, null];
@@ -445,6 +488,7 @@
   function handleEvents() {
     for (const e of game.drainEvents()) {
       if (mode !== 'game') continue;
+      markMoment(e);
       if (e.type === 'popup') renderer.popup(e.text, e.team, e.big);
       if (e.type === 'tackle' && e.big && !game.autopilot) { slowmo = 0.32; rumble(0.8, 220); }
       if (e.type === 'tackle' && !e.big && !game.autopilot) rumble(0.35, 90);
@@ -500,11 +544,12 @@
     get game() { return game; }, renderer, audio,
     step(sec, inp = {}) {
       if (walkout) { renderer.draw(game, sec, {}); return; }
-      if (replaying) { replaying.t += sec * 0.6; if (replaying.t >= replaying.clip.t1) stopReplay(); else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), sec, {}); return; } }
+      if (replaying) { replaying.t += sec * replayRate(replaying); if (replaying.t >= replaying.clip.t1) stopReplay(); else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), sec, {}); return; } }
       const n = Math.round(sec / STEP);
       for (let i = 0; i < n; i++) { game.update(STEP, i === 0 ? inp : Object.assign({}, inp, ONE_SHOT_OFF)); if (practice) R.Practice.tick(game, STEP); if (i % 2 === 0 && !game.autopilot) replay.record(game); }
       handleEvents();
-      if (!game.autopilot && game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed) { game.tryReplayed = true; startReplay(); }
+      if (!game.autopilot && game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed) { game.tryReplayed = true; startReplay(replay.clip(game.time)); }
+      if (!game.autopilot) firePending();
       renderer.draw(game, sec, { hint: hint() });
       setHud();
     },
@@ -522,7 +567,7 @@
     if (mode === 'game' && replaying && !paused) {
       // playing back a try: the match itself is frozen meanwhile
       readInput(); pressed.clear();
-      replaying.t += dt * 0.6;
+      replaying.t += dt * replayRate(replaying);
       if (replaying.t >= replaying.clip.t1) stopReplay();
       else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), dt, {}); requestAnimationFrame(frame); return; }
     }
@@ -545,8 +590,9 @@
         handleEvents();
         if (mode === 'game' && !game.autopilot) {
           replay.record(game);
-          if (game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed && !practice && Save.data.replays !== false) { game.tryReplayed = true; startReplay(); }
+          if (game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed && !practice && Save.data.replays !== false) { game.tryReplayed = true; startReplay(replay.clip(game.time)); }
           if (game.state !== 'try') game.tryReplayed = false;
+          firePending();
         }
       } else pressed.clear();
       renderer.menuMode = mode === 'menu';

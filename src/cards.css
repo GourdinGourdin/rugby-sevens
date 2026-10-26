@@ -56,7 +56,7 @@
 .rc-glare { position: absolute; inset: 0; clip-path: var(--shape); pointer-events: none; mix-blend-mode: overlay; opacity: .1; transition: opacity .25s;
   background: radial-gradient(circle at var(--mx, 28%) var(--my, 14%), rgba(255,255,255,.75) 0%, rgba(255,255,255,.15) 30%, transparent 58%); }
 .rc.is-tilting .rc-glare { opacity: 1; }
-.rc .badge { position: absolute; top: calc(var(--w) * -.05); left: 50%; transform: translateX(-50%) translateZ(30px); z-index: 3; font-family: var(--body); background: var(--green); color: #04210f; font-size: 10px; font-weight: 900; padding: 3px 9px; border-radius: 999px; letter-spacing: 1px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.rc .badge { position: absolute; top: calc(var(--w) * -.05); left: 50%; transform: translateX(-50%) translateZ(30px); z-index: 3; font-family: var(--body); background: var(--coral, #E5484D); color: #fff; font-size: 10px; font-weight: 900; padding: 3px 9px; border-radius: 999px; letter-spacing: 1px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 .rc .badge.dupe { background: #1b2233; color: var(--accent); }
 .rc .qty { position: absolute; bottom: 6%; right: 0; z-index: 3; font-family: var(--body); font-size: 11px; font-weight: 900; background: #0b1220; color: #fff; padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
 

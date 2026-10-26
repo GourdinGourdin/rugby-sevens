@@ -107,7 +107,7 @@
     return url;
   }
 
-  // full-body hero render for menus: { pose, t, kit:{main,stripe,shorts,socks}, name, nat, pos, w, h, yaw, ball, num, look }
+  // full-body hero render for menus: { pose, t, kit:{main,stripe,shorts,socks}, name, nat, pos, w, h, yaw, ball, num, look, bust }
   const heroCache = new Map();
   function hero(o = {}) {
     const key = JSON.stringify(o);
@@ -143,9 +143,10 @@
     rig.mesh.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(rig.mesh);
     const hp = new THREE.Vector3(); rig.bone.head.getWorldPosition(hp);
-    const top = hp.y + 0.3, bottom = -0.05, cy = (top + bottom) / 2;
+    // o.bust: head-and-torso framing (pub menu), otherwise the whole body
+    const top = o.bust ? hp.y + 0.24 : hp.y + 0.3, bottom = o.bust ? hp.y - 1.0 : -0.05, cy = (top + bottom) / 2;
     const dist = ((top - bottom) / 2) / Math.tan((cam.fov / 2) * Math.PI / 180) * (o.zoom || 1.08);
-    cam.position.set(0.15, cy + 0.15, dist); cam.lookAt(0, cy, 0); cam.updateProjectionMatrix();
+    cam.position.set(0.15, cy + (o.bust ? 0.05 : 0.15), dist); cam.lookAt(0, cy, 0); cam.updateProjectionMatrix();
     ctx.rimR.color.setHex(0xE8B64C);
     gl.clear(); gl.render(scene, cam);
     let url = null;

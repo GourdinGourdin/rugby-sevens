@@ -10,7 +10,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const LEVELS = ['easy', 'normal', 'hard'];
   const DUO = [
-    { name: 'Joueur 1', key: 'ESPACE', touch: 'moitié gauche', look: { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'stubble', heavy: 0.25, iris: '#4f78a8', face: 0.3 },
+    { name: 'Joueur 1', key: 'ESPACE', touch: 'moitié gauche', look: { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'clean', heavy: 0.25, iris: '#4f78a8', face: 0.3 },
       kit: { main: '#3B6CFF', hoop: '#F4EFE6', pattern: 'band' }, num: 7 },
     { name: 'Joueur 2', key: 'ENTRÉE', touch: 'moitié droite', look: { skin: '#c99872', hair: '#3a2416', style: 'buzz', beard: 'full', heavy: 0.6, iris: '#5b3a20', face: 0.6 },
       kit: { main: '#E5484D', hoop: '#0A0E1A', pattern: 'hoops' }, num: 8 },
@@ -45,7 +45,7 @@
   const want = new Map(), urls = new Map(); // key -> options, key -> rendered url
   let pumping = false, tries = 0;
   function heroOpts(o) {
-    return { pose: 'Idle_Loop', t: o.t || 0.4, yaw: o.yaw == null ? -0.28 : o.yaw, name: o.name, nat: 'FRA', pos: 'FL', w: 420, h: 700, zoom: 1.0,
+    return { pose: 'Idle_Loop', t: o.t || 0.4, yaw: o.yaw == null ? -0.28 : o.yaw, name: o.name, nat: 'FRA', pos: 'FL', w: 480, h: 560, zoom: 1.0, bust: true,
       look: Object.assign({ african: 0, asian: 0 }, o.look), smile: o.smile || 0.35, num: o.num, crest: o.crest || 'XV', pattern: o.kit.pattern || 'band',
       kit: { main: o.kit.main, stripe: o.kit.hoop, shorts: '#1b2238', socks: o.kit.main } };
   }

@@ -272,6 +272,9 @@
 .pq-panel.right { animation-name: pqInR; } @keyframes pqInR { from { opacity:0; transform: translate(30px, -50%); } }
 @keyframes pqPulse { from { box-shadow: 0 0 4px rgba(232,182,76,.3); } to { box-shadow: 0 0 16px rgba(232,182,76,.9); } }
 
+.pq-x { position:absolute; left:50%; transform:translateX(-50%); bottom:12px; }
+.pq-hud.ended .pq-x { display:none; }
+.pq-hud.pq-touch .pq-act kbd, .pq-hud.pq-touch .pq-foot kbd { display:none; }
 @media (max-width: 900px) {
   .pq-ladder { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .pq-reg.boss { grid-column: span 2; grid-template-columns: 1fr; }
@@ -290,6 +293,11 @@
   .pq-combo b { font-size:22px; } .pq-combo span { display:none; } .pq-lab { font-size:8.5px; }
   .pq-ladder { grid-template-columns: 1fr; } .pq-reg.boss { grid-column: span 1; }
   .pq-rules { grid-template-columns: 1fr; } .pq-stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .pq-vs .pq-p { display:none; } .pq-drinks div { min-width:0; padding:7px 8px; } .pq-drinks b { font-size:17px; }
+  .pq-panel { padding:16px 16px 14px; border-radius:18px; } .pq-panel.low { bottom:52px; }
+  .pq-panel.right, .pq-panel.side.end { top:auto; bottom:14px; left:50%; right:auto; transform:translateX(-50%); width:calc(100% - 24px); max-height:64%; animation-name: pqInLow; }
+  .pq-panel .pq-final { margin:2px 0 8px; } .pq-panel .pq-final b { font-size:48px; }
+  .pq-hud:not(.calm) .pq-x { top:96px; bottom:auto; left:auto; right:8px; transform:none; padding:5px 9px; font-size:10px; }
   .pq-call { bottom:96px; font-size:22px; } .pq-call.c0 { left:8px; } .pq-call.c1 { right:8px; }
 }
 `;
@@ -370,7 +378,7 @@
         big: q('.pq-big'), edges: [q('.pq-edge.e0'), q('.pq-edge.e1')], calls: [q('.pq-call.c0'), q('.pq-call.c1')], chant: q('.pq-chant'), bubbles: [q('.pq-bubble.b0'), q('.pq-bubble.b1')],
         hint: q('.pq-hint'), panel: q('.pq-panel'), toast: q('.pq-toast'), x: q('.pq-x'),
       };
-      this.el.x.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:12px;';
+      this.el.x.removeAttribute('style');
       this.el.x.className = 'pq-btn pq-x';
       this.el.x.textContent = 'ÉCHAP ✕';
       this.calls = [null, null]; this.bub = [null, null]; this.bigT = null; this.chantT = null; this.toasts = []; this.toastT = 0;
@@ -555,8 +563,9 @@
       // achievement toasts, one at a time
       if (this.toastCur) {
         this.toastT += dt;
-        if (this.toastT > 3.2) { e.toast.classList.remove('on'); if (this.toastT > 3.7) this.toastCur = null; }
-      } else if (this.toasts.length) {
+        if (!this.calm && this.toastT < 2.6) this.toastT = 2.6; // a round starts: put it away, never over the scoreboard
+        if (this.toastT > 2.6) { e.toast.classList.remove('on'); if (this.toastT > 3.1) this.toastCur = null; }
+      } else if (this.toasts.length && this.calm) {
         const a = this.toastCur = this.toasts.shift(); this.toastT = 0;
         e.toast.querySelector('b').textContent = a.name + (a.reward ? '  +' + a.reward : '');
         e.toast.querySelector('span').textContent = a.desc;

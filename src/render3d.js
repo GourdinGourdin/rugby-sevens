@@ -338,6 +338,60 @@
     ].join('\n'),
   };
 
+  // depth of field for replays and cinematic cuts (the broadcast cam stays sharp): a half-res depth pre-pass gives the
+  // circle of confusion, a 24-tap golden-angle disc gathers the colour. Foreground and background both defocus.
+  const DOF = {
+    uniforms: {
+      tDiffuse: { value: null }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) },
+      uNear: { value: 1 }, uFar: { value: 1600 }, uFocus: { value: 20 }, uAperture: { value: 0 }, uMaxBlur: { value: 9 },
+    },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: [
+      'uniform sampler2D tDiffuse, tDepth; uniform vec2 uRes; uniform float uNear, uFar, uFocus, uAperture, uMaxBlur;',
+      'varying vec2 vUv;',
+      'float viewZ(vec2 uv) { float d = texture2D(tDepth, uv).r; return uNear * uFar / ((uFar - uNear) * d - uFar); }',
+      'float coc(vec2 uv) { float z = -viewZ(uv); return clamp(abs(z - uFocus) / max(z, 0.1) * uAperture, 0.0, 1.0) * uMaxBlur; }',
+      'void main() {',
+      '  vec4 base = texture2D(tDiffuse, vUv);',
+      '  float c0 = coc(vUv);',
+      '  if (c0 < 0.5) { gl_FragColor = base; return; }',
+      '  vec3 acc = base.rgb; float wsum = 1.0;',
+      '  for (int i = 1; i < 25; i++) {',
+      '    float fi = float(i), r = sqrt(fi / 24.0) * c0, a = fi * 2.39996;',
+      '    vec2 uv = vUv + vec2(cos(a), sin(a)) * r / uRes;',
+      '    float ci = coc(uv);',
+      // sharp pixels in front don't bleed into the blur behind them
+      '    float w = smoothstep(r - 1.0, r + 0.5, max(ci, c0 * 0.35));',
+      '    acc += texture2D(tDiffuse, uv).rgb * w; wsum += w;',
+      '  }',
+      '  gl_FragColor = vec4(acc / wsum, base.a);',
+      '}',
+    ].join('\n'),
+  };
+
+  // static shadow cascade: the stands, roofs and posts rendered once from the sun into a depth map that covers the whole bowl
+  // (the real-time sun shadow map only covers ~84 m round the camera). Sampled by the pitch and by everything on it, so the
+  // roof shadow line crosses the turf and players run in and out of it, the way a real afternoon broadcast looks.
+  const STAD_VS = [
+    'vec4 stadW = vec4(transformed, 1.0);',
+    '#ifdef USE_INSTANCING',
+    'stadW = instanceMatrix * stadW;',
+    '#endif',
+    'vStadPos = (modelMatrix * stadW).xyz;',
+  ].join('\n');
+  const STAD_FS = [
+    'uniform sampler2D uStadDepth; uniform mat4 uStadMat; uniform float uStadK, uStadSun, uStadSoft;',
+    'varying vec3 vStadPos;',
+    'float stadShadow(vec3 wp) {',
+    '  if (uStadK <= 0.0) return 1.0;',
+    '  vec4 p = uStadMat * vec4(wp, 1.0); vec3 c = p.xyz / p.w * 0.5 + 0.5;',
+    '  if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;',
+    '  float s = 0.0; float z = c.z - 0.0012;',
+    '  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) s += step(z, texture2D(uStadDepth, c.xy + vec2(float(i), float(j)) * uStadSoft).r);',
+    '  return mix(1.0, s / 9.0, uStadK);',
+    '}',
+  ].join('\n');
+
   const SKY_VS = 'varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }';
   const SKY_FS = [
     'uniform vec3 uTop, uHor, uGround, uSunDir, uSunCol, uCloudCol, uCloudShade; uniform float uCloud, uStars, uTime, uSunDisc;',
@@ -433,9 +487,14 @@
       this.buildLights();
       this.buildSky();
       this.buildGround();
+      const n0 = this.scene.children.length;
       this.buildPosts();
       this.buildStadium();
+      // everything built so far past the ground casts into the static (stadium) shadow map: layer 2
+      for (const o of this.scene.children.slice(n0)) o.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !(m.material && m.material.blending === THREE.AdditiveBlending)) m.layers.enable(2); });
+      this.buildStadShadow();
       this.buildPlayers();
+      this.buildFloodShadows();
       this.buildBall();
       this.buildMarkers();
       this.buildParticles();
@@ -529,6 +588,9 @@
         else rt = new THREE.WebGLRenderTarget(16, 16, opts);
         const comp = new THREE.EffectComposer(gl, rt);
         comp.addPass(new THREE.RenderPass(this.scene, this.camera));
+        const dof = new THREE.ShaderPass(DOF);
+        dof.enabled = false;
+        comp.addPass(dof);
         const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.6, 0.86);
         comp.addPass(bloom);
         const grade = new THREE.ShaderPass(GRADE);
@@ -538,7 +600,7 @@
           comp.addPass(fx);
           this.fxaa = fx;
         }
-        this.post = { comp, bloom, grade };
+        this.post = { comp, bloom, grade, dof };
       } catch (e) { console.warn('post-processing off', e); this.post = null; }
     }
 
@@ -562,6 +624,72 @@
       this.scene.add(fill, fill.target);
       this.fill = fill;
       this.fillOffset = new THREE.Vector3(80, 60, -70);
+    }
+
+    // ---- static shadow cascade (stands, roofs, posts): baked from the sun when the light changes ----
+    buildStadShadow() {
+      const size = 2048;
+      const rt = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true, stencilBuffer: false });
+      rt.depthTexture = new THREE.DepthTexture(size, size);
+      rt.depthTexture.type = THREE.UnsignedIntType;
+      this.stadRT = rt;
+      this.stadCam = new THREE.OrthographicCamera(-100, 100, 100, -100, 1, 700);
+      this.stadCam.layers.set(2);
+      this.stadDepthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+      this.stadU = {
+        uStadDepth: { value: rt.depthTexture }, uStadMat: { value: new THREE.Matrix4() },
+        uStadK: { value: 0 }, uStadSun: { value: 0.85 }, uStadSoft: { value: 1.4 / size },
+      };
+      this.stadPatched = -1;
+    }
+    bakeStadShadow() {
+      if (!this.stadRT) return;
+      const cam = this.stadCam, dir = this._v3.copy(this.sunOffset).normalize();
+      cam.position.set(60, 0, 35).addScaledVector(dir, 350);
+      cam.up.set(0, 1, 0); cam.lookAt(60, 0, 35); cam.updateMatrixWorld();
+      // fit the frustum to the ground we see (pitch, run-off, the stands' front rows): casters are up the same light columns
+      const inv = cam.matrixWorldInverse;
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const [x, z] of [[-14, -12], [134, -12], [-14, 82], [134, 82]]) {
+        const v = this._v.set(x, 0, z).applyMatrix4(inv);
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      }
+      cam.left = x0; cam.right = x1; cam.bottom = y0; cam.top = y1; cam.near = 1; cam.far = 700;
+      cam.updateProjectionMatrix();
+      this.stadU.uStadMat.value.multiplyMatrices(cam.projectionMatrix, inv);
+      const gl = this.gl, prevRT = gl.getRenderTarget(), prevOv = this.scene.overrideMaterial, prevBg = this.scene.background;
+      const sm = gl.shadowMap.enabled;
+      gl.shadowMap.enabled = false;
+      this.scene.overrideMaterial = this.stadDepthMat;
+      gl.setRenderTarget(this.stadRT); gl.clear(true, true, false);
+      gl.render(this.scene, cam);
+      gl.setRenderTarget(prevRT);
+      this.scene.overrideMaterial = prevOv; this.scene.background = prevBg;
+      gl.shadowMap.enabled = sm;
+    }
+    // add the static-cascade lookup to a lit material (chains any existing onBeforeCompile; the stands themselves are skipped)
+    patchStad(mat) {
+      if (!mat || mat.userData.stad || !(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial)) return;
+      mat.userData.stad = true;
+      const prev = mat.onBeforeCompile, k0 = mat.customProgramCacheKey(), U = this.stadU;
+      mat.onBeforeCompile = function (sh, r) {
+        if (prev) prev.call(this, sh, r);
+        Object.assign(sh.uniforms, U);
+        sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vStadPos;\nvoid main() {')
+          .replace('#include <fog_vertex>', STAD_VS + '\n#include <fog_vertex>');
+        sh.fragmentShader = sh.fragmentShader.replace('void main() {', STAD_FS + '\nvoid main() {')
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ float stS = stadShadow(vStadPos); reflectedLight.directDiffuse *= mix(1.0, stS, uStadSun); reflectedLight.directSpecular *= stS; }');
+      };
+      mat.customProgramCacheKey = () => k0 + '|stad1';
+      mat.needsUpdate = true;
+    }
+    patchStadAll() {
+      if (this.stadPatched === this.scene.children.length) return;
+      this.stadPatched = this.scene.children.length;
+      this.scene.traverse((m) => {
+        if (!m.isMesh || m.layers.test(this.stadCam.layers)) return;
+        for (const x of Array.isArray(m.material) ? m.material : [m.material]) this.patchStad(x);
+      });
     }
 
     buildSky() {
@@ -595,20 +723,20 @@
       const P = {
         day: {
           top: '#2d64b4', hor: '#b9d0ea', ground: '#5d6a58', sunCol: [1.0, 0.92, 0.8], cloud: 0.5, cloudCol: '#ffffff', cloudShade: '#a9b6c8', stars: 0, disc: 6,
-          sun: ['#fff3e0', 2.6], sunOff: [-70, 120, 55], fill: ['#c6d8ff', 0.45], fillOff: [70, 50, -80], hemi: ['#cfe2ff', '#3a5a2a', 0.45],
-          fog: '#bccfe4', fogN: 300, fogF: 1100, exp: 0.82, env: 0.9, lamps: 1.0, glow: 0, shafts: 0, crowd: [1.0, 1.0, 0.97], rim: [0.06, 0.06, 0.07], bloom: [0.25, 0.9], led: 1.3,
-          grade: { sat: 1.1, con: 1.06, low: [0.98, 1.0, 1.04], high: [1.03, 1.0, 0.95], vig: 0.28 },
+          sun: ['#fff3e0', 2.6], sunOff: [-62, 92, 84], fill: ['#c6d8ff', 0.45], fillOff: [70, 50, -80], hemi: ['#cfe2ff', '#3a5a2a', 0.45],
+          fog: '#bccfe4', fogN: 300, fogF: 1100, exp: 0.82, env: 0.9, lamps: 1.0, glow: 0, shafts: 0, crowd: [1.0, 1.0, 0.97], rim: [0.06, 0.06, 0.07], bloom: [0.25, 0.9], led: 1.3, grass: [0.66, 0.7, 0.66],
+          grade: { sat: 0.98, con: 1.08, low: [0.97, 1.0, 1.05], high: [1.04, 1.01, 0.95], vig: 0.26 },
         },
         dusk: {
           top: '#27306a', hor: '#f0965a', ground: '#3a3036', sunCol: [1.0, 0.55, 0.25], cloud: 0.55, cloudCol: '#ffb27a', cloudShade: '#5a4060', stars: 0.15, disc: 3,
           sun: ['#ffb070', 2.2], sunOff: [-110, 42, -90], fill: ['#dfe6ff', 0.8], fillOff: [-30, 90, 110], hemi: ['#ffc9a8', '#2a3a2a', 0.35],
-          fog: '#7a5868', fogN: 220, fogF: 800, exp: 0.95, env: 0.9, lamps: 3.5, glow: 0.55, shafts: 0.035, crowd: [0.95, 0.78, 0.68], rim: [0.45, 0.28, 0.16], bloom: [0.4, 0.84], led: 1.6,
+          fog: '#7a5868', fogN: 220, fogF: 800, exp: 0.95, env: 0.9, lamps: 3.5, glow: 0.55, shafts: 0.035, crowd: [0.95, 0.78, 0.68], rim: [0.45, 0.28, 0.16], bloom: [0.4, 0.84], led: 1.6, grass: [0.78, 0.8, 0.74],
           grade: { sat: 1.12, con: 1.08, low: [0.95, 0.98, 1.08], high: [1.06, 1.0, 0.92], vig: 0.34 },
         },
         night: {
           top: '#02040c', hor: '#16223e', ground: '#0a0d14', sunCol: [0.0, 0.0, 0.0], cloud: 0.35, cloudCol: '#1d2638', cloudShade: '#0b0f18', stars: 1, disc: 0,
           sun: ['#f2f6ff', 2.5], sunOff: [-75, 105, 85], fill: ['#e6eeff', 1.15], fillOff: [85, 70, -80], hemi: ['#8fa6d6', '#1a2a1a', 0.18],
-          fog: '#0a1022', fogN: 200, fogF: 700, exp: 1.0, env: 0.7, lamps: 8, glow: 1, shafts: 0.06, crowd: [0.78, 0.8, 0.9], rim: [0.3, 0.32, 0.38], bloom: [0.55, 0.8], led: 2.0,
+          fog: '#0a1022', fogN: 200, fogF: 700, exp: 1.0, env: 0.7, lamps: 8, glow: 1, shafts: 0.06, crowd: [0.55, 0.58, 0.68], rim: [0.3, 0.32, 0.38], bloom: [0.55, 0.8], led: 2.0, grass: [0.74, 0.78, 0.74],
           grade: { sat: 1.12, con: 1.1, low: [0.94, 0.98, 1.1], high: [1.04, 1.02, 0.97], vig: 0.38 },
         },
       }[tod];
@@ -651,7 +779,7 @@
       setLin(this.hemi.color, P.hemi[0]); mixC(this.hemi.color, '#c4ccd8', w * 0.6);
       setLin(this.hemi.groundColor, P.hemi[1]); this.hemi.intensity = P.hemi[2] * (1 + 0.6 * w);
       setLin(this.scene.fog.color, P.fog); mixC(this.scene.fog.color, night ? '#1a2130' : dusk ? '#4a4852' : '#8a939e', w * 0.85);
-      this.scene.fog.near = P.fogN * (1 - 0.88 * w); this.scene.fog.far = P.fogF * (1 - 0.62 * w);
+      this.scene.fog.near = P.fogN * (1 - 0.55 * w); this.scene.fog.far = P.fogF * (1 - 0.5 * w); // haze on the far stands, the turf stays green
       this.gl.toneMappingExposure = P.exp * (1 - (night ? 0 : 0.06) * w);
       this.rimU.value.setRGB(...P.rim);
       this.envIntensity = P.env * (1 + 0.35 * w);
@@ -663,10 +791,13 @@
       const shafts = P.shafts + w * (night ? 0.07 : 0.03);
       for (const sh of this.shafts || []) { sh.material.uniforms.uOp.value = shafts; sh.visible = shafts > 0 && this.quality !== 'low'; }
       if (this.crowdU) this.crowdU.uLight.value.setRGB(...P.crowd).multiplyScalar(1 - 0.18 * w);
+      // under floodlights the bowl only gets spill light: the lit pitch is the brightest thing in the frame
+      for (const m of this.standMats || []) m.color.setScalar(night ? 0.5 : dusk ? 0.85 : 1);
+      this.floodShadowK = night ? 0.26 : dusk ? 0.1 : 0;
       if (this.ledMat) this.ledMat.color.setScalar(P.led);
       if (this.screenMat) this.screenMat.color.setScalar(P.led * 0.9);
       if (this.vipMat) this.vipMat.color.setScalar(tod === 'day' ? 0.6 + w * 0.5 : dusk ? 1.4 : 2.2);
-      if (this.pitchU) this.pitchU.uWet.value = w;
+      if (this.pitchU) { this.pitchU.uWet.value = w; this.pitchU.uGrass.value.set(...(P.grass || [1, 1, 1])); }
       if (this.rainU) {
         // streak colour: lit by the sky by day, by the floodlights at night
         setLin(this.rainU.uColor.value, night ? '#cfd9ee' : dusk ? '#d8d2d0' : '#e4e9f0');
@@ -681,15 +812,49 @@
         gu.uSat.value = G.sat * (1 - 0.16 * w); gu.uCon.value = G.con * (1 - 0.03 * w); gu.uVig.value = G.vig + 0.06 * w;
         gu.uLow.value.set(...G.low).lerp(this._v.set(0.93, 0.98, 1.08), w * 0.6); gu.uHigh.value.set(...G.high).lerp(this._v.set(0.98, 1.0, 1.03), w * 0.6);
       }
+      // static shadow cascade: stands and roofs from the sun (not under floodlights; softer and fainter under cloud)
+      if (this.stadU) {
+        this.stadU.uStadK.value = night ? 0 : 1 - 0.75 * w;
+        this.stadU.uStadSun.value = this.sun.intensity / (this.sun.intensity + this.fill.intensity);
+        this.stadU.uStadSoft.value = (1.2 + 3 * w) / 2048;
+      }
       // regenerate the reflection environment (only when the light really changed)
       if (regenEnv) {
+        if (this.stadU && !night) this.bakeStadShadow();
         const old = this.envRT;
-        this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 200);
+        this.envRT = this.quality === 'low' ? this.pmrem.fromScene(this.envScene, 0.02, 0.1, 200) : this.captureEnv() || this.pmrem.fromScene(this.envScene, 0.02, 0.1, 200);
         this.scene.environment = this.envRT.texture;
         if (old) old.dispose();
         this.envWet = w;
       }
       this.scene.traverse((m) => { if (m.material && m.material.isMeshStandardMaterial) m.material.envMapIntensity = (m.material.userData.envK || 1) * this.envIntensity * (m.material.userData.wetEnv ? 1 + w * m.material.userData.wetEnv : 1); });
+    }
+
+    // image-based light from the real stadium: a cube capture from above the centre spot (stands, crowd, roofs, floodlights, sky),
+    // prefiltered with PMREM. Players, ball and weather are hidden during the capture. Linear HDR (no tone mapping) so the
+    // floodlights stay bright in the reflections.
+    captureEnv() {
+      try {
+        const gl = this.gl;
+        if (!this.cubeRT) {
+          this.cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, generateMipmaps: false, minFilter: THREE.LinearFilter });
+          this.cubeCam = new THREE.CubeCamera(0.5, 1500, this.cubeRT);
+          this.cubeCam.position.set(60, 8, 35);
+        }
+        const hide = [];
+        const off = (o) => { if (o && o.visible) { o.visible = false; hide.push(o); } };
+        for (const r of this.rigs || []) off(r.root);
+        off(this.ballMesh); off(this.rain); off(this.splash); off(this.floodSh); off(this.tunnel);
+        for (const sh of this.shafts || []) off(sh);
+        this.sky.position.copy(this.cubeCam.position);
+        this.cubeCam.updateMatrixWorld(true);
+        const tm = gl.toneMapping, sm = gl.shadowMap.autoUpdate;
+        gl.toneMapping = THREE.NoToneMapping; gl.shadowMap.autoUpdate = false;
+        this.cubeCam.update(gl, this.scene);
+        gl.toneMapping = tm; gl.shadowMap.autoUpdate = sm;
+        for (const o of hide) o.visible = true;
+        return this.pmrem.fromCubemap(this.cubeRT.texture);
+      } catch (e) { console.warn('env capture failed', e); return null; }
     }
 
     buildGround() {
@@ -723,14 +888,14 @@
         ctx.putImageData(im, 0, 0);
       }, true);
       det.wrapS = det.wrapT = THREE.RepeatWrapping; det.anisotropy = this.maxAniso;
-      this.pitchU = { uDetail: { value: det }, uMow: { value: 0.11 }, uWet: { value: 0 } };
+      this.pitchU = { uDetail: { value: det }, uMow: { value: 0.16 }, uWet: { value: 0 }, uGrass: { value: new THREE.Vector3(1, 1, 1) } };
       const pm = std({ map: this.pitchTex, roughness: 0.88 });
       pm.userData.envK = 0.6; pm.userData.wetEnv = 1.6;
       pm.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.pitchU);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;\nuniform sampler2D uDetail;\nuniform float uMow, uWet;')
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;\nuniform sampler2D uDetail;\nuniform float uMow, uWet; uniform vec3 uGrass;')
           .replace('#include <map_fragment>', [
             'vec4 texelColor = mapTexelToLinear(texture2D(map, vUv));',
             'float lineK = smoothstep(0.35, 0.7, min(texelColor.r, min(texelColor.g, texelColor.b)));',
@@ -744,7 +909,7 @@
             'float band = mod(floor((vPW.x + 10.0) / 5.0), 2.0) * 2.0 - 1.0;',
             'float mow = 1.0 + uMow * band * clamp(V.z * 1.4, -1.0, 1.0);',
             'float clump = 0.93 + 0.14 * dA.b;',
-            'vec3 grass = texelColor.rgb * grain * patchK * mow * clump;',
+            'vec3 grass = texelColor.rgb * grain * patchK * mow * clump * uGrass;',
             'grass *= mix(vec3(1.0), vec3(1.06, 1.03, 0.85), smoothstep(0.55, 0.85, dB.b) * 0.5);',
             'diffuseColor.rgb *= mix(grass, texelColor.rgb * (0.9 + 0.1 * dA.r), lineK);',
             // rain: darker, glossier turf with standing water in the low patches
@@ -752,7 +917,9 @@
             'diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.72, 0.68), uWet) * (1.0 - 0.18 * puddle);',
           ].join('\n'))
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness - lineK * 0.15 + (dA.r - 0.5) * 0.1, 0.6 - 0.22 * puddle + (dA.r - 0.5) * 0.12, uWet);')
-          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= mix(1.0, 0.35, uWet);\nreflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * (1.0 + uWet * 0.7 + puddle * 1.2), vec3(0.22));');
+          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= mix(1.0, 0.35, uWet);\n' +
+            // grass blades shadow each other: grazing-angle (Fresnel) sky reflection stays weak except on standing water
+            'reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * (0.3 + uWet * 0.25 + puddle * 1.6), vec3(0.05 + 0.17 * puddle));');
       };
       pm.customProgramCacheKey = () => 'rugby-pitch';
       const pitch = new THREE.Mesh(new THREE.PlaneGeometry(this.PX1 - this.PX0, this.PY1 - this.PY0), pm);
@@ -784,10 +951,10 @@
       const X = (x) => (x - this.PX0) * sx, Y = (y) => (y - this.PY0) * sy;
       const rand = rng(11);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = '#2f6a2a'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#2b5d27'; ctx.fillRect(0, 0, W, H);
       // baked mowing (the shader adds the view-dependent part)
       for (let x = -10, i = 0; x < 130; x += 5, i++) {
-        ctx.fillStyle = i % 2 ? 'rgba(220,255,170,0.05)' : 'rgba(0,30,0,0.06)';
+        ctx.fillStyle = i % 2 ? 'rgba(220,255,190,0.06)' : 'rgba(0,30,10,0.08)';
         ctx.fillRect(X(x), 0, 5 * sx + 1, H);
       }
       for (let y = -10, i = 0; y < 80; y += 10, i++) if (i % 2) { ctx.fillStyle = 'rgba(255,255,255,0.022)'; ctx.fillRect(0, Y(y), W, 10 * sy); }
@@ -909,7 +1076,8 @@
     }
 
     buildStadium() {
-      const S = this.scene, M = new Merger(), P = new Merger(), rand = rng(1234);
+      const S = this.scene, P = new Merger(), rand = rng(1234), MAIN = new Merger(), NEAR_ROOF = new Merger();
+      let M = MAIN; // the near stand's roof goes in its own meshes: the gantry camera sits under it and hides it (layer 3)
       const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
       const mat4 = (x, y, z, ry = 0, rx = 0, rz = 0) => new THREE.Matrix4().compose(v3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), v3(1, 1, 1));
       const box = (key, w, h, d, m, color) => M.add(key, new THREE.BoxGeometry(w, h, d), m, color);
@@ -1034,7 +1202,7 @@
         box('mat', len, 0.4, 1.4, base.clone().multiply(mat4(0, vipY + 1.5, t1.back - 0.5)), '#d8dbe2');
         this.fasciaMs.push([len, 0.75, mat4(0, t1.top - 0.2, t1.back + 0.2).premultiply(base)]);
         const t2 = terrace(base, len, 15, 0.56, 0.85, vipY + 1.9, t1.back - 1.3, { vom: [-33, 0, 33], vr0: 2, vr1: 6, tint: '#e9ecf4' });
-        box('mat', len, t2.top + 3, 0.6, base.clone().multiply(mat4(0, (t2.top + 3) / 2, t2.back - 0.5)), '#20252f');
+        box('mat', len, t2.top + 6.6, 0.6, base.clone().multiply(mat4(0, (t2.top + 6.6) / 2, t2.back - 0.5)), '#20252f'); // back wall up to the roof (no sun slot)
         const ry = t2.top + 6;
         roof(base, len, ry, 3, t2.back - 1, true);
         this.fasciaMs.push([len + 6, 1.6, mat4(0, ry + 0.1, 3.05).premultiply(base)]);
@@ -1045,8 +1213,9 @@
         const base = standBase(60, 78.6, Math.PI), len = 152;
         const t = terrace(base, len, 10, 0.42, 0.85, 1.4, 0, { vom: [-36, 0, 36], vr0: 3, vr1: 7, tint: '#e9ecf4' });
         box('mat', len, 1.7, 0.35, base.clone().multiply(mat4(0, 0.85, 0.2)), '#11182a');
-        box('mat', len, t.top + 2.5, 0.6, base.clone().multiply(mat4(0, (t.top + 2.5) / 2, t.back - 0.3)), '#20252f');
-        roof(base, len, t.top + 5.2, 1.5, t.back - 0.6, true);
+        M = NEAR_ROOF;
+        box('mat', len, t.top + 6, 0.6, base.clone().multiply(mat4(0, (t.top + 6) / 2, t.back - 0.3)), '#20252f');
+        roof(base, len, t.top + 5.2, 1.5, t.back - 0.6, true); M = MAIN;
       }
       // ---- end stands with roofs and big screens ----
       this.screens = [];
@@ -1054,7 +1223,7 @@
         const base = standBase(cx, 35, rot), len = 94;
         const t = terrace(base, len, 16, 0.5, 0.85, 1.4, 0, { vom: [-30, 30], vr0: 4, vr1: 9, tint: '#e9ecf4' });
         box('mat', len, 1.7, 0.35, base.clone().multiply(mat4(0, 0.85, 0.2)), '#11182a');
-        box('mat', len, t.top + 2.5, 0.6, base.clone().multiply(mat4(0, (t.top + 2.5) / 2, t.back - 0.3)), '#20252f');
+        box('mat', len, t.top + 6, 0.6, base.clone().multiply(mat4(0, (t.top + 6) / 2, t.back - 0.3)), '#20252f');
         roof(base, len, t.top + 5.5, 2, t.back - 0.6, true);
         this.fasciaMs.push([len + 6, 1.3, mat4(0, t.top + 5.55, 2.05).premultiply(base)]);
         // screen hangs under the roof's front edge, off-centre so it never hides the posts
@@ -1081,7 +1250,7 @@
       const shaftMat = () => new THREE.ShaderMaterial({
         uniforms: { uOp: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
         vertexShader: 'varying float vK; varying vec3 vN; varying vec3 vV; void main() { vK = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
-        fragmentShader: 'uniform float uOp; varying float vK; varying vec3 vN; varying vec3 vV; void main() { float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1.0, 0.97, 0.9) * uOp * pow(vK, 1.5) * f * f, 1.0); }',
+        fragmentShader: 'uniform float uOp; varying float vK; varying vec3 vN; varying vec3 vV; void main() { float f = abs(dot(vN, vV)) * inversesqrt(max(dot(vN, vN) * dot(vV, vV), 1e-8)); float k = clamp(vK, 0.0, 1.0); gl_FragColor = vec4(vec3(1.0, 0.97, 0.9) * (uOp * k * sqrt(k) * f * f), 1.0); }',
       });
       const I = new THREE.Matrix4();
       for (const [x, z] of [[-26, -38], [146, -38], [-26, 108], [146, 108]]) {
@@ -1242,14 +1411,19 @@
         glass: new THREE.MeshStandardMaterial({ color: lin('#9fc4e8'), roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }),
         led: this.ledMat, lamp: this.lampMat, roofLamp: this.roofLampMat, vip: this.vipMat,
       };
-      for (const key of Object.keys(M.parts)) {
-        const geo = M.geometry(key);
-        if (!geo) continue;
-        const mesh = new THREE.Mesh(geo, mats[key]);
-        mesh.matrixAutoUpdate = false;
-        if (key === 'mat' || key === 'metal') mesh.receiveShadow = true;
-        S.add(mesh);
+      this.standMats = [mats.mat, mats.metal, mats.seats];
+      for (const MM of [MAIN, NEAR_ROOF]) {
+        for (const key of Object.keys(MM.parts)) {
+          const geo = MM.geometry(key);
+          if (!geo) continue;
+          const mesh = new THREE.Mesh(geo, mats[key]);
+          mesh.matrixAutoUpdate = false;
+          if (key === 'mat' || key === 'metal') mesh.receiveShadow = true;
+          if (MM === NEAR_ROOF) mesh.layers.set(3);
+          S.add(mesh);
+        }
       }
+      this.camera.layers.enable(3);
       const pg = P.geometry('p');
       this.boxPeople = new THREE.Mesh(pg, mats.mat); this.boxPeople.matrixAutoUpdate = false; S.add(this.boxPeople);
       // fascia ribbons (roof edges, main-stand balcony): scrolling LED
@@ -1797,6 +1971,48 @@
         if (this.athletes) { try { r = this.buildAthleteRig(); } catch (e) { console.warn('athlete rig failed, using the procedural one', e); this.athletes = false; } }
         this.rigs.push(r || this.buildRig());
       }
+    }
+
+    // floodlit nights: each player throws a faint shadow away from every pylon (the four-way shadow star of a night match);
+    // the sun stand-in still casts the main real-time shadow. One instanced draw of soft elongated decals.
+    buildFloodShadows() {
+      const tex = canvasTex(128, 32, (ctx, w, h) => {
+        const gr = ctx.createLinearGradient(0, 0, w, 0);
+        gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'destination-in';
+        const v = ctx.createLinearGradient(0, 0, 0, h);
+        v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.5, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
+      }, true);
+      const geo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0).rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0x000000, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, fog: false });
+      this.floodPylons = [[-26, -38], [146, -38], [-26, 108], [146, 108]];
+      this.floodSh = new THREE.InstancedMesh(geo, mat, 14 * 4);
+      this.floodSh.frustumCulled = false; this.floodSh.renderOrder = 1; this.floodSh.visible = false;
+      this.scene.add(this.floodSh);
+      this.floodShadowK = 0;
+    }
+    updateFloodShadows(g) {
+      const m = this.floodSh; if (!m) return;
+      const k = this.floodShadowK * (1 - 0.5 * (this.wetK || 0));
+      m.visible = k > 0.01 && this.quality !== 'low';
+      if (!m.visible) return;
+      m.material.opacity = k;
+      const M4 = this._m4 || (this._m4 = new THREE.Matrix4()), q = this._q || (this._q = new THREE.Quaternion()), sc = this._sc || (this._sc = new THREE.Vector3()), up = this._up || (this._up = new THREE.Vector3(0, 1, 0));
+      let n = 0;
+      for (const p of g.players) {
+        const r = this.rigs[p.id]; if (!r || !r.root.visible) continue;
+        const x = r.root.position.x, z = r.root.position.z, tall = p.down > 0 || p.dive > 0 ? 0.6 : 1.9;
+        for (const [lx, lz] of this.floodPylons) {
+          const dx = x - lx, dz = z - lz, d = Math.hypot(dx, dz) || 1, L = tall * PS * d / 48;
+          q.setFromAxisAngle(up, Math.atan2(-dz, dx));
+          M4.compose(this._v3.set(x, 0.02, z), q, sc.set(L, 1, 0.62));
+          m.setMatrixAt(n++, M4);
+        }
+      }
+      m.count = n;
+      m.instanceMatrix.needsUpdate = true;
     }
 
     // standard PBR material; the per-vertex slot picks the colour/roughness (skin, kit, hair, boots...)
@@ -2523,13 +2739,49 @@
       this.updateFireworks(dt);
       this.updatePyro(g, dt);
       this.updateStadium(g, dt);
+      this.updateFloodShadows(g);
+      this.patchStadAll();
       this.sky.position.copy(this.camera.position);
       this.skyU.uTime.value = this.time;
       if (this.usePost()) {
+        this.updateDof(dt);
         this.post.grade.uniforms.uTime.value = this.time;
         this.post.comp.render(dt);
       } else this.gl.render(this.scene, this.camera);
       this.drawOverlay(g, dt, ui);
+    }
+
+    // depth of field: on for replays, kick-off / try cinematics and the walk-out, eased in and out; focus on what the camera looks at
+    updateDof(dt) {
+      const P = this.post, U = P.dof.uniforms;
+      const want = this.replayCam || this.cine || this.walk ? 1 : 0;
+      this.dofK = this.snap ? want : lerp(this.dofK || 0, want, 1 - Math.exp(-(dt || 0) * 4));
+      if (this.dofK < 0.02) { P.dof.enabled = false; return; }
+      const W = Math.max(2, Math.floor(this.w * this.dpr / 2)), H = Math.max(2, Math.floor(this.h * this.dpr / 2));
+      if (!this.depthRT) {
+        this.depthRT = new THREE.WebGLRenderTarget(W, H, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, stencilBuffer: false });
+        this.depthRT.depthTexture = new THREE.DepthTexture(W, H); this.depthRT.depthTexture.type = THREE.UnsignedIntType;
+      } else if (this.depthRT.width !== W || this.depthRT.height !== H) this.depthRT.setSize(W, H);
+      // depth pre-pass of the opaque scene (transparent cards, sprites, rain and lines are skipped)
+      const gl = this.gl, hidden = [];
+      this.scene.traverseVisible((o) => {
+        if (o.isSprite || o.isPoints || o.isLine || (o.material && !Array.isArray(o.material) && o.material.transparent)) { o.visible = false; hidden.push(o); }
+      });
+      const prevRT = gl.getRenderTarget(), sm = gl.shadowMap.autoUpdate;
+      gl.shadowMap.autoUpdate = false;
+
+      gl.setRenderTarget(this.depthRT); gl.clear(true, true, false);
+      gl.render(this.scene, this.camera);
+
+      gl.setRenderTarget(prevRT); gl.shadowMap.autoUpdate = sm;
+      for (const o of hidden) o.visible = true;
+      U.tDepth.value = this.depthRT.depthTexture;
+      U.uNear.value = this.camera.near; U.uFar.value = this.camera.far;
+      U.uFocus.value = this.camera.position.distanceTo(this.camLook);
+      U.uAperture.value = (this.walk ? 1.4 : 1.1) * this.dofK;
+      U.uRes.value.set(this.w * this.dpr, this.h * this.dpr);
+      U.uMaxBlur.value = 0.008 * this.h * this.dpr;
+      P.dof.enabled = true;
     }
 
     // ================= tunnel walk-out: pre-match cinematic (main.js plays it before the line-up card) =================
@@ -2677,6 +2929,7 @@
       if (Math.abs(c.fov - fov) > 0.01) { c.fov = fov; c.updateProjectionMatrix(); }
       this.fovK = fov / this.baseFov;
       c.position.copy(pos); c.lookAt(look);
+      if (c.position.z > 74 && c.position.y > 8) c.layers.disable(3); else c.layers.enable(3);
       this.camPos.copy(pos); this.camLook.copy(look);
       const sx = Math.round(look.x / 0.5) * 0.5, sz = Math.round(look.z / 0.5) * 0.5;
       this.sun.target.position.set(sx, 0, sz); this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
@@ -2911,9 +3164,16 @@
       if (halfW * 2 > 130) cx = 60;
       const cy = clamp(this.cam.y * 0.8 + 35 * 0.2, 6, 64) + (portrait ? 5 : 0); // portrait: keep play above the touch controls
       const preset = this.menuMode || this.replayCam ? null : this.camMode;
-      const el = (portrait ? 40 : this.menuMode ? 26 : this.replayCam ? 15 : preset === 'close' ? 23 : preset === 'high' ? 45 : 30) * DEG;
+      // TV main camera (see docs/GRAPHICS.md): low in the main stand (UEFA: 12-15 deg to the centre spot), so the far stand and the
+      // sky sit in the top of the frame; it rides a rail only part of the way and pans/zooms for the rest, so the lines converge
+      // like a real broadcast instead of a top-down tracking shot. 'high' keeps the old tactical view.
+      const el = (portrait ? 40 : this.menuMode ? 17 : this.replayCam ? 15 : preset === 'close' ? 15 : preset === 'high' ? 40 : 19) * DEG;
       const look = this._v.set(cx, 0.6, cy);
-      const pos = this._v2.set(cx, Math.sin(el) * D, cy + Math.cos(el) * D);
+      const track = portrait || preset === 'high' ? 1 : this.menuMode ? 0.4 : 0.55;
+      const Dh = Math.cos(el) * D, camY = Math.sin(el) * D;
+      let fovK = 1;
+      const yaw = Math.atan2((60 + (cx - 60) * track) - cx, Dh + (70 - cy) * 0.6);
+      const pos = this._v2.set(cx + Math.sin(yaw) * Dh, camY, cy + Math.cos(yaw) * Dh);
       // portrait (phones): camera behind our own try line, so we attack up the screen
       this.rotated = portrait && !this.menuMode && !this.replayCam ? (g.autopilot ? 1 : g.dir(0)) : 0;
       if (this.rotated) {
@@ -2922,7 +3182,6 @@
         look.set(px + ad * 7, 0.6, py);
         pos.set(px + ad * 7 - ad * Math.cos(el) * D, Math.sin(el) * D, py);
       }
-      let fovK = 1;
       const live = !this.menuMode && !this.replayCam && !g.autopilot;
       this.cine = false;
       if (this.replayCam) {
@@ -2980,6 +3239,8 @@
       }
       // debug: free camera {pos:[x,y,z], look:[x,y,z], fov} in three.js coordinates
       if (this.debugCam) { pos.set(...this.debugCam.pos); look.set(...this.debugCam.look); fovK = (this.debugCam.fov || this.baseFov) / this.baseFov; this.snap = true; }
+      // low cameras never end up inside the near stand; the high gantry sits under its roof, which it doesn't draw (layer 3)
+      if (!this.debugCam && !this.rotated && pos.y < 8) pos.z = Math.min(pos.z, 75.5);
       // a touch of operator drift so the shot never feels locked off
       const t = this.time, drift = this.debugCam ? 0 : this.menuMode ? 0.5 : 0.18;
       pos.x += (Math.sin(t * 0.37) + Math.sin(t * 0.91 + 1.3) * 0.4) * drift;
@@ -2999,6 +3260,7 @@
         c.position.add(this._v2.set((Math.sin(t2 * 1.3) + Math.sin(t2 * 2.7 + 1)) * 0.22 * tr, (Math.sin(t2 * 1.9 + 2) + Math.sin(t2 * 3.3)) * 0.18 * tr, Math.sin(t2 * 1.1 + 4) * 0.15 * tr));
       }
       c.lookAt(this.camLook);
+      if (c.position.z > 74 && c.position.y > 8) c.layers.disable(3); else c.layers.enable(3);
       // keep the shadow frustum centred on what we see (snapped to texels so shadows don't shimmer)
       const sx = Math.round(this.camLook.x / 0.5) * 0.5, sz = Math.round(this.camLook.z / 0.5) * 0.5;
       this.sun.target.position.set(sx, 0, sz);

@@ -1,6 +1,6 @@
 // Card upgrades: each owned card can be raised up to level 5 (+1 OVR and +1 on every stat per level, capped at 99).
-// A level costs credits plus one of: a full training-XP bar (earned by playing matches in My Club's starting seven)
-// or a duplicate copy of the card. Stored in Save.data.cardLv = { cardId: { lv, xp } }.
+// A level costs credits plus a full training-XP bar (earned by playing matches in My Club's starting seven).
+// Duplicates are refunded in credits when a pack opens (R.DUPE_REFUND). Stored in Save.data.cardLv = { cardId: { lv, xp } }.
 // No DOM; node-loadable (needs Rugby.cardById / Rugby.Save at call time).
 (function (root) {
   'use strict';
@@ -31,17 +31,16 @@
     if (!card || !copies(id)) return { owned: false };
     const max = s.lv >= MAX || card.ovr + s.lv >= 99;
     const price = cost(card, s.lv);
-    return { owned: true, lv: s.lv, xp: s.xp, need: need(s.lv), max, price, credits: R.Save.credits >= price, viaXP: !max && s.xp >= need(s.lv), viaDupe: !max && copies(id) > 1 };
+    return { owned: true, lv: s.lv, xp: s.xp, need: need(s.lv), max, price, credits: R.Save.credits >= price, viaXP: !max && s.xp >= need(s.lv) };
   }
-  // raise a card one level; via = 'xp' | 'dupe'. Returns the new level or 0 when not possible.
+  // raise a card one level with training XP (duplicates are refunded in credits, not used here). Returns the new level or 0 when not possible.
   function upgrade(id, via) {
     const c = check(id);
     if (!c.owned || c.max || !c.credits) return 0;
-    if (via === 'xp' ? !c.viaXP : !c.viaDupe) return 0;
+    if (via !== 'xp' || !c.viaXP) return 0;
     const s = Object.assign({ lv: 0, xp: 0 }, state(id));
     if (!R.Save.spend(c.price)) return 0;
-    if (via === 'xp') s.xp -= need(s.lv);
-    else R.Save.data.cards[id] = copies(id) - 1;
+    s.xp -= need(s.lv);
     s.lv++;
     if (s.lv >= MAX) s.xp = 0;
     store()[id] = s;
@@ -88,7 +87,7 @@
   // cards with a level-up ready (for badges)
   function ready() {
     if (!R.Save) return [];
-    return Object.keys(R.Save.data.cards).filter((id) => { const c = check(id); return c.owned && !c.max && (c.viaXP || c.viaDupe); });
+    return Object.keys(R.Save.data.cards).filter((id) => { const c = check(id); return c.owned && !c.max && c.viaXP; });
   }
 
   R.Upgrade = { MAX, need, cost, state, level, apply, check, upgrade, xpFor, award, awardMatch, idFor, ready };

@@ -20,13 +20,14 @@ const id = bronze.id;
 ok(!U.check(id).owned, 'unowned card cannot be upgraded');
 data.cards[id] = 1;
 let k = U.check(id);
-ok(k.owned && k.lv === 0 && !k.viaXP && !k.viaDupe, 'fresh card: no material');
+ok(k.owned && k.lv === 0 && !k.viaXP, 'fresh card: no material');
 ok(U.upgrade(id, 'xp') === 0 && U.upgrade(id, 'dupe') === 0, 'no upgrade without material');
 
-// duplicate route
+// duplicates are not upgrade material
 data.cards[id] = 3; data.credits = 10000;
-ok(U.upgrade(id, 'dupe') === 1, 'duplicate + credits → level 1');
-ok(data.cards[id] === 2, 'a copy is consumed');
+ok(U.upgrade(id, 'dupe') === 0 && data.cards[id] === 3, 'duplicates cannot be spent on upgrades');
+data.cardLv[id] = { lv: 0, xp: U.need(0) };
+ok(U.upgrade(id, 'xp') === 1, 'XP + credits → level 1');
 ok(data.credits === 10000 - U.cost(bronze, 0), 'credits charged');
 const up = R.ownedCard(id);
 ok(up.ovr === bronze.ovr + 1 && up.pac === Math.min(99, bronze.pac + 1) && up.lv === 1, '+1 OVR and +1 on stats');
@@ -42,10 +43,10 @@ ok(U.upgrade(id, 'xp') === 2 && U.state(id).xp === 0, 'XP bar → level 2, bar s
 
 // cap
 data.cards[id] = 10;
-while (U.upgrade(id, 'dupe')) { /* climb */ }
+while (true) { data.cardLv[id].xp = U.need(U.level(id)); if (!U.upgrade(id, 'xp')) break; }
 ok(U.level(id) === U.MAX && U.check(id).max, `capped at level ${U.MAX}`);
 ok(R.ownedCard(id).ovr === bronze.ovr + U.MAX, 'OVR at cap');
-ok(U.upgrade(id, 'dupe') === 0, 'no upgrade past the cap');
+data.cardLv[id].xp = 99999; ok(U.upgrade(id, 'xp') === 0, 'no upgrade past the cap');
 
 // stats never pass 99
 const star = R.CARD_POOL.filter((c) => c.rarity !== 'icon').sort((a, b) => b.ovr - a.ovr)[0];

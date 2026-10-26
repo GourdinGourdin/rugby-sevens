@@ -36,7 +36,7 @@
     { id: 'gold', name: 'Gold Pack', price: 180, cards: 5, odds: { bronze: 0.15, silver: 0.5, gold: 0.33, icon: 0.02 }, guarantee: 'gold', blurb: '5 players · 1 gold guaranteed · icon chance' },
     { id: 'icon', name: 'Icon Pack', price: 450, cards: 3, odds: { silver: 0.2, gold: 0.8 }, guarantee: 'icon', blurb: '3 players · 1 icon legend guaranteed' },
   ];
-  R.DUPE_REFUND = { bronze: 8, silver: 15, gold: 35, icon: 120 };
+  R.DUPE_REFUND = { bronze: 12, silver: 30, gold: 70, icon: 180 };
 
   const rank = (r) => R.RARITIES.indexOf(r);
   function pickRarity(odds, rnd) {

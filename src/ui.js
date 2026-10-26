@@ -225,7 +225,6 @@
       ? `<div class="cd-maxed">Fully upgraded · level ${lv} · +${lv} on every stat</div>`
       : `<div class="cd-opts">
           ${opt('xp', 'Train up', `Uses ${k.need} training XP`, k.viaXP && k.credits, !k.viaXP ? `${k.need - k.xp} more XP needed` : 'Not enough credits')}
-          ${opt('dupe', 'Use a duplicate', `${copies - 1} spare cop${copies - 1 === 1 ? 'y' : 'ies'}`, k.viaDupe && k.credits, !k.viaDupe ? 'No spare copy: find one in packs' : 'Not enough credits')}
         </div>`;
     return `<div class="cd" role="dialog" aria-modal="true" aria-label="${esc(base.name)}">
       <button class="cd-x" data-cd="close" aria-label="Close">×</button>

@@ -101,59 +101,30 @@
 
   // ---------- packs ----------
   function renderPacks() {
-    $('packShelf').innerHTML = R.PACKS.map((p) => `<div class="pack">
-      <div class="pack-art ${p.id}"><div class="pk-ball"></div><div class="pk-title">${p.name.replace(' ', '<br>')}</div></div>
-      <div class="pack-info"><h4>${p.name}</h4><p>${p.blurb}</p></div>
-      <button class="btn" data-buy="${p.id}" ${R.Save.credits < p.price ? 'disabled' : ''}><i class="coin"></i>${p.price}</button></div>`).join('');
+    $('packShelf').innerHTML = R.Packs.shelfHTML(R.Save.credits);
   }
   function buy(id) {
     const pack = R.PACKS.find((p) => p.id === id);
-    if (!R.Save.spend(pack.price)) { ctx.audio.play('error'); toast('Not enough credits — win matches to earn more'); return; }
+    if (!R.Save.spend(pack.price)) {
+      ctx.audio.play('error'); toast('Not enough credits — win matches to earn more');
+      const it = document.querySelector(`.pk-item[data-buy="${id}"]`);
+      if (it) { it.classList.remove('shake'); void it.offsetWidth; it.classList.add('shake'); }
+      return;
+    }
     ctx.audio.play('buy');
-    refresh();
     const cards = R.openPack(id);
     const results = cards.map((c) => ({ card: c, isNew: R.Save.addCard(c.id) }));
     R.Save.set('packsOpened', R.Save.data.packsOpened + 1);
-    openingFlow(pack, results);
-  }
-  function openingFlow(pack, results) {
-    const stage = $('openingStage');
-    $('opening').classList.remove('hidden');
-    $('revealAll').classList.add('hidden'); $('openingDone').classList.add('hidden');
-    stage.innerHTML = `<div class="big-pack pack"><div class="pack-art ${pack.id}"><div class="pk-ball"></div><div class="pk-title">${pack.name.replace(' ', '<br>')}</div></div></div><div class="tap-hint">Click the pack to open it</div>`;
-    ctx.audio.play('pack_shake');
-    const bp = stage.querySelector('.big-pack');
-    bp.onclick = () => {
-      bp.classList.add('burst'); bp.onclick = null;
-      ctx.audio.play('card_flip');
-      setTimeout(() => dealCards(results), 520);
-    };
-  }
-  function dealCards(results) {
-    const stage = $('openingStage');
-    let refund = 0, flipped = 0;
-    stage.innerHTML = results.map((r, i) => `<div class="flip" data-i="${i}" style="animation-delay:${i * 0.12}s">
-      <div class="back r-${r.card.rarity}${r.card.ovr >= R.Cards.WALKOUT_MIN ? ' r-walkout' : ''}"><span>R7</span></div>${cardHTML(r.card, r.isNew ? '<div class="badge">NEW</div>' : `<div class="badge dupe">+${R.DUPE_REFUND[r.card.rarity]} ◉</div>`)}</div>`).join('') + `<div class="tap-hint summary" id="openSummary">Click the cards to reveal them</div>`;
-    $('revealAll').classList.remove('hidden');
-    let busy = false;
-    const flipOne = async (el) => {
-      if (busy || el.classList.contains('flipped')) return;
-      const r = results[+el.dataset.i];
-      if (r.card.ovr >= R.Cards.WALKOUT_MIN) { busy = true; await R.Cards.walkout(r.card, ctx.audio); busy = false; }
-      el.classList.add('flipped');
-      // flatten after the flip so the card text renders crisp
-      setTimeout(() => { el.classList.add('done'); el.querySelector('.card').classList.add('shine'); }, 650);
-      ctx.audio.play('reveal_' + r.card.rarity);
-      if (!r.isNew) refund += R.DUPE_REFUND[r.card.rarity];
-      if (++flipped === results.length) {
-        if (refund) { R.Save.addCredits(refund); ctx.audio.play('coin'); bumpCredits(); refresh(); }
-        const news = results.filter((x) => x.isNew).length;
-        $('openSummary').textContent = `${news} new player${news === 1 ? '' : 's'}${refund ? ` · duplicates converted into ${refund} credits` : ''}`;
-        $('revealAll').classList.add('hidden'); $('openingDone').classList.remove('hidden');
-      }
-    };
-    for (const el of stage.querySelectorAll('.flip')) el.onclick = () => flipOne(el);
-    $('revealAll').onclick = async () => { for (const el of stage.querySelectorAll('.flip:not(.flipped)')) { await flipOne(el); await new Promise((ok) => setTimeout(ok, 300)); } };
+    const refund = results.reduce((a, r) => a + (r.isNew ? 0 : R.DUPE_REFUND[r.card.rarity]), 0);
+    if (refund) R.Save.addCredits(refund);
+    refresh();
+    R.Packs.open(pack, results, {
+      audio: ctx.audio,
+      canAgain: () => R.Save.credits >= pack.price,
+      onAgain: () => buy(id),
+      onClub: () => show('club'),
+      onDone: () => { renderPacks(); refresh(); bumpCredits(); },
+    });
   }
 
   // ---------- club ----------
@@ -172,7 +143,7 @@
     const rank = (r) => R.RARITIES.indexOf(r);
     const list = owned.filter((c) => clubFilter === 'all' || c.rarity === clubFilter).sort((a, b) => rank(b.rarity) - rank(a.rarity) || b.ovr - a.ovr);
     $('clubCount').textContent = `${owned.length} / ${R.CARD_POOL.length} collected`;
-    $('cardGrid').innerHTML = list.length ? list.map((c) => { const q = R.Save.data.cards[c.id]; return cardHTML(c, q > 1 ? `<span class="qty">×${q}</span>` : ''); }).join('')
+    $('cardGrid').innerHTML = list.length ? list.map((c) => { const q = R.Save.data.cards[c.id]; return R.Cards.html(c, q > 1 ? `<span class="qty">×${q}</span>` : '', { flippable: true }); }).join('')
       : `<div class="empty">No players here yet. Open packs in the store!</div>`;
   }
 
@@ -221,7 +192,7 @@
       };
       syncMatchSettings();
       $('packShelf').addEventListener('click', (e) => { const b = e.target.closest('[data-buy]'); if (b) buy(b.dataset.buy); });
-      $('openingDone').onclick = () => { $('opening').classList.add('hidden'); renderPacks(); refresh(); };
+      $('packShelf').addEventListener('keydown', (e) => { const b = e.target.closest('[data-buy]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); buy(b.dataset.buy); } });
       $('clubFilters').addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         for (const x of $('clubFilters').querySelectorAll('button')) x.classList.toggle('on', x === b);

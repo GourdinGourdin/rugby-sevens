@@ -1,4 +1,5 @@
-// FUT-style player cards: flags, club crests, card markup, hover tilt, and the walkout reveal for 86+ players.
+// Player cards: flags, club crests, the card itself (front + flippable back), hover tilt and glare.
+// Pack opening and the walkout live in packs.js.
 (function (root) {
   'use strict';
   const R = root.Rugby;
@@ -46,88 +47,92 @@
   const teamOf = (c) => (c.teamId && R.teamById ? R.teamById(c.teamId) : null);
 
   // ---------- card ----------
-  const STATS = [['pac', 'PAC'], ['pow', 'POW'], ['tac', 'TAC'], ['han', 'HAN'], ['kic', 'KIC']];
-  const photoOf = (c) => (R.PHOTOS || {})[c.name];
-  const silhouette = `<svg class="sil" viewBox="0 0 80 90"><circle cx="40" cy="22" r="15"/><path d="M8 90 Q10 46 40 42 Q70 46 72 90Z"/></svg>`;
-  function tier(c) { return c.rarity === 'icon' ? 'icon' : c.rarity === 'gold' && c.ovr >= 90 ? 'gold elite' : c.rarity; }
-  function html(c, extra = '') {
-    const t = teamOf(c), ph = photoOf(c);
-    const surname = c.name.split(' ').slice(-1)[0].length > 3 ? c.name.replace(/^(\S+)\s+/, '') : c.name;
-    const clubBadge = c.rarity === 'icon' ? `<span class="cf-iconmark">ICON</span>` : t ? crest(t) : '';
-    return `<div class="card ${tier(c)}" style="--c1:${(c.colors || {}).primary || '#555'};--c2:${(c.colors || {}).secondary || '#ddd'}">
-      <div class="cf"><div class="cf-bg"></div>
-        <div class="cf-photo">${ph ? `<img src="${esc(ph)}" alt="" loading="lazy" onerror="this.replaceWith(document.createRange().createContextualFragment('${silhouette.replace(/"/g, '&quot;')}'))">` : silhouette}</div>
-        <div class="cf-left"><div class="cf-ovr">${c.ovr}</div><div class="cf-pos">${esc(c.pos)}</div>${flag(c.nat)}${clubBadge}</div>
-        <div class="cf-name" title="${esc(c.name)}">${esc(surname)}</div>
-        <div class="cf-stats">${STATS.map(([k, l]) => `<div><b>${c[k] ?? '–'}</b><span>${l}</span></div>`).join('')}</div>
-        <div class="cf-glare"></div>
+  const STATS = [['pac', 'PAC', 'Pace'], ['pow', 'POW', 'Power'], ['tac', 'TAC', 'Tackling'], ['han', 'HAN', 'Handling'], ['kic', 'KIC', 'Kicking']];
+  const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  function tier(c) { return c.rarity === 'icon' ? 'icon' : c.rarity === 'gold' && c.ovr >= 90 ? 'elite' : c.rarity; }
+  const TIER_LABEL = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', elite: 'Gold Rare', icon: 'Icon' };
+  function surnameOf(name) { const parts = name.split(' '); return parts.length > 1 && parts[parts.length - 1].length > 2 ? parts.slice(1).join(' ') : name; }
+
+  // stylised player bust in the team's jersey (no photos): silhouette head, shaded torso, kit pattern
+  function bust(c, t) {
+    const icon = c.rarity === 'icon';
+    const p = icon ? '#f5e6b8' : (t && t.colors.primary) || (c.colors && c.colors.primary) || '#556';
+    const s2 = icon ? '#b8891d' : (t && t.colors.secondary) || (c.colors && c.colors.secondary) || '#ddd';
+    const h = hash(c.name), id = 'b' + h.toString(36);
+    const pat = ['band', 'hoops', 'v', 'plain', 'yoke'][h % 5];
+    const hair = ['M33 30 Q35 14 50 13 Q66 14 67 30 Q62 21 50 21 Q38 21 33 30Z', 'M34 27 Q38 15 50 15 Q62 15 66 27 Q60 24 50 24 Q40 24 34 27Z', 'M32 33 Q30 11 50 10 Q71 11 68 33 Q66 20 50 19 Q35 20 32 33Z', ''][(h >> 4) % 4];
+    const stripes = pat === 'hoops' ? [74, 84, 94].map((y) => `<rect x="0" y="${y}" width="100" height="5" fill="${s2}"/>`).join('')
+      : pat === 'band' ? `<rect x="0" y="80" width="100" height="8" fill="${s2}"/>`
+      : pat === 'v' ? `<path d="M30 64 L50 86 L70 64 L64 64 L50 79 L36 64Z" fill="${s2}"/>`
+      : pat === 'yoke' ? `<path d="M0 68 Q50 80 100 68 L100 62 L0 62Z" fill="${s2}"/>` : '';
+    return `<svg viewBox="0 0 100 100" class="rc-bust" aria-hidden="true"><defs>
+      <linearGradient id="${id}k" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".35" stop-color="#000" stop-opacity="0"/><stop offset=".65" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
+      <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f3d"/><stop offset="1" stop-color="#0d1018"/></linearGradient>
+      <radialGradient id="${id}r" cx=".65" cy=".3" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+      <clipPath id="${id}c"><path d="M4 100 Q6 74 22 68 Q34 63 40 60 L60 60 Q66 63 78 68 Q94 74 96 100Z"/></clipPath></defs>
+      <path d="M41 50 L41 62 Q50 67 59 62 L59 50Z" fill="url(#${id}s)"/>
+      <g clip-path="url(#${id}c)"><rect width="100" height="100" fill="${p}"/>${stripes}<rect width="100" height="100" fill="url(#${id}k)"/><rect width="100" height="100" fill="url(#${id}r)"/></g>
+      <path d="M38 60 Q50 70 62 60 L60 58 Q50 66 40 58Z" fill="${s2}"/>
+      <ellipse cx="50" cy="35" rx="16" ry="19" fill="url(#${id}s)"/>
+      <ellipse cx="34.5" cy="37" rx="2.6" ry="4.5" fill="#1a1e29"/><ellipse cx="65.5" cy="37" rx="2.6" ry="4.5" fill="#1a1e29"/>
+      ${hair ? `<path d="${hair}" fill="#07090e"/>` : ''}
+      <ellipse cx="56" cy="28" rx="6" ry="9" fill="#fff" opacity=".07"/>
+</svg>`;
+  }
+
+  // card markup. opts: { flippable, size } — size is a CSS length for --w
+  function html(c, extra = '', opts = {}) {
+    const t = teamOf(c), tr = tier(c);
+    const colors = c.rarity === 'icon' ? { primary: '#b8891d', secondary: '#f5d77a' } : (t && t.colors) || c.colors || { primary: '#556', secondary: '#ccd' };
+    const surname = surnameOf(c.name);
+    const nk = Math.min(1, 9 / Math.max(6, surname.length));
+    const badge = c.rarity === 'icon' ? `<span class="rc-tag">ICON</span>` : t ? crest(t) : '';
+    const statCell = ([k, l]) => `<div class="rc-stat"><b>${c[k] ?? '–'}</b><span>${l}</span></div>`;
+    const back = `<div class="rc-face rc-back"><div class="rc-bezel"></div><div class="rc-plate">
+        <div class="rc-bk"><div class="rc-bk-name">${esc(c.name)}</div>
+        <div class="rc-bk-sub">${flag(c.nat)}<span>${esc(COUNTRY[c.nat] || c.nat || '')}</span><span>·</span><span>${esc(POSITION[c.pos] || c.pos)}</span></div>
+        <div class="rc-bk-team">${c.rarity === 'icon' ? `Legend · ${esc(c.era || '')}` : esc(c.team || '')}</div>
+        <ul class="rc-bars">${STATS.map(([k, , L], i) => `<li style="--i:${i};--v:${(c[k] || 0) / 100}"><span>${L}</span><i><u></u></i><b>${c[k] ?? '–'}</b></li>`).join('')}</ul>
+        ${c.blurb ? `<p class="rc-bk-blurb">${esc(c.blurb)}</p>` : ''}
+        <div class="rc-bk-tier">${TIER_LABEL[tr]} · ${c.ovr} OVR</div></div></div></div>`;
+    return `<div class="rc rc-${tr}${opts.flippable ? ' rc-flippable' : ''}" style="--c1:${colors.primary};--c2:${colors.secondary || '#fff'};--nk:${nk}${opts.size ? `;--w:${opts.size}` : ''}" data-id="${esc(c.id || '')}">
+      <div class="rc-inner">
+        <div class="rc-face rc-front"><div class="rc-bezel"></div><div class="rc-plate">
+          <div class="rc-fx"></div><div class="rc-halo"></div>
+          <div class="rc-art">${bust(c, t)}</div>
+          <svg class="rc-lines" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true"><path class="l1" d="M4 30 Q20 26 26 10"/><path class="l2" d="M96 96 Q78 92 74 104"/><path class="l1" d="M10 124 Q50 134 90 124"/></svg>
+          <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div>${flag(c.nat)}${badge}</div>
+          <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>
+          <div class="rc-rule"></div>
+          <div class="rc-stats"><div class="rc-col">${STATS.slice(0, 3).map(statCell).join('')}</div><div class="rc-col">${STATS.slice(3).map(statCell).join('')}<div class="rc-stat rc-tier"><span>${TIER_LABEL[tr]}</span></div></div></div>
+        </div><div class="rc-glare"></div></div>
+        ${opts.flippable ? back : ''}
       </div>${extra}</div>`;
   }
 
-  // hover tilt + glare on any card with a fine pointer
-  if (typeof document !== 'undefined' && matchMedia('(hover: hover)').matches) {
-    document.addEventListener('pointermove', (e) => {
-      const card = e.target.closest && e.target.closest('.card');
-      if (!card || card.closest('.flip:not(.done)')) return;
-      const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      card.style.setProperty('--rx', ((0.5 - y) * 16).toFixed(1) + 'deg');
-      card.style.setProperty('--ry', ((x - 0.5) * 18).toFixed(1) + 'deg');
-      card.style.setProperty('--gx', (x * 100).toFixed(0) + '%');
-      card.style.setProperty('--gy', (y * 100).toFixed(0) + '%');
-      card.classList.add('tilt');
-    });
-    document.addEventListener('pointerout', (e) => {
-      const card = e.target.closest && e.target.closest('.card');
-      if (card && !card.contains(e.relatedTarget)) card.classList.remove('tilt');
-    });
-  }
-
-  // ---------- walkout: 3 info screens (nation, position, club) then the card ----------
-  const WALKOUT_MIN = 86;
-  function walkout(c, audio) {
-    return new Promise((resolve) => {
-      const t = teamOf(c), icon = c.rarity === 'icon';
-      const el = document.createElement('div');
-      el.className = `walkout w-${icon ? 'icon' : c.ovr >= 90 ? 'elite' : 'gold'}`;
-      const club = icon
-        ? `<div class="wk-big wk-icon">ICON</div><div class="wk-label">Legend · ${esc(c.era || '')}</div>`
-        : t && t.league === 'top14'
-          ? `<div class="wk-crest">${crest(t)}</div><div class="wk-label">${esc(t.name)}</div>`
-          : t ? `<div class="wk-crest">${crest(t)}</div><div class="wk-label">${esc(t.name)}</div>` : `<div class="wk-big">—</div><div class="wk-label">No club</div>`;
-      const steps = [
-        `<div class="wk-kicker">Nationality</div><div class="wk-flag">${flag(c.nat)}</div><div class="wk-label">${esc(COUNTRY[c.nat] || c.nat)}</div>`,
-        `<div class="wk-kicker">Position</div><div class="wk-big">${esc(c.pos)}</div><div class="wk-label">${esc(POSITION[c.pos] || c.pos)}</div>`,
-        `<div class="wk-kicker">${icon ? 'Status' : t && t.league !== 'top14' ? 'Team' : 'Club'}</div>${club}`,
-      ];
-      el.innerHTML = `<div class="wk-rays"></div><div class="wk-flare"></div><div class="wk-stage"></div><div class="wk-dots">${steps.map(() => '<i></i>').join('')}<i></i></div><div class="wk-hint">Click to continue</div>`;
-      document.body.appendChild(el);
-      const stage = el.querySelector('.wk-stage'), dots = el.querySelectorAll('.wk-dots i');
-      let i = -1;
-      const next = () => {
-        i++;
-        dots.forEach((d, k) => d.classList.toggle('on', k <= i));
-        if (i < steps.length) {
-          stage.innerHTML = `<div class="wk-step">${steps[i]}</div>`;
-          if (audio) audio.play(i === 0 ? 'reveal_gold' : 'card_flip');
-        } else if (i === steps.length) {
-          el.classList.add('final');
-          stage.innerHTML = `<div class="wk-step wk-card">${html(c)}<div class="wk-fullname">${esc(c.name)}</div></div>`;
-          stage.querySelector('.card').classList.add('shine');
-          if (audio) audio.play('reveal_' + c.rarity);
-          el.querySelector('.wk-hint').textContent = 'Click to add to your club';
-        } else {
-          el.classList.add('out');
-          el.onclick = null;
-          setTimeout(() => { el.remove(); resolve(); }, 350);
-        }
-      };
-      el.onclick = next;
-      // intro: a short build-up before the first screen
-      stage.innerHTML = `<div class="wk-step wk-intro"><div class="wk-kicker">Walkout</div><div class="wk-big">${c.ovr}+</div></div>`.replace(`${c.ovr}+`, icon ? 'ICON' : '★');
-      el.onclick = null;
-      setTimeout(() => { el.onclick = next; next(); }, 1300);
+  // hover tilt + moving glare (fine pointers); click flips cards marked rc-flippable
+  if (typeof document !== 'undefined') {
+    if (matchMedia('(hover: hover)').matches) {
+      document.addEventListener('pointermove', (e) => {
+        const card = e.target.closest && e.target.closest('.rc');
+        if (!card || card.closest('.no-tilt')) return;
+        const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+        card.style.setProperty('--rx', ((0.5 - y) * 18).toFixed(1) + 'deg');
+        card.style.setProperty('--ry', ((x - 0.5) * 22).toFixed(1) + 'deg');
+        card.style.setProperty('--mx', (x * 100).toFixed(0) + '%');
+        card.style.setProperty('--my', (y * 100).toFixed(0) + '%');
+        card.classList.add('is-tilting');
+      });
+      document.addEventListener('pointerout', (e) => {
+        const card = e.target.closest && e.target.closest('.rc');
+        if (card && !card.contains(e.relatedTarget)) { card.classList.remove('is-tilting'); card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg'); }
+      });
+    }
+    document.addEventListener('click', (e) => {
+      const card = e.target.closest && e.target.closest('.rc-flippable');
+      if (card) card.classList.toggle('is-flipped');
     });
   }
 
-  R.Cards = { html, flag, crest, walkout, WALKOUT_MIN, COUNTRY, POSITION };
+  R.Cards = { html, flag, crest, tier, bust, surnameOf, TIER_LABEL, WALKOUT_MIN: 86, COUNTRY, POSITION, teamOf };
 })(globalThis);

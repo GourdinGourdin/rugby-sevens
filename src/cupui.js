@@ -15,7 +15,7 @@
 
   const chip = (id, o = {}) => {
     const t = team(id);
-    return `<span class="cp-team${o.me ? ' me' : ''}" style="--c1:${t.colors.primary}">${UI.jersey(t.colors)}<span class="cp-tn">${esc(o.short ? t.short : t.name)}</span></span>`;
+    return `<span class="cp-team${o.me ? ' me' : ''}" style="--c1:${t.colors.primary}">${R.Cards.crest(t)}<span class="cp-tn">${esc(o.short ? t.short : t.name)}</span></span>`;
   };
 
   // ---------- begin / play ----------
@@ -141,8 +141,8 @@
     const prize = f.stage === 'pool' ? `Win +${P.poolWin} · draw +${P.poolDraw}` : f.stage === 'sf' ? `Win +${P.semiWin}` : `Win +${P.cupWin} and the trophy`;
     const me = team(st.team), op = team(oppId);
     return `<div class="cp-hero"><div class="cp-kicker">${esc(C.stageLabel(st, f))} · next match</div>
-      <div class="cp-vs"><div class="cp-side-t" style="--c1:${me.colors.primary}">${UI.jersey(me.colors)}<b>${esc(me.name)}</b><small>You · ${me.rating}</small></div><div class="cp-vsx">VS</div><div class="cp-side-t" style="--c1:${op.colors.primary}">${UI.jersey(op.colors)}<b>${esc(op.name)}</b><small>Opponent · ${op.rating}</small></div></div>
-      <div class="cp-hero-foot"><span class="cp-pz"><i class="coin"></i>${prize}</span><span class="dim">${st.settings.difficulty} · ${st.settings.halfLength / 60} min halves</span><button class="btn" id="cupPlay">PLAY MATCH</button></div></div>`;
+      <div class="cp-vs"><div class="cp-side-t" style="--c1:${me.colors.primary}">${R.Cards.crest(me)}<b>${esc(me.name)}</b><small>You · ${me.rating}</small></div><div class="cp-vsx">VS</div><div class="cp-side-t" style="--c1:${op.colors.primary}">${R.Cards.crest(op)}<b>${esc(op.name)}</b><small>Opponent · ${op.rating}</small></div></div>
+      <div class="cp-hero-foot"><span class="cp-pz"><i class="coin"></i>${prize}</span><span class="dim">${st.settings.difficulty.charAt(0).toUpperCase() + st.settings.difficulty.slice(1)} · ${st.settings.halfLength / 60} min halves</span><button class="btn" id="cupPlay">PLAY MATCH</button></div></div>`;
   }
 
   function dashboard(st) {

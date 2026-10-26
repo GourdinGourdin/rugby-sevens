@@ -24,13 +24,16 @@
     const f = FEATURE[p.id];
     return f ? R.CARD_POOL.filter(f).sort((a, b) => b.ovr - a.ovr)[0] : null;
   }
+  // designed stand-in shown while the featured player's portrait renders: a head-and-shoulders silhouette with the
+  // same rim light, and a slow sheen; the portrait cross-fades over it once loaded (.pk-star.ok)
+  const SILHOUETTE = `<svg class="pk-ph" viewBox="0 0 100 100" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M50 12c11 0 17.5 8.4 17.5 20.5 0 9.5-3.6 17.6-9.2 21.6v5.4c3.6 1.7 9.8 3.6 17.6 6.2C87 69.3 93 76 95 100H5c2-24 8-30.7 19.1-34.3 7.8-2.6 14-4.5 17.6-6.2v-5.4c-5.6-4-9.2-12.1-9.2-21.6C32.5 20.4 39 12 50 12z"/></svg>`;
   function packArt(p, o = {}) {
     const sparks = p.id === 'gold' || p.id === 'icon' ? [[18, 22], [78, 34], [30, 80], [70, 70]].map(([x, y], i) => `<i class="pk-spark" style="left:${x}%;top:${y}%;animation-delay:${i * 0.7}s"></i>`).join('') : '';
     const star = o.star === false ? null : featured(p);
     const mk = R.Brand ? R.Brand.mark({ cls: 'pk-mark', fg: p.id === 'icon' ? '#f5d77a' : '#0A0D14', bg: p.id === 'icon' ? '#120d03' : 'var(--c1)' }) : '';
     return `<div class="pk pk-${p.id}"><div class="pk-foil"></div><div class="pk-holo"></div><div class="pk-frame"></div><div class="pk-crimp top"></div><div class="pk-crimp bot"></div>
       <div class="pk-head">${mk}<span class="pk-brand">SEVENS</span><span class="pk-count">${p.cards}</span></div>
-      ${star ? `<div class="pk-star"><img class="rc-photo pk-photo" data-pid="${esc(star.id)}" alt="" draggable="false"></div>` : ''}
+      ${star ? `<div class="pk-star">${SILHOUETTE}<img class="rc-photo pk-photo" data-pid="${esc(star.id)}" alt="" draggable="false" onload="this.parentNode.classList.add('ok')"></div>` : ''}
       <div class="pk-body"><div class="pk-name">${esc(p.name.replace(' Pack', '').toUpperCase())}</div><div class="pk-sub">${p.cards} players</div></div>
       <div class="pk-ribbon">${esc(RIBBON[p.id] || '')}</div>${sparks}</div>`;
   }

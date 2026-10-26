@@ -11,6 +11,8 @@
     training: { done: [], rewarded: false },
     daily: { last: null, streak: 0 },  // daily login rewards (daily.js)
     welcomed: false,                   // free welcome pack claimed
+    season: null, seasonHistory: [], shields: 0,   // Top 14 season in progress (season.js), past seasons, titles
+    cardLv: {},                        // card upgrades { id: { lv, xp } } (upgrade.js)
   }, SETTINGS());
 
   let data = fresh();

@@ -28,6 +28,7 @@
     { id: 'margin', t: 'Win by 14 points or more', n: 1, c: 180, xp: 100, m: (m) => m.win && m.margin >= 14 ? 1 : 0 },
     { id: 'club', t: 'Play a match with My Club', n: 1, c: 100, xp: 60, m: (m) => m.club ? 1 : 0 },
     { id: 'cup', t: 'Play a Sevens Cup match', n: 1, c: 120, xp: 70, m: (m) => m.cup ? 1 : 0 },
+    { id: 'season', t: 'Play a Season match', n: 1, c: 120, xp: 70, m: (m) => m.season ? 1 : 0 },
     { id: 'play2', t: 'Play 2 matches', n: 2, c: 100, xp: 60, m: () => 1 },
     { id: 'pack', t: 'Open a pack', n: 1, c: 80, xp: 40, pack: true },
   ];
@@ -38,6 +39,7 @@
     { id: 'cards25', t: 'Sign 25 players', c: 300, test: () => R.Save.owned().length >= 25 },
     { id: 'cards100', t: 'Sign 100 players', c: 1000, test: () => R.Save.owned().length >= 100 },
     { id: 'trophy', t: 'Win the Sevens Cup', c: 600, test: (d) => (d.trophies || 0) >= 1 },
+    { id: 'shield', t: 'Win a Top 14 season', c: 800, test: (d) => (d.shields || 0) >= 1 },
     { id: 'tries50', t: '50 career tries', c: 500, test: (d) => (d.career && d.career.tries || 0) >= 50 },
   ];
 
@@ -99,6 +101,15 @@
       return ids.includes(f.a) && ids.includes(f.b);
     } catch (e) { return false; }
   }
+  // same for the Top 14 season (season.js)
+  function isSeasonMatch(g) {
+    try {
+      const S = R.Season, st = S && S.load && S.load(), f = st && S.nextMatch(st);
+      if (!f || !g) return false;
+      const ids = g.teamDefs.map((t) => t.id);
+      return ids.includes(f.a) && ids.includes(f.b);
+    } catch (e) { return false; }
+  }
   function onMatch(o) {
     const g = root.__rugby && root.__rugby.game;
     const s = g && g.stats && g.stats[0] || {};
@@ -106,7 +117,7 @@
     const m = {
       win: o.won, draw: o.draw, diff: o.difficulty, tries: o.tries || 0, against: g ? g.teams[1].tries : 0, margin: sc[0] - sc[1],
       tackles: s.tackles || 0, passes: s.passes || 0, breaks: s.linebreaks || 0, offloads: s.offloads || 0,
-      club: !!(g && g.teamDefs && g.teamDefs[0].id === 'myclub'), cup: isCupMatch(g),
+      club: !!(g && g.teamDefs && g.teamDefs[0].id === 'myclub'), cup: isCupMatch(g), season: isSeasonMatch(g),
     };
     const d = R.Save.data, car = d.career || { tries: 0, tackles: 0, breaks: 0 };
     car.tries += m.tries; car.tackles += m.tackles; car.breaks += m.breaks; d.career = car;

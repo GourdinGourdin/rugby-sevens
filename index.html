@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="src/style.css">
 <link rel="stylesheet" href="src/cards.css">
 <link rel="stylesheet" href="src/theme.css">
+<link rel="stylesheet" href="src/menus.css">
 </head>
 <body>
 <div class="boot" id="boot" aria-hidden="true"><div class="boot-in"><svg class="sv-mark" viewBox="0 0 100 100"><clipPath id="bootc"><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z"/></clipPath><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z" fill="#E8B64C"/><g clip-path="url(#bootc)" fill="#0A0D14"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g></svg><div class="boot-bar"><i></i></div><div class="boot-tip">Warming up…</div></div></div>
@@ -47,6 +48,12 @@
       <span class="tile-kicker">Store</span>
       <span class="tile-title">Packs</span>
       <span class="tile-sub">Open packs, one at a time. Walkouts for the best.</span>
+    </button>
+    <button class="tile tile-season" data-go="season">
+      <svg class="tile-art" viewBox="0 0 200 140" aria-hidden="true"><defs><linearGradient id="shg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F5D58A"/><stop offset=".55" stop-color="#E8B64C"/><stop offset="1" stop-color="#B8862A"/></linearGradient></defs><g class="ta-shield"><ellipse cx="100" cy="70" rx="56" ry="56" fill="url(#shg)"/><ellipse cx="100" cy="70" rx="44" ry="44" fill="none" stroke="#7a5a1c" stroke-width="2" opacity=".55"/><ellipse cx="100" cy="70" rx="30" ry="30" fill="none" stroke="#7a5a1c" stroke-width="2" stroke-dasharray="3 5" opacity=".6"/><path d="M84 58l16-10 16 10v14c0 10-8 16-16 19-8-3-16-9-16-19z" fill="#0A0E1A" opacity=".82"/><path d="M93 66h14M100 59v20" stroke="#E8B64C" stroke-width="3" stroke-linecap="round"/></g><g class="ta-bars" fill="#F4EFE6"><rect x="16" y="98" width="10" height="26" rx="2" opacity=".25"/><rect x="30" y="86" width="10" height="38" rx="2" opacity=".35"/><rect x="44" y="76" width="10" height="48" rx="2" opacity=".5"/></g></svg>
+      <span class="tile-kicker">League</span>
+      <span class="tile-title">Season</span>
+      <span class="tile-sub" data-season-sub>Top 14 · round robin · play-offs for the Shield</span>
     </button>
     <button class="tile tile-cup" data-go="cup">
       <svg class="tile-art" viewBox="0 0 200 140"><g class="ta-trophy"><path d="M70 22h60v34a30 30 0 01-60 0V22z" fill="#E8B64C"/><path d="M70 30H48v10a22 22 0 0022 22M130 30h22v10a22 22 0 01-22 22" fill="none" stroke="#E8B64C" stroke-width="7"/><rect x="94" y="84" width="12" height="22" fill="#E8B64C"/><rect x="74" y="106" width="52" height="12" rx="3" fill="#E8B64C"/><path d="M85 36l15 10 15-10" fill="none" stroke="#7a5a1c" stroke-width="4" opacity=".6"/></g></svg>
@@ -162,6 +169,16 @@
   <div id="cupBody" class="cup-body"></div>
 </section>
 
+<!-- ============ SEASON ============ -->
+<section id="season" class="screen hidden">
+  <header class="topbar">
+    <button class="back" data-go="hub">‹ Back</button>
+    <div class="screen-title">TOP 14 SEASON</div>
+    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+  </header>
+  <div id="seasonBody" class="sn-body"></div>
+</section>
+
 <!-- ============ TRAINING ============ -->
 <section id="training" class="screen hidden">
   <header class="topbar">
@@ -199,24 +216,42 @@
 <div id="pintStage" class="pint-stage hidden"></div>
 
 <!-- ============ IN-MATCH OVERLAYS ============ -->
-<div id="pause" class="overlay hidden">
-  <div class="panel">
-    <h2>PAUSED</h2>
-    <button class="btn" id="resume">RESUME</button>
-    <button class="btn alt" id="pauseHelp">How to play</button>
-    <button class="btn alt" id="quit">Quit to menu</button>
+<div id="pause" class="overlay hidden pz-ov">
+  <div class="pz">
+    <div class="pz-main">
+      <div class="pz-k">Match paused</div>
+      <div id="pauseScore" class="pz-score"></div>
+      <div class="pz-btns">
+        <button class="btn" id="resume">RESUME</button>
+        <button class="btn alt" id="pauseHelp">How to play</button>
+        <button class="btn alt" id="quit">Quit to menu</button>
+      </div>
+      <p class="pz-note" id="pauseNote"></p>
+    </div>
+    <aside class="pz-side" id="pauseSide"></aside>
   </div>
 </div>
 
-<div id="end" class="overlay hidden">
-  <div class="panel">
-    <h2 id="endTitle">FULL TIME</h2>
-    <div class="score"><span id="nA">A</span><b id="sA">0</b><span class="dash">–</span><b id="sB">0</b><span id="nB">B</span></div>
-    <div class="end-note hidden" id="endNote"></div>
-    <div class="reward" id="reward"></div>
-    <table id="stats"></table>
-    <button class="btn" id="again">PLAY AGAIN</button>
-    <button class="btn alt" id="menuBtn">Main menu</button>
+<div id="end" class="overlay hidden ft-ov">
+  <div class="ft" id="ft">
+    <header class="ft-head">
+      <div class="ft-kicker" id="endKicker">Full time</div>
+      <h2 id="endTitle">FULL TIME</h2>
+      <div class="ft-score" id="endScore"></div>
+    </header>
+    <div class="ft-body">
+      <section class="ft-potm" id="potm"></section>
+      <section class="ft-stats"><h3>Match stats</h3><div id="stats"></div></section>
+      <section class="ft-side">
+        <div class="end-note hidden" id="endNote"></div>
+        <div class="reward" id="reward"></div>
+        <div id="endTrain"></div>
+      </section>
+    </div>
+    <footer class="ft-actions">
+      <button class="btn alt" id="menuBtn">Main menu</button>
+      <button class="btn" id="again">PLAY AGAIN</button>
+    </footer>
   </div>
 </div>
 
@@ -254,6 +289,7 @@
 <script src="src/data/icons.js"></script>
 <script src="src/data.js"></script>
 <script src="src/save.js"></script>
+<script src="src/upgrade.js"></script>
 <script src="src/squad.js"></script>
 <script src="src/data/photos.js"></script>
 <script src="src/cards.js"></script>
@@ -275,6 +311,8 @@
 <script src="src/progress.js"></script>
 <script src="src/cup.js"></script>
 <script src="src/cupui.js"></script>
+<script src="src/season.js"></script>
+<script src="src/seasonui.js"></script>
 <script src="src/practice.js"></script>
 <script src="src/trainingui.js"></script>
 <script src="src/settings.js"></script>

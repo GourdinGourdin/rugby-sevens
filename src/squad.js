@@ -36,11 +36,12 @@
   function saved() {
     const sq = R.Save && R.Save.data.squad;
     if (!Array.isArray(sq) || sq.length !== 7) return null;
-    return sq.map((id) => (id && R.Save.has(id) ? R.cardById(id) || null : null));
+    const card = R.ownedCard || R.cardById;
+    return sq.map((id) => (id && R.Save.has(id) ? card(id) || null : null));
   }
   // best automatic seven from owned cards (same picks as the engine)
   function auto(owned) {
-    const cards = owned.map((id) => R.cardById(id)).filter(Boolean);
+    const cards = owned.map((id) => (R.ownedCard || R.cardById)(id)).filter(Boolean);
     const lu = R.buildLineup ? R.buildLineup(cards) : [];
     return lu.map((p) => (cards.includes(p) ? p : null));
   }

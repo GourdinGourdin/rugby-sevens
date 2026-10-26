@@ -39,6 +39,38 @@ const lab = window.__lab = {
     renderer.draw(game, sec, {});
   },
   walk() { this.walking = true; renderer.walkout(game, () => { this.walking = false; }); },
+  // frame cost: n synchronous frames (sim + render), each forced to finish on the GPU with a 1-pixel read-back.
+  // Returns {avg, p95} in ms; works even when the tab is hidden (rAF throttled).
+  bench(n = 120) {
+    const gl = renderer.gl.getContext(), px = new Uint8Array(4), ts = [];
+    for (let i = 0; i < n; i++) { const t0 = performance.now(); this.step(1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ts.push(performance.now() - t0); }
+    ts.sort((a, b) => a - b);
+    const avg = ts.reduce((s, x) => s + x, 0) / n;
+    return { avg: +avg.toFixed(2), p95: +ts[Math.floor(n * 0.95)].toFixed(2), fps: Math.round(1000 / avg), px: renderer.gl.domElement.width + 'x' + renderer.gl.domElement.height };
+  },
+  // the WebGL frame + the HUD as one image (data URL), downscaled to `w` px wide
+  shot(w = 1280, q = 0.82) {
+    this.step(1 / 60);
+    const a = renderer.gl.domElement, c = document.createElement('canvas');
+    c.width = w; c.height = Math.round(w * a.height / a.width);
+    const x = c.getContext('2d'); x.drawImage(a, 0, 0, c.width, c.height); if (renderer.hud) x.drawImage(renderer.hud, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', q);
+  },
+  // POST the shot to a dev server that saves uploads (?name=...); a plain http.server just answers 501
+  save(name, w) { return fetch('/__shot?name=' + encodeURIComponent(name), { method: 'POST', body: this.shot(w) }).then((r) => r.status).catch(() => 0); },
+  // contact sheet: run each setup function, render, tile the frames 2 per row (w px each) and save as one jpg
+  async sheet(name, setups, w = 640) {
+    const a = renderer.gl.domElement, h = Math.round(w * a.height / a.width), n = setups.length;
+    const c = document.createElement('canvas'); c.width = w * Math.min(2, n); c.height = h * Math.ceil(n / 2);
+    const x = c.getContext('2d');
+    setups.forEach((f, i) => {
+      f(); for (let k = 0; k < 20; k++) renderer.draw(game, 0.1, {});
+      x.drawImage(a, (i % 2) * w, Math.floor(i / 2) * h, w, h); if (renderer.hud) x.drawImage(renderer.hud, (i % 2) * w, Math.floor(i / 2) * h, w, h);
+    });
+    return fetch('/__shot?name=' + encodeURIComponent(name), { method: 'POST', body: c.toDataURL('image/jpeg', 0.82) }).then((r) => r.status).catch(() => 0);
+  },
+  // close-up on the ball from a low touchline angle
+  closeUp(on = true) { const c = game.ball; renderer.debugCam = on ? { pos: [c.x - 5, 1.7, c.y + 6.5], look: [c.x, 1.0, c.y], fov: 28 } : null; },
 };
 renderer.draw(game, 0, {});
 if (q.has('walk')) lab.walk();

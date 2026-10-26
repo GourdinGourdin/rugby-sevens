@@ -9,11 +9,12 @@
   // Web Animations helper: resolves when done (or immediately when cancelled)
   const anim = (el, frames, o) => { if (!el || !el.animate) return Promise.resolve(); const a = el.animate(frames, Object.assign({ fill: 'both', easing: 'cubic-bezier(.2,.8,.2,1)' }, o)); return a.finished.catch(() => {}); };
 
-  // crimped wrapper edge (zig-zag top and bottom) shared by every pack
+  // domed sealed top edge (like the reference packs), flat base — shared by every pack
   (function crimp() {
-    const pts = [], n = 22, d = 2.2;
-    for (let i = 0; i <= n; i++) pts.push(`${(i / n) * 100}% ${i % 2 ? d : 0}%`);
-    for (let i = n; i >= 0; i--) pts.push(`${(i / n) * 100}% ${100 - (i % 2 ? d : 0)}%`);
+    const pts = [], n = 24, dy = 4.6;
+    for (let i = n; i >= 0; i--) { const t = i / n; pts.push(`${(50 - 50 * t).toFixed(2)}% ${(dy * (1 - Math.sqrt(Math.max(0, 1 - t * t)))).toFixed(2)}%`); }
+    for (let i = 1; i <= n; i++) { const t = i / n; pts.push(`${(50 + 50 * t).toFixed(2)}% ${(dy * (1 - Math.sqrt(Math.max(0, 1 - t * t)))).toFixed(2)}%`); }
+    pts.push('100% 97%', '98% 100%', '2% 100%', '0% 97%');
     if (typeof document !== 'undefined') document.documentElement.style.setProperty('--crimp', `polygon(${pts.join(',')})`);
   })();
 
@@ -31,10 +32,11 @@
     const sparks = p.id === 'gold' || p.id === 'icon' ? [[18, 22], [78, 34], [30, 80], [70, 70]].map(([x, y], i) => `<i class="pk-spark" style="left:${x}%;top:${y}%;animation-delay:${i * 0.7}s"></i>`).join('') : '';
     const star = o.star === false ? null : featured(p);
     const mk = R.Brand ? R.Brand.mark({ cls: 'pk-mark', fg: p.id === 'icon' ? '#f5d77a' : '#0A0D14', bg: p.id === 'icon' ? '#120d03' : 'var(--c1)' }) : '';
-    return `<div class="pk pk-${p.id}"><div class="pk-foil"></div><div class="pk-holo"></div><div class="pk-frame"></div><div class="pk-crimp top"></div><div class="pk-crimp bot"></div>
+    const word = esc(p.name.replace(' Pack', '').toUpperCase());
+    return `<div class="pk pk-${p.id}"><div class="pk-foil"></div>${p.id === 'icon' ? '<div class="pk-beam"></div>' : ''}<div class="pk-holo"></div><div class="pk-window"></div><div class="pk-crimp top"></div><div class="pk-crimp bot"></div>
       <div class="pk-head">${mk}<span class="pk-brand">SEVENS</span><span class="pk-count">${p.cards}</span></div>
       ${star ? `<div class="pk-star">${SILHOUETTE}<img class="rc-photo pk-photo" data-pid="${esc(star.id)}" alt="" draggable="false" onload="this.parentNode.classList.add('ok')"></div>` : ''}
-      <div class="pk-body"><div class="pk-name">${esc(p.name.replace(' Pack', '').toUpperCase())}</div><div class="pk-sub">${p.cards} players</div></div>
+      <div class="pk-body"><div class="pk-name"><b>${word}</b><i>PACK</i></div><div class="pk-sub">${p.cards} players</div><div class="pk-rule"></div></div>
       <div class="pk-ribbon">${esc(RIBBON[p.id] || '')}</div>${sparks}</div>`;
   }
   // store: one pack at a time, big, with its odds and the open button

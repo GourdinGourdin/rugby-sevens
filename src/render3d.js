@@ -836,6 +836,53 @@
       this.trailPts.frustumCulled = false;
       this.scene.add(this.trailPts);
       this.trail = [];
+      // fireworks: shells launched from behind the dead-ball line after a try
+      this.FMAX = 900;
+      const fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.FMAX * 3), 3));
+      fg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.FMAX * 3), 3));
+      this.fwPts = new THREE.Points(fg, new THREE.PointsMaterial({ size: 1.1, vertexColors: true, map: this.radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      this.fwPts.frustumCulled = false;
+      this.scene.add(this.fwPts);
+      this.shells = []; this.sparks = [];
+    }
+
+    // try celebration: a volley of fireworks in the scoring team's colours behind the try line
+    celebrate(x, colors) {
+      const end = x > 60 ? 124 : -4;
+      for (let i = 0; i < 7; i++) {
+        this.shells.push({ x: end + (Math.random() - 0.5) * 6, y: 8 + i * 9 + Math.random() * 3, z: 2, vx: (60 - end) * 0.04, vy: (Math.random() - 0.5) * 2, vz: 20 + Math.random() * 6,
+          delay: i * 0.18 + Math.random() * 0.25, color: colors[i % colors.length] });
+      }
+    }
+    updateFireworks(dt) {
+      for (const s of this.shells) {
+        if ((s.delay -= dt) > 0) continue;
+        s.vz -= 9.8 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+        this.sparks.push({ x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: -1, life: 0.25, max: 0.25, c: [1, 0.85, 0.6] });
+        if (s.vz < 3) {
+          s.dead = true;
+          this._pc.setStyle(s.color);
+          const c = [Math.min(1, this._pc.r + 0.25), Math.min(1, this._pc.g + 0.25), Math.min(1, this._pc.b + 0.25)];
+          for (let i = 0; i < 70; i++) {
+            const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, sp = 7 + Math.random() * 4, r = Math.sqrt(1 - u * u);
+            this.sparks.push({ x: s.x, y: s.y, z: s.z, vx: r * Math.cos(a) * sp, vy: r * Math.sin(a) * sp, vz: u * sp, life: 1.3 + Math.random() * 0.5, max: 1.8, c });
+          }
+        }
+      }
+      this.shells = this.shells.filter((s) => !s.dead);
+      this.sparks = this.sparks.filter((p) => (p.life -= dt) > 0);
+      if (this.sparks.length > this.FMAX) this.sparks.splice(0, this.sparks.length - this.FMAX);
+      const P = this.fwPts.geometry.attributes.position, C = this.fwPts.geometry.attributes.color;
+      this.sparks.forEach((p, i) => {
+        p.vz -= 3.5 * dt; const f = Math.exp(-1.6 * dt); p.vx *= f; p.vy *= f; p.vz *= f;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        const k = Math.min(1, p.life / p.max * 1.4);
+        P.array[i * 3] = p.x; P.array[i * 3 + 1] = p.z; P.array[i * 3 + 2] = p.y;
+        C.array[i * 3] = p.c[0] * k; C.array[i * 3 + 1] = p.c[1] * k; C.array[i * 3 + 2] = p.c[2] * k;
+      });
+      P.needsUpdate = true; C.needsUpdate = true;
+      this.fwPts.geometry.setDrawRange(0, this.sparks.length);
     }
 
     updateTrail(g, pos) {
@@ -888,6 +935,7 @@
       this.updateBall(g, dt);
       this.updateMarkers(g, dt);
       this.updateParticles(dt);
+      this.updateFireworks(dt);
       this.crowdU.uT.value = this.time;
       const ex = g.state === 'try' ? 1 : g.state === 'conversion' && g.conv && g.conv.phase === 'done' && g.conv.result ? 0.8 : 0.07;
       this.crowdU.uE.value += (ex - this.crowdU.uE.value) * Math.min(1, dt * 3);

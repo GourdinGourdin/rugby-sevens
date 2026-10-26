@@ -302,7 +302,7 @@
       if (e.type === 'tackle' && !e.big && !game.autopilot) rumble(0.35, 90);
       if (e.type === 'try' && !game.autopilot) rumble(e.team === 0 ? 0.6 : 0.3, 400);
       if (e.type === 'tackle') { renderer.shake = e.big ? 0.8 : 0.4; renderer.burst(e.x, e.y, 10, '#c9b48a'); }
-      if (e.type === 'try') { renderer.shake = 1; renderer.burst(e.x, e.y, 40, game.teamDefs[e.team].colors.primary); }
+      if (e.type === 'try') { renderer.shake = 1; renderer.burst(e.x, e.y, 40, game.teamDefs[e.team].colors.primary); if (renderer.celebrate) { const c = game.teamDefs[e.team].colors; renderer.celebrate(e.x, [c.primary, c.secondary || '#ffffff', '#ffffff']); } }
       if (e.type === 'break') renderer.burst(e.x, e.y, 6, '#ffffff');
       if (e.type === 'sidestep') renderer.burst(e.x, e.y, 5, '#d9f0c0');
       if (e.type === 'possession' && !game.autopilot) renderer.banner(e.team === 0 ? 'YOUR BALL — ATTACK!' : 'DEFEND!', e.team === 0 ? game.teamDefs[0].colors.primary : '#ff5a5f');

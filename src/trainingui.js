@@ -3,7 +3,7 @@
   'use strict';
   const R = root.Rugby, UI = R.UI, P = R.Practice;
   const $ = (id) => document.getElementById(id);
-  const KEYS = { 'WASD': 'WASD', 'SHIFT': 'Shift', 'SPACE': 'Space', 'J': 'J', 'K': 'K', 'E': 'E', 'F': 'F', 'L (hold)': 'hold L', 'L': 'L' };
+  const KEYS = { 'WASD': 'WASD', 'SHIFT': 'Shift', 'SPACE': 'Space', 'J': 'J', 'K': 'K', 'E': 'E', 'F': 'F', 'L (hold)': 'hold L', 'L': 'L', 'H (hold)': 'hold H' };
 
   function start(i) {
     UI.ctx.startMatch(P.TEAM_A, P.TEAM_B, { difficulty: 'easy', halfLength: 9999, timeScale: 0.75, practice: i });
@@ -15,7 +15,7 @@
     const nextIdx = Math.max(0, L.findIndex((l) => !d.done.includes(l.id)));
     $('trainBody').innerHTML = `<div class="tr-hero">
         <div><div class="cp-kicker">Learn the game in five minutes</div><h2>FROM RUN TO <span>TACKLE</span></h2>
-        <p>Six short drills on a real pitch. Each one tells you what to do, ticks off your progress and moves on by itself. Finish the course once for <b class="gold"><i class="coin"></i>+100 credits</b>${d.rewarded ? ' <span class="dim">(already claimed)</span>' : ''}.</p></div>
+        <p>${L.length} short drills on a real pitch. Each one tells you what to do, ticks off your progress and moves on by itself. Finish the course once for <b class="gold"><i class="coin"></i>+100 credits</b>${d.rewarded ? ' <span class="dim">(already claimed)</span>' : ''}.</p></div>
         <div class="tr-prog"><div class="tr-ring" style="--p:${(n / L.length) * 100}"><b>${n}<small>/${L.length}</small></b></div>
         <button class="btn" id="trStart">${n === 0 ? 'START TRAINING' : n >= L.length ? 'REPLAY FROM LESSON 1' : `CONTINUE · LESSON ${nextIdx + 1}`}</button></div></div>
       <ol class="tr-list">${L.map((l, i) => `<li class="${d.done.includes(l.id) ? 'done' : i === nextIdx && n < L.length ? 'next' : ''}" style="animation-delay:${i * 0.05}s">
@@ -28,7 +28,8 @@
     render,
     refresh: (d) => {
       const t = d.training || { done: [] };
-      for (const el of document.querySelectorAll('[data-train-sub]')) el.textContent = t.done.length >= 6 ? 'All 6 drills complete' : t.done.length ? `${t.done.length} of 6 drills done` : '6 guided drills · +100 credits';
+      const n = P.LESSONS.length, done = P.LESSONS.filter((l) => t.done.includes(l.id)).length;
+      for (const el of document.querySelectorAll('[data-train-sub]')) el.textContent = done >= n ? `All ${n} drills complete` : done ? `${done} of ${n} drills done` : `${n} guided drills · +100 credits`;
     },
     init() {
       $('trainBody').addEventListener('click', (e) => {

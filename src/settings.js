@@ -12,7 +12,7 @@
 
   const CONTROLS = [
     ['Move', kb('←↑→↓') + ' / ' + kb('WASD') + ' (ZQSD on AZERTY)', 'Left stick'],
-    ['Sprint', kb('Shift'), 'Either trigger'],
+    ['Sprint', kb('Shift'), 'RT'],
     ['Pass / switch player', kb('Space'), 'A'],
     ['Pass up / down the screen', kb('J') + ' ' + kb('K'), 'LB / RB'],
     ['Sidestep', kb('E'), 'B'],
@@ -20,6 +20,8 @@
     ['Kick: hold for a punt, tap for a chip / dive tackle', kb('L'), 'X'],
     ['Cross-field kick (while holding kick)', kb('J') + ' ' + kb('K'), 'LB / RB'],
     ['Grubber kick', kb('G'), 'L3'],
+    ['Drop goal: hold, let go in the gold', kb('H'), 'hold LT'],
+    ['Lineout: call (your throw) / contest (theirs) front · middle · back', kb('J') + ' ' + kb('Space') + ' ' + kb('K'), 'LB / A / RB'],
     ['Offload in the tackle', kb('Space'), 'A'],
     ['Ruck: jackal / counter-ruck (defence)', kb('E') + ' ' + kb('F'), 'B / Y'],
     ['Ruck: quick ball / secure (attack)', kb('Space') + ' ' + kb('F'), 'A / Y'],

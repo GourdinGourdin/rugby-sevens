@@ -76,7 +76,17 @@
     turnover: ['Turnover! {team} win it back.', '{team} pinch the ball at the breakdown!'],
     penalty: ['Penalty {team} — {reason}.', 'The referee\'s arm goes up for {team}: {reason}.'],
     scrum: ['Scrum, {team} feed.', 'Set piece — scrum to {team}.'],
-    lineout: ['Lineout to {team}.', '{team} throw in at the lineout.'],
+    lineout: ['Clean take at the {call} — {team} win their own throw.', '{name} rises at the {call} and takes it.', 'Lineout won by {team}, {name} at the {call}.'],
+    lineoutsteal: ['Stolen! {name} pinches the {opp} throw!', '{name} reads it and steals the lineout!', 'Lineout steal from {name} — {team} have it!'],
+    notstraight: ['Not straight! Scrum to {opp}.', 'The throw is crooked — {opp} get the scrum.'],
+    fifty22: ['50:22! {name} finds touch and {team} keep the throw!', 'What a kick from {name} — 50:22, {team} throw in!', 'Bounced and out inside the 22: 50:22 to {team}!'],
+    dropkick: ['{name} goes for the drop goal!', 'Drop at goal from {name}…', '{name} drops into the pocket — he\'s having a shot!'],
+    dropgoal: ['DROP GOAL! {name} slots it for {team}!', 'Three points! {name} with the drop goal!', '{name} bisects the posts — drop goal {team}!'],
+    dropgolden: ['Golden point drop goal! {name} wins it for {team}!', '{name} drops the winner — golden point to {team}!'],
+    dropmiss_short: ['{name}\'s drop goal falls short.', 'Not enough on it from {name} — short.'],
+    dropmiss_wide: ['Drop goal from {name}… wide!', '{name} pulls the drop goal wide.', 'Hooked wide by {name}.'],
+    chargedown: ['Charged down! {name} gets a hand to it!', '{name} smothers the drop goal!', 'Blocked! {name} charges down the kick!'],
+    conversion: ['{name} with the conversion — a drop kick, as always in sevens.', 'Conversion attempt from {name}.'],
     kick: ['{team} put boot to ball.', 'Up and under from {team}!', 'Kick downfield by {team}.', 'Long one from {name}, chase is on.'],
     chip: ['Cheeky chip from {name}!', '{name} dinks it over the top!', 'Little chip in behind — can they regather?'],
     grubber: ['Grubber from {name}, through the legs!', '{name} rolls it in behind!', 'Low kick in behind the line from {name}.'],
@@ -99,7 +109,8 @@
     counter: ['{team} counter-ruck, driving over the ball!'],
   };
   const PRIORITY = { try: 3, intercept: 3, linebreak: 2, penalty: 2, fend: 1, break: 1, tackle: 1, turnover: 2, scrum: 0, lineout: 0, kick: 0,
-    chip: 1, grubber: 1, cross: 2, box: 0, touch: 1, offload: 2, gang: 0, dominant: 2, steal: 3, jackal: 1, blitz: 1, yellow: 3, warning: 2, return: 1, quicktap: 2, regather: 2, momentum: 2, golden: 3, counter: 1 };
+    chip: 1, grubber: 1, cross: 2, box: 0, touch: 1, offload: 2, gang: 0, dominant: 2, steal: 3, jackal: 1, blitz: 1, yellow: 3, warning: 2, return: 1, quicktap: 2, regather: 2, momentum: 2, golden: 3, counter: 1,
+    lineoutsteal: 3, notstraight: 2, fifty22: 3, dropkick: 2, dropgoal: 3, dropgolden: 3, dropmiss_short: 2, dropmiss_wide: 2, chargedown: 3, conversion: 0 };
   class Commentary {
     constructor() { this.next = 0; this.last = ''; this.rnd = Math.random; }
     line(e, g, now) {
@@ -111,6 +122,8 @@
       if (key === 'turnover' && e.kind !== 'jackal' && e.kind !== 'counter') { /* plain ruck turnover */ }
       if (key === 'popup' && /^TURNOVER/.test(e.text)) key = 'turnover';
       if (key === 'restart') return null;
+      if (key === 'dropmiss') { if (e.how === 'charged') return null; key = e.how === 'short' ? 'dropmiss_short' : 'dropmiss_wide'; }
+      if (key === 'dropgoal' && e.golden) key = 'dropgolden';
       const lines = LINES[key];
       if (!lines) return null;
       const pr = PRIORITY[key] || 0;
@@ -122,7 +135,8 @@
       this.last = s;
       this.next = now + (pr >= 2 ? 3.2 : 2.6);
       return s.replace('{name}', surname(e.name || 'The carrier')).replace('{carrier}', surname(e.carrier || 'the carrier'))
-        .replace('{team}', teamName(e.team)).replace('{reason}', (e.reason || '').toLowerCase());
+        .replace('{team}', teamName(e.team)).replace('{reason}', (e.reason || '').toLowerCase())
+        .replace('{opp}', e.team == null ? 'the opposition' : teamName(1 - e.team)).replace('{call}', ['front', 'middle', 'back'][e.call] || 'middle');
     }
   }
 
@@ -131,7 +145,7 @@
     let best = null, bs = -1e9;
     for (const p of g.players) {
       const s = p.st || {};
-      const score = (s.tries || 0) * 10 + (s.breaks || 0) * 4 + (s.tackles || 0) * 1.3 + Math.max(0, s.metres || 0) * 0.07 + (s.offloads || 0) * 2.5 + (s.turnovers || 0) * 3.5 - (s.missed || 0) + (p.team === (g.teams[0].score >= g.teams[1].score ? 0 : 1) ? 2 : 0);
+      const score = (s.tries || 0) * 10 + (s.breaks || 0) * 4 + (s.tackles || 0) * 1.3 + Math.max(0, s.metres || 0) * 0.07 + (s.offloads || 0) * 2.5 + (s.turnovers || 0) * 3.5 + (s.drops || 0) * 6 - (s.missed || 0) + (p.team === (g.teams[0].score >= g.teams[1].score ? 0 : 1) ? 2 : 0);
       if (score > bs) { bs = score; best = p; }
     }
     return best;

@@ -22,7 +22,7 @@
   }
 
   // ---------- routing ----------
-  const SCREENS = ['hub', 'teams', 'packs', 'club', 'pint', 'cup', 'season', 'training', 'settings'];
+  const SCREENS = ['hub', 'teams', 'packs', 'club', 'challenges', 'pint', 'cup', 'season', 'training', 'settings'];
   const MUSIC = { hub: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint', cup: 'menu', season: 'menu', training: 'menu', settings: 'menu' };
   const renderers = {}, refreshers = [], inits = [], syncers = [];   // extra screens register themselves (cupui.js, trainingui.js, settings.js)
   let ctx = null, current = 'hub';
@@ -405,14 +405,7 @@
       $('cardGrid').addEventListener('click', placeCard, true);
       $('cardGrid').addEventListener('click', cardClick);
       $('playClub').onclick = () => { pick.mode = 'match'; pick.A = 'myclub'; pick.side = 'B'; show('teams'); };
-      let pintDiff = 'normal';
-      $('pintDiff').addEventListener('click', (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        for (const x of $('pintDiff').querySelectorAll('button')) x.classList.toggle('on', x === b);
-        pintDiff = b.dataset.v;
-      });
-      $('pintCpu').onclick = () => ctx.startPint('cpu', pintDiff);
-      $('pintDuo').onclick = () => ctx.startPint('duo');
+      // the pub screen (#pint) is src/pintui.js
       for (const f of inits) f(ctx);
       R.Save.onChange(refresh);
       dressHub();
@@ -424,4 +417,39 @@
       refresh();
     },
   };
+
+  // ---------- squad-building challenges screen (logic in src/challenges.js) ----------
+  const CH = () => R.Challenges;
+  const chalReward = (r) => r.pack ? `${r.credits ? r.credits + ' crédits + ' : ''}${(R.PACKS.find((p) => p.id === r.pack) || { name: 'Pack' }).name}` : `${r.credits} crédits`;
+  R.UI.register('challenges', {
+    render() {
+      if (!CH()) return;
+      const c = CH();
+      const row = (d) => {
+        const canClaim = d.status === 'done';
+        const cls = d.status === 'claimed' ? 'ok' : d.status === 'locked' ? 'dim' : '';
+        return `<div class="st-row ${cls}"><div class="st-label"><b>${d.name}${d.weekly ? ' <span class="dim">· hebdo</span>' : ''}</b><small>${d.desc} — ${chalReward(d.reward)}</small></div>
+          ${canClaim ? `<button class="btn" data-claim="${d.id}">ENCAISSER</button>` : `<span class="chip">${d.status === 'active' ? 'En cours' : d.status === 'done' ? 'Réussi !' : d.status === 'claimed' ? 'Encaissé' : 'Verrouillé'}</span>`}</div>`;
+      };
+      const one = c.all().filter((d) => !d.weekly), week = c.all().filter((d) => d.weekly);
+      $('challengesBody').innerHTML = `
+        <section class="cp-panel"><h3>CARRIÈRE</h3>${one.map(row).join('')}</section>
+        <section class="cp-panel"><h3>HEBDOS</h3>${week.map(row).join('')}</section>`;
+    },
+    refresh: (d) => {
+      const n = R.Challenges ? R.Challenges.claimable().length : 0;
+      for (const el of document.querySelectorAll('[data-chal-sub]')) el.textContent = n ? `${n} récompense${n > 1 ? 's' : ''} à encaisser` : 'Build your seven · win · collect';
+    },
+    init() {
+      $('challengesBody').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-claim]'); if (!b || !CH()) return;
+        const res = CH().claim(b.dataset.claim);
+        if (!res) return;
+        ctx.audio.play('coin');
+        toast(res.pack ? `Défi réussi ! +${res.credits || 0} crédits + pack` : `Défi réussi ! +${res.credits} crédits`);
+        renderers.challenges();
+        if (res.pack) R.UI.openPack(res.pack, true);
+      });
+    },
+  });
 })(globalThis);

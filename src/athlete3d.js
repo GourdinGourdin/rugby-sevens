@@ -13,16 +13,33 @@
   const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   const setLin = (c, hex) => c.set(hex).convertSRGBToLinear();
 
-  let GEO = null, CLIPS = null, MASKS = null, D = null;
+  let GEO = null, GEO_LOD = null, CLIPS = null, MASKS = null, D = null, LOD_P = null;
+  // the phone LOD (src/data/athlete_lod.js, built by tools/athlete/lod_build.py) is fetched on demand
+  const LOD_URL = (() => { try { return new URL('data/athlete_lod.js', document.currentScript.src).href; } catch (e) { return 'src/data/athlete_lod.js'; } })();
   const PARTS = ['body', 'short', 'afro', 'medium', 'cap', 'beard'];
   const MORPHS = ['african', 'asian', 'heavy', 'face', 'nose', 'blink', 'open', 'smile'];
 
   function data() { return D || (D = R.ATHLETE || null); }
   function available() { return !!data(); }
 
-  function geometry() {
-    if (GEO) return GEO;
-    const m = data().mesh, n = m.count;
+  function lod() {
+    if (R.ATHLETE_LOD) return Promise.resolve(true);
+    if (!LOD_P) {
+      LOD_P = new Promise((ok) => {
+        if (typeof document === 'undefined') return ok(false);
+        const sc = document.createElement('script');
+        sc.src = LOD_URL; sc.async = true;
+        sc.onload = () => ok(!!R.ATHLETE_LOD); sc.onerror = () => ok(false);
+        document.head.appendChild(sc);
+      });
+    }
+    return LOD_P;
+  }
+
+  function geometry(low) {
+    if (low) { if (GEO_LOD) return GEO_LOD; if (!R.ATHLETE_LOD) return null; }
+    else if (GEO) return GEO;
+    const m = low ? R.ATHLETE_LOD.mesh : data().mesh, n = m.count;
     const g = new THREE.BufferGeometry();
     const pos = view(m.pos, Int16Array), P = new Float32Array(n * 3);
     for (let i = 0; i < n * 3; i++) P[i] = pos[i] / 10000;
@@ -49,7 +66,8 @@
     g.morphTargetsRelative = true;
     g.computeBoundingSphere();
     g.boundingSphere.radius = 2.2;
-    return (GEO = g);
+    if (low) GEO_LOD = g; else GEO = g;
+    return g;
   }
 
   function masks() {
@@ -144,7 +162,7 @@
           '    col = mix(col, uHair * 0.6, clamp(ml.b * uLook.y * (0.35 + 0.65 * n1), 0.0, 1.0));',   // stubble / beard shadow
           '    col = mix(col, uHair, clamp(ml.a * uLook.z * (0.55 + 0.45 * n1), 0.0, 1.0));',          // buzz cut
           '    col = mix(col, uHair * 0.8, clamp(ml.g * uLook.x * (0.55 + 0.45 * n1), 0.0, 0.92));',                  // eyebrows
-          '    kitRough = 0.5 - 0.12 * uWet;',
+          '    kitRough = 0.5 - 0.06 * uWet;',
           '    if (reg > 6.5) { col = mix(col, uSkin * vec3(0.82, 0.6, 0.58), 0.75); kitRough = 0.38; }',
           '    else if (reg > 5.5) { col = uTrim; kitRough = 0.7; }',
           '    else if (reg > 4.5) { col = uSole; kitRough = 0.45; }',
@@ -157,6 +175,10 @@
           '      col *= weave; kitRough = 0.8;',
           '    }',
           '    col = mix(col, col * vec3(0.55, 0.45, 0.32), uDirt * smoothstep(0.35, 0.75, vnoise(vUv * 40.0)) * step(reg, 3.5) * step(0.5, reg));',
+          // soaked: cloth darkens and goes satin, skin gets a sheen
+          '    float cloth = step(0.5, reg) * step(reg, 3.5);',
+          '    col *= 1.0 - uWet * (0.28 * cloth + 0.06);',
+          '    kitRough = mix(kitRough, kitRough * (cloth > 0.5 ? 0.62 : 0.85), uWet); kitSpec *= 1.0 + 0.3 * uWet * cloth;',
           '  } else if (kd == 1) {',
           '    vec2 d = vUv - 0.5; float r = length(d) * 2.0;',
           '    float front = smoothstep(0.7, 0.8, vKitUv.x);',
@@ -169,8 +191,8 @@
           '  } else if (kd == 2) {',
           '    float strand = vnoise(vec2(vUv.x * 1400.0, vUv.y * 90.0));',
           '    float clump = vnoise(vec2(vUv.x * 260.0, vUv.y * 40.0));',
-          '    col = uHair * (0.55 + 0.35 * strand + 0.25 * clump);',
-          '    kitRough = 0.68; kitSpec = 0.7;',
+          '    col = uHair * (0.55 + 0.35 * strand + 0.25 * clump) * (1.0 - 0.3 * uWet);',
+          '    kitRough = mix(0.68, 0.32, uWet); kitSpec = 0.7 + 0.8 * uWet;',
           '  } else if (kd == 4) {',
           '    float h = vUv.x;',
           '    col = h < 0.075 ? uSole : uBoot;',
@@ -284,6 +306,8 @@
     }
     setLook(look) {
       this.look = look;
+      // the LOD has no afro / medium / full-beard shells: closest look it can show
+      if (this.lodOn) look = Object.assign({}, look, { style: look.style === 'afro' || look.style === 'medium' ? 'short' : look.style, beard: look.beard === 'full' ? 'stubble' : look.beard });
       const U = this.U;
       setLin(U.uSkin.value, look.skin); setLin(U.uHair.value, look.hair); setLin(U.uIris.value, look.iris);
       const mi = this.mesh.morphTargetInfluences;
@@ -417,5 +441,31 @@
     return r;
   }
 
-  R.Athlete = { available, create, lookFor, clips, geometry, SKINS, HAIRS, MORPHS, ready: () => (available() ? masks().ready : Promise.reject(new Error('no athlete data'))), isReady: () => !!(MASKS && MASKS.ok) };
+  // the decoded region/eyebrow/stubble/scalp mask as RGBA bytes (for baking static figures on the CPU)
+  let MASKPIX = null;
+  function maskPixels() {
+    if (MASKPIX) return MASKPIX;
+    const img = MASKS && MASKS.ok && MASKS.near.image;
+    if (!img) return null;
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+    return (MASKPIX = { w: c.width, h: c.height, data: ctx.getImageData(0, 0, c.width, c.height).data });
+  }
+
+  // swap a rig between the full mesh and the light one (same skeleton, same morph list, so the binding stays valid)
+  function setLod(rig, on) {
+    on = !!on;
+    if (rig.lodWant === on && rig.lodOn === on) return;
+    rig.lodWant = on;
+    const apply = () => {
+      if (rig.lodWant !== on) return;
+      const g = geometry(on);
+      if (!g) return;
+      rig.mesh.geometry = g; rig.lodOn = on;
+      if (rig.look) rig.setLook(rig.look);
+    };
+    if (on && !R.ATHLETE_LOD) lod().then(apply); else apply();
+  }
+
+  R.Athlete = { available, create, lookFor, clips, geometry, lod, setLod, maskPixels, maskTexture: () => (MASKS && MASKS.ok ? MASKS.near : null), SKINS, HAIRS, MORPHS, ready: () => (available() ? masks().ready : Promise.reject(new Error('no athlete data'))), isReady: () => !!(MASKS && MASKS.ok) };
 })(typeof window !== 'undefined' ? window : globalThis);

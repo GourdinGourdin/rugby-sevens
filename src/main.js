@@ -14,10 +14,11 @@
   // presentation: try replays, commentary, pre-match line-up card
   const BC = R.Broadcast, replay = new BC.Replay(), comm = new BC.Commentary();
   let replaying = null, intro = false, slowmo = 0;
+  let walkout = false; // tunnel walk-out cinematic (renderer.walkout) before the line-up card
 
   // ---------- input ----------
   const down = new Set(), pressed = new Set();
-  const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyL', 'KeyE', 'KeyF', 'KeyG', 'ShiftLeft', 'ShiftRight', 'Enter'];
+  const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyL', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'ShiftLeft', 'ShiftRight', 'Enter'];
   addEventListener('keydown', (e) => {
     audio.init();
     renderer.padMode = false;
@@ -26,12 +27,13 @@
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
     if (!e.repeat) pressed.add(e.code);
     down.add(e.code);
+    if (walkout && !e.repeat) { skipWalkout(); pressed.clear(); return; }
     if (intro && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) { closeIntro(); pressed.clear(); return; }
     if (replaying && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !e.repeat) { stopReplay(); pressed.clear(); return; }
     if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   });
   addEventListener('keyup', (e) => down.delete(e.code));
-  canvas.addEventListener('pointerdown', () => { audio.init(); if (replaying) { stopReplay(); return; } if (mode === 'game') pressed.add('Enter'); });
+  canvas.addEventListener('pointerdown', () => { audio.init(); if (walkout) { skipWalkout(); return; } if (replaying) { stopReplay(); return; } if (mode === 'game') pressed.add('Enter'); });
   addEventListener('blur', () => down.clear());
   addEventListener('resize', () => renderer.resize());
 
@@ -69,10 +71,11 @@
       sprint: k('ShiftLeft') || k('ShiftRight'),
       passSmart: p('Space'), switch: p('Space'),
       passUp: p('KeyJ'), passDown: p('KeyK'),
-      kickHeld: k('KeyL'), dive: p('KeyL'), sidestep: p('KeyE'), fend: p('KeyF'), grubber: p('KeyG'),
+      kickHeld: k('KeyL'), dive: p('KeyL'), sidestep: p('KeyE'), fend: p('KeyF'), grubber: p('KeyG'), dropHeld: k('KeyH'),
       confirm: p('Space') || p('Enter'),
     };
-    // gamepad: left stick, A pass/switch, LB/RB directional pass, X kick/dive, B sidestep, triggers sprint, Start pause
+    // gamepad: left stick, A pass/switch, LB/RB directional pass, X kick/dive, B sidestep, RT sprint, LT drop goal (hold), Start pause
+    // (lineouts: LB front · A middle · RB back)
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = pads && Array.from(pads).find((g) => g);
     if (gp && mode === 'game') {
@@ -81,7 +84,8 @@
       const b = (i) => gp.buttons[i] && gp.buttons[i].pressed;
       const bp = (i) => b(i) && !padPrev[i];
       if (b(14)) inp.mx = -1; if (b(15)) inp.mx = 1; if (b(12)) inp.my = -1; if (b(13)) inp.my = 1;
-      inp.sprint = inp.sprint || b(7) || b(6);
+      inp.sprint = inp.sprint || b(7);
+      if (b(6)) inp.dropHeld = true;
       if (bp(0)) { inp.passSmart = inp.switch = inp.confirm = true; }
       if (bp(4)) inp.passUp = true;
       if (bp(5)) inp.passDown = true;
@@ -92,6 +96,7 @@
       if (bp(10)) inp.grubber = true;
       if (gp.buttons.some((x) => x.pressed) || Math.hypot(ax, ay) > 0.3) renderer.padMode = true;
       if (bp(9)) togglePause();
+      if (walkout && gp.buttons.some((x, i) => x.pressed && !padPrev[i])) skipWalkout();
       padPrev = gp.buttons.map((x) => x.pressed);
     }
     // rotated portrait camera: stick up = attack direction, stick right = across the pitch
@@ -143,8 +148,16 @@
     if (audio.stinger) audio.stinger('kickoff');
     replay.reset(); replaying = null; renderer.replayCam = null; comm.next = 0;
     if (practice) R.Practice.attach(game, s.practice, { exit: (screen) => toMenu(screen), cheer: () => audio.play('coin'), coin: () => audio.play('coin') });
-    else if (!autopilot) showIntro();
+    else if (!autopilot) startWalkout();
   }
+
+  // ---------- walk-out: both teams come out of the tunnel (renderer cinematic), then the line-up card ----------
+  function startWalkout() {
+    if (!renderer.walkout) { showIntro(); return; }
+    walkout = true; paused = true;
+    renderer.walkout(game, () => { if (!walkout) return; walkout = false; showIntro(); });
+  }
+  function skipWalkout() { if (walkout && renderer.walkoutEnd) renderer.walkoutEnd(); }
 
   function showIntro() {
     let el = $('intro');
@@ -182,6 +195,7 @@
     for (const id of ['pause', 'end', 'help']) $(id).classList.add('hidden');
     if ($('intro')) $('intro').classList.add('hidden');
     intro = false; replaying = null; renderer.replayCam = null;
+    if (walkout) { walkout = false; if (renderer.walkoutEnd) renderer.walkoutEnd(true); }
     // an exhibition match plays behind the menus
     const pool = R.ALL_TEAMS.length ? R.ALL_TEAMS : [null, null];
     const a = pool[Math.floor(Math.random() * pool.length)], b = pool.filter((t) => t !== a)[Math.floor(Math.random() * (pool.length - 1))];
@@ -190,7 +204,7 @@
   }
 
   function togglePause() {
-    if (!game || game.state === 'fulltime' || intro) return;
+    if (!game || game.state === 'fulltime' || intro || walkout) return;
     paused = !paused;
     if (paused) renderPause();
     $('pause').classList.toggle('hidden', !paused);
@@ -245,7 +259,7 @@
       ${practice ? '' : statLine(g)}`;
     $('pauseNote').textContent = practice ? 'Quitting returns you to the drill list.' : lastMatch && lastMatch.s && lastMatch.s.onEnd ? 'If you quit, this fixture stays unplayed: you can play it later.' : 'Quitting ends the match without a result.';
     const side = $('pauseSide');
-    side.innerHTML = objectivesHTML(g) + (practice ? '' : `<div class="pz-keys"><h3>Controls</h3><p><kbd>Space</kbd> pass / switch · <kbd>E</kbd> sidestep · <kbd>F</kbd> hand-off · hold <kbd>L</kbd> kick · <kbd>L</kbd> dive tackle · <kbd>Shift</kbd> sprint</p></div>`);
+    side.innerHTML = objectivesHTML(g) + (practice ? '' : `<div class="pz-keys"><h3>Controls</h3><p><kbd>Space</kbd> pass / switch · <kbd>E</kbd> sidestep · <kbd>F</kbd> hand-off · hold <kbd>L</kbd> kick · <kbd>L</kbd> dive tackle · hold <kbd>H</kbd> drop goal · <kbd>Shift</kbd> sprint · lineout <kbd>J</kbd>/<kbd>Space</kbd>/<kbd>K</kbd> front / middle / back</p></div>`);
     side.classList.toggle('hidden', !side.innerHTML.trim());
   }
 
@@ -332,6 +346,18 @@
           ${ready ? `<div class="tx-ready">${ready} card${ready > 1 ? 's' : ''} ready to level up in My Club</div>` : ''}</div>`;
       }
     }
+    // squad-building challenges (challenges.js): evaluate this My Club match, surface the fresh completions
+    if (!g.autopilot && R.Challenges) {
+      try {
+        const done = R.Challenges.track(g, A);
+        if (done.length) {
+          const packName = (id) => { const p = (R.PACKS || []).find((x) => x.id === id); return p ? p.name : 'Pack'; };
+          tr.insertAdjacentHTML('beforeend', `<div class="tx-box"><div class="tx-head"><span>Défis</span><b>${done.length} réussi${done.length > 1 ? 's' : ''}</b></div>
+            <ul class="tx-list">${done.map((d) => `<li class="ready"><span>${escH(d.name)}</span><b>${d.reward.credits ? `+${d.reward.credits} cr` : ''}${d.reward.pack ? (d.reward.credits ? ' + ' : '') + escH(packName(d.reward.pack)) : ''}</b></li>`).join('')}</ul>
+            <div class="tx-ready">Encaisse tes récompenses dans Défis</div></div>`);
+        }
+      } catch (err) { console.error(err); }
+    }
     // optional per-match hook (tournament / season): may override the title, add a note and turn "Play again" into "Continue"
     endInfo = null;
     if (!g.autopilot && lastMatch && lastMatch.onEnd) {
@@ -366,24 +392,28 @@
   };
 
   // ---------- 3ème mi-temps ----------
-  function startPint(pmode, pdiff) {
+  // pmode 'cpu' (v a bar regular) or 'duo'; o: { opponent: regular id, format: FORMATS key } from the pub screen (src/pintui.js)
+  function startPint(pmode, pdiff, o) {
+    o = o || {};
     audio.init();
     if (!R.PintGame) { UI.toast('Mini-game not available'); return; }
+    if (pint) { pint.destroy(); pint = null; }
     mode = 'pint';
     UI.hideAll();
     const stage = $('pintStage');
     stage.classList.remove('hidden');
     music('pint');
+    const reg = pmode === 'cpu' && R.PINT ? R.PINT.regular(o.opponent || '') : null;
     pint = new R.PintGame(stage, {
-      mode: pmode, difficulty: pdiff || 'normal', audio,
-      names: pmode === 'cpu' ? ['Toi', 'Jean-Mi'] : ['Joueur 1', 'Joueur 2'],
+      mode: pmode, difficulty: pdiff || 'normal', audio, external: !!o.opponent || pmode === 'duo' && !!o.format,
+      opponent: o.opponent, format: o.format,
+      names: pmode === 'cpu' ? ['Toi', reg ? reg.name : 'Jean-Mi'] : ['Joueur 1', 'Joueur 2'],
       colors: ['#3B6CFF', '#E5484D'],
       onFinish(res) {
         if (pmode !== 'cpu') return;
         // the bar ladder pays per regular (first wins x2, achievements on top); 15/5 for the old 2D game
         const won = res.winner === 0, gain = res.reward != null ? res.reward : (won ? 15 : 5);
         Save.addCredits(gain);
-        UI.toast(won ? `Santé ! +${gain} crédits` : `Perdu… +${gain} crédits pour l'effort`);
         audio.play('coin');
       },
       onQuit() { toMenu('pint'); },
@@ -391,6 +421,9 @@
   }
 
   UI.init({ audio, startMatch, startPint, renderer, toMenu });
+  // set-piece / drop-goal HUD (lineout call and read, drop-goal power bar): its buttons press keys like the touch pad
+  if (R.SetHUD) R.SetHUD.init({ press: (code) => { audio.init(); if (mode === 'game') pressed.add(code); } });
+  const setHud = () => { if (R.SetHUD) R.SetHUD.update(game, { hidden: mode !== 'game' || paused || !!replaying || intro, pad: renderer.padMode, touch: renderer.touchUI, rotated: !!renderer.rotated }); };
 
   // gamepad rumble, where the browser supports it
   function rumble(strength, ms) {
@@ -411,6 +444,13 @@
       if (e.type === 'tackle') { renderer.shake = e.big ? 0.8 : 0.4; renderer.burst(e.x, e.y, 10, '#c9b48a'); }
       if (e.type === 'try') { renderer.shake = 1; renderer.burst(e.x, e.y, 40, game.teamDefs[e.team].colors.primary); if (renderer.celebrate) { const c = game.teamDefs[e.team].colors; renderer.celebrate(e.x, [c.primary, c.secondary || '#ffffff', '#ffffff']); } }
       if (e.type === 'break') renderer.burst(e.x, e.y, 6, '#ffffff');
+      if (e.type === 'dropgoal') {
+        renderer.shake = 0.7; renderer.burst(e.x, e.y, 30, game.teamDefs[e.team].colors.primary);
+        if (!game.autopilot) rumble(e.team === 0 ? 0.6 : 0.3, 350);
+        if (renderer.celebrate && e.team === 0 && !game.autopilot) { const c = game.teamDefs[e.team].colors; renderer.celebrate(e.x, [c.primary, c.secondary || '#ffffff', '#ffffff']); }
+      }
+      if (e.type === 'chargedown' && !game.autopilot) { renderer.shake = 0.5; rumble(0.5, 160); }
+      if (e.type === 'fifty22' && !game.autopilot) renderer.banner(e.team === 0 ? '50:22 — YOUR THROW!' : '50:22 — THEIR THROW', e.team === 0 ? game.teamDefs[0].colors.primary : '#E5484D');
       if (e.type === 'sidestep') renderer.burst(e.x, e.y, 5, '#d9f0c0');
       if (e.type === 'possession' && !game.autopilot) renderer.banner(e.team === 0 ? 'YOUR BALL — ATTACK!' : 'DEFEND!', e.team === 0 ? game.teamDefs[0].colors.primary : '#ff5a5f');
       if (e.type === 'nopass' && !game.autopilot) renderer.popup('NOBODY BEHIND YOU TO PASS TO', null);
@@ -436,9 +476,11 @@
     if (mode !== 'game' || g.autopilot || practice) return '';
     if (g.state === 'kickoff') return g.kickoffTeam === 0 ? 'Kick-off — chase the ball!' : 'Kick-off — get under the ball and catch it';
     if (g.state === 'ruck') return g.ruck.team === 0 ? 'Ruck — your scrum-half will pick the ball up' : 'Ruck — stay behind the dashed offside line';
+    if (g.state === 'restart' && g.restart && g.restart.kind === 'LINEOUT') return g.restart.lo && g.restart.lo.phase !== 'form' ? '' : g.restart.team === 0 ? 'Lineout — call a jumper: J front · SPACE middle · K back' : 'Their lineout — guess the jumper: J front · SPACE middle · K back';
+    if (g.state === 'dropgoal') return '';
     if (g.state !== 'play') return '';
     const c = g.controlled;
-    if (g.ball.carrier && c === g.ball.carrier) return 'Run to the try line ▶ · SPACE pass · E sidestep · F hand-off · hold L kick · SHIFT sprint';
+    if (g.ball.carrier && c === g.ball.carrier) return 'Run to the try line ▶ · SPACE pass · E sidestep · F hand-off · hold L kick · hold H drop goal · SHIFT sprint';
     if (g.ball.state === 'air' && g.ball.kicked) return 'Get under the ball (white circle) to catch it';
     if (g.possessionTeam() === 1) return 'Run into the ball carrier to tackle · L dive · SPACE switch player';
     return 'Support the attack · SPACE switch player';
@@ -449,14 +491,17 @@
   window.__rugby = {
     get game() { return game; }, renderer, audio,
     step(sec, inp = {}) {
+      if (walkout) { renderer.draw(game, sec, {}); return; }
       if (replaying) { replaying.t += sec * 0.6; if (replaying.t >= replaying.clip.t1) stopReplay(); else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), sec, {}); return; } }
       const n = Math.round(sec / STEP);
       for (let i = 0; i < n; i++) { game.update(STEP, i === 0 ? inp : Object.assign({}, inp, ONE_SHOT_OFF)); if (practice) R.Practice.tick(game, STEP); if (i % 2 === 0 && !game.autopilot) replay.record(game); }
       handleEvents();
       if (!game.autopilot && game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed) { game.tryReplayed = true; startReplay(); }
       renderer.draw(game, sec, { hint: hint() });
+      setHud();
     },
-    get replaying() { return replaying; }, closeIntro: () => closeIntro(),
+    get replaying() { return replaying; }, get walkout() { return walkout; },
+    closeIntro: () => { skipWalkout(); closeIntro(); }, skipWalkout,
     startMatch, toMenu, startPint,
   };
 
@@ -498,7 +543,8 @@
       } else pressed.clear();
       renderer.menuMode = mode === 'menu';
       // lead: physics time not yet simulated, so the renderer can extrapolate between fixed steps
-      renderer.draw(game, paused ? 0 : dt, { hint: hint(), lead: paused ? 0 : acc * (slowmo > 0 ? 0.3 : 1) * (game.timeScale || 1) });
+      renderer.draw(game, paused && !walkout ? 0 : dt, { hint: hint(), lead: paused ? 0 : acc * (slowmo > 0 ? 0.3 : 1) * (game.timeScale || 1) });
+      setHud();
       if (mode === 'game' && game.state === 'fulltime' && !endShown && game.stateT > 1.5) showEnd();
     }
     requestAnimationFrame(frame);

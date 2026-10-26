@@ -1,4 +1,4 @@
-# Next steps — handoff for the next session (written 2026-10-26)
+# Next steps — handoff for the next session (updated 2026-10-26, second session)
 
 Read `CLAUDE.md` first (architecture, rules, balance targets), then this file. Everything below is on `main` at GourdinGourdin/rugby-sevens.
 
@@ -15,47 +15,49 @@ Read `CLAUDE.md` first (architecture, rules, balance targets), then this file. E
 - **Player photos**: real photos only on the top-rated cards (27 done, Wikimedia Commons, credited). Don't extend without asking.
 - Quality reference for cards and packs: the owner's GUT repo `GourdinGourdin/gouvernement-ultimate-team`. Packs open by clicking the pack itself.
 
-## Done in this session
-- **Palette and brand** moved from volt to navy + gold: app, logo (gold-gradient ball), icons, site CSS, hub tiles, cards.
-- **Rewards chip** replaces the free-pack pop-up (`src/daily.js`).
-- **Cards**: FC-style layout (big OVR + position, larger portrait, 5-stat row, nation / competition / club badges). NEW badge in crimson.
-- **Photos + ratings**: 27 real photos (`assets/players/*.webp`, `src/data/photos.js`, `CREDITS-PHOTOS.md`, pipeline `tools/photos/`),
-  ratings fact-checked (`docs/RATINGS.md`), 8 missing stars added (Feinberg-Mngomezulu, Savea, Itoje, Ramos, Snyman, Doris, T. du Toit, Huw Jones).
-- **Career layer** (`src/progress.js`): manager level + XP per match (shown on the full-time screen), 3 daily objectives with Claim buttons,
-  milestones. Hooks `R.matchReward` and reads `__rugby.game`, so no match code is involved.
-- **Squad builder** (`src/squad.js` + My Club in `src/ui.js`): pick the starting seven on a pitch, chemistry 0–21 (position, nation, club)
-  adjusts ratings in the match. The engine honours `team.lineup` (fixed line-ups).
-- **Team select**: matchup panels (crest, OVR, ATT/DEF/PACE/KICK bars compared, key player rendered in the team kit), crests in the grid.
-- **Match engine** (helper commit a74277f): leg-drive tackles, offload window, gang tackles, breakdown contest (jackal, counter-ruck),
-  kick variety (chip, grubber, cross-field, box) with oval bounces, quick taps, kicks to touch, warnings and yellow cards, golden point,
-  momentum, fatigue, drift/blitz defence, smarter switching, input buffering, hit-stop.
-- **Match presentation** (helper commit 73210b8): palette in the HUD, button prompts over the player, momentum meter, sin-bin in the score bug,
-  half-time stats, kick arcs, contact / forward-fall / jackal animations, kick-off and try cut-scenes, multi-angle replays, camera shake.
-- **3ème mi-temps** (commit ad0520b, the helper was stopped mid-way): bar ladder of regulars, drink types, rhythm judgements + combos,
-  new HUD `src/pint-hud.js`, reworked pub scene. `tests/pint.js` passes.
+## Done (all on `main`)
+- Previous session: navy/gold palette and brand, Rewards chip, FC-style cards, 27 real photos, career layer (`progress.js`),
+  squad builder (`squad.js`), team select, engine overhaul (a74277f), match presentation (73210b8), pub ladder first pass (ad0520b).
+- **Balance + rain gameplay** (0c5c2a9): AI v AI 3.96 tries/match dry, 3.11 wet; `decent` bot 4.7–0.4 easy, 1.6–1.15 normal, 0.3–3.3 hard;
+  dumb strategies ≤0.2 tries. `game.weather` is now an object `{kind, wet, intensity}` (+ `game.wet`, `game.wetK`); events `slip`, `knockon`,
+  `spill`. `tests/sim.js` runs dry then wet (`WET=0|1`), `WET=1 node tests/human.js`.
+- **Menus, Season, upgrades** (510a5cd): new full-time screen, pause menu, pack-store placeholder, navy/gold Cup/Training/Settings, phone
+  layouts at 390 px; Top 14 **Season** mode (`season.js`, `seasonui.js`, `tests/season.js`); **card upgrades** (`upgrade.js`, `tests/upgrade.js`).
+- **Duplicates** (ce7a4df): owner's call, duplicates only refund credits (`R.DUPE_REFUND` 12/30/70/180) and are NOT upgrade material.
+  Upgrades cost credits + a full training-XP bar only.
+- **Launch prep** (d21b2d8): `site/legal.html` built by `tools/site/build_legal.py` from `site/legal.json`, `_headers`, `_redirects`,
+  `docs/LAUNCH.md` (Cloudflare Pages steps).
 
-## To do, in priority order
-1. **Verify the 3ème mi-temps work that was cut off.** Play a full ladder run (vs an opponent and duo) in the browser: intro panel → rounds →
-   results → reward (main.js pays `res.reward`). Check the HUD, the "Warming up…" overlay hides, the 2D fallback (`?2d`) still works,
-   and the pint menu screen (`#pint` in index.html) shows the ladder / opponents nicely (it's still two plain tiles: redesign it with
-   opponent portraits, progress through the ladder, drink choice).
-2. **Weather is half-wired**: engine sets `game.wet` (≈1 match in 5 rains on 'auto', `Save.data.weather`), but nothing uses it yet.
-   Make wet weather matter (handling errors, slower ball on the ground, slips) and render it (rain particles, wet pitch sheen, darker sky),
-   add the option to `src/settings.js`.
-3. **Balance after the engine overhaul.** `node tests/sim.js 3` → ~1.7 tries/match (target 2–6). `node tests/human.js 2 normal`: the `decent`
-   bot loses ~2.5–12 on normal (target roughly even) and the dumb strategies score 0 (good). Tune `DIFF` / `TUNE` / ruck turnover odds.
-4. **Match graphics** (the owner said it looked "like a 2007 game"): stadium (stands, roof, seats texture, floodlights), pitch detail,
-   tunnel walk-out intro, crowd reactions, phone LOD for athletes (`tools/athlete/mh_build.py` decimation for `quality:'low'`), performance check.
-5. **Menus still to polish**: full-time screen (main.js `showEnd`: hero render of the player of the match, animated stat bars), pause menu,
-   pack store featured-player silhouette (shows a dark placeholder until the portrait renders), Cup screens, Training, Settings, phone layouts.
-6. **More game features** that would make it launchable: season / league mode, card upgrades or evolutions, squad-building challenges
-   (exchange cards for packs), match objectives from the daily list shown in the pause menu, achievements screen, online leaderboard later.
-7. **Site**: recapture `assets/site/*.jpg` with the new palette and match graphics (`tools/site/capture.js`, needs Playwright), update copy.
-8. **Launch**: hosting (static), domain, Open Graph image, privacy-friendly analytics, legal page ("not affiliated"), README refresh.
+## Unfinished work saved on branches (helpers were stopped, NOT verified, NOT on main)
+1. **`wip/match-graphics`** (based on current main engine, merges cleanly in principle): rain visuals (streaks, ripples, spray, wet pitch and kits,
+   overcast sky, mist, scaled by `game.wetK`), stadium rework (aisles, vomitories, roof trusses, pylons, players' tunnel, TV cameras, dugouts),
+   baked pitch-side people, **tunnel walk-out cinematic**, athlete LOD for phones (`quality:'low'`), lab page `tools/lab/match.html`.
+   Commit 5456988 was finished by the helper; the last WIP commit (render3d.js/main.js/match.html) was mid-edit: the helper's last note was
+   "remove that stray placeholder line", so grep render3d.js for a leftover placeholder. To do: merge into main, load a match in 3D (day, night,
+   rain) and on a phone viewport, check fps and console errors, run all tests, `python3 tools/build_sw.py`, push.
+2. **`wip/pub-game`** (based on OLD main ae64efb → expect conflicts in `src/main.js`, `src/ui.js`, `index.html`, `src/portraits.js`):
+   pub game finish + menu redesign: new `src/pintui.js` (pub menu screen) and `src/pint.css`, changes in pint.js/pint3d.js/pint-hud.js,
+   `tests/pint.js` extended (passes). Helper's last note: "tweak the portrait crops before rerunning". To do: merge (keep main's menus/season
+   changes when resolving), add the new files to index.html + `build_sw.py`, play a full ladder run in the browser (intro → rounds → results →
+   reward), check `?2d` fallback and phone width, push.
+
+## Still to do after that
+3. **Website screenshots** still show the old green kits: after the graphics merge, `node tools/site/capture.js` (Playwright, swiftshader, slow:
+   `SHOTS=hub.jpg,...` / `ONLY_MATCH=1` to filter), check every image, then make **`assets/site/og.jpg`** (1200×630) and point og:image at it
+   (absolute URL once the domain exists).
+4. Update `CLAUDE.md` for the graphics and pub-game merges.
+5. Ideas: squad-building challenges, achievements screen, leaderboard later.
+
+## Waiting on the owner (launch)
+- Choose a **domain**; create the **Cloudflare Pages** account (steps in `docs/LAUNCH.md`).
+- Fill **`site/legal.json`** (publisher name, address, email, director; host details), then `python3 tools/site/build_legal.py`.
 
 ## How to test
-- `python3 -m http.server 8765` → http://localhost:8765/ (add `?nosw` to bypass the service worker; site at /site/).
-- Debug: `__rugby.step(sec, input)`, `__rugby.startMatch(a, b, settings)`, `__rugby.game`, `__rugby.closeIntro()`, `__pint.step(sec, [n0, n1])`.
-- `node tests/sim.js 3`, `node tests/human.js 2 normal`, `node tests/pint.js 20`. All passed at hand-off.
-- After adding or renaming files: `python3 tools/build_sw.py` (only commit tracked files in its list).
-- The preview browser caches scripts: `fetch(f, {cache: 'reload'})` before `location.reload()`; unregister the service worker when files look stale.
+- `python3 -m http.server 8765` → http://localhost:8765/ (`?nosw` bypasses the service worker, `?2d` forces 2D; site at /site/).
+- Debug: `__rugby.step(sec, input)`, `__rugby.startMatch(a, b, settings)`, `__rugby.game`, `__rugby.closeIntro()`, `__pint.step(sec, [n0, n1])`,
+  `Rugby.UI.show(name)`.
+- `node tests/sim.js 3`, `node tests/human.js 4 normal|easy|hard`, `node tests/pint.js 20`, `node tests/season.js`, `node tests/upgrade.js`.
+  All passed on main at hand-off.
+- After adding or renaming files: `python3 tools/build_sw.py`.
+- Headless 3D (Playwright): launch args `--use-gl=swiftshader --enable-webgl --ignore-gpu-blocklist`, `waitUntil:'domcontentloaded'`, long timeouts.
+- Git: commit with explicit paths, never `git add -A` at the root (helper worktrees live in `.claude/worktrees/`, git-ignored).

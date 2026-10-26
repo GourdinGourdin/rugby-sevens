@@ -13,7 +13,7 @@
   let game = null, paused = false, mode = 'menu', endShown = false, lastMatch = null, pint = null, prevState = '';
   // presentation: try replays, commentary, pre-match line-up card
   const BC = R.Broadcast, replay = new BC.Replay(), comm = new BC.Commentary();
-  let replaying = null, intro = false;
+  let replaying = null, intro = false, slowmo = 0;
 
   // ---------- input ----------
   const down = new Set(), pressed = new Set();
@@ -272,6 +272,7 @@
     for (const e of game.drainEvents()) {
       if (mode !== 'game') continue;
       if (e.type === 'popup') renderer.popup(e.text, e.team, e.big);
+      if (e.type === 'tackle' && e.big && !game.autopilot) slowmo = 0.32;
       if (e.type === 'tackle') { renderer.shake = e.big ? 0.8 : 0.4; renderer.burst(e.x, e.y, 10, '#c9b48a'); }
       if (e.type === 'try') { renderer.shake = 1; renderer.burst(e.x, e.y, 40, game.teamDefs[e.team].colors.primary); }
       if (e.type === 'break') renderer.burst(e.x, e.y, 6, '#ffffff');
@@ -340,7 +341,9 @@
     if (mode !== 'pint') {
       const inp = mode === 'game' ? readInput() : {};
       if (!paused) {
-        acc += dt;
+        // big hits play out in a short slow-motion beat
+        acc += slowmo > 0 ? dt * 0.3 : dt;
+        slowmo = Math.max(0, slowmo - dt);
         let first = true;
         while (acc >= STEP) {
           // one-shot actions apply to the first sub-step only

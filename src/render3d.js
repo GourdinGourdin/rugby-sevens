@@ -11,6 +11,9 @@
   const DISPLAY = "'Bebas Neue', Impact, 'Arial Narrow', sans-serif";
   const BODY = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
   const SKIN = ['#f1c9a5', '#d9a47c', '#a86f4c', '#7a4a2c', '#e8b892', '#c48a62', '#8d5a3b'];
+  const SKIN_ALL = ['#f6d3b5', '#f1c9a5', '#e8b88f', '#d9a479', '#c68b60', '#a86f48', '#8a5636', '#6b4027', '#4e2e1c'];
+  const HAIR_ALL = ['#2a1a10', '#3b281c', '#5a3a22', '#7a5230', '#b07a3c', '#d6b06a', '#1a1414', '#8a3a1a'];
+  const hashStr = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   const HAIR = ['#2a1a10', '#5a3a1a', '#111111', '#8a6a3a', '#1d1410', '#3b2616', '#0d0d0d'];
   const GOLD = '#ffd34d';
   const PS = 1.12; // player scale (slightly larger than life for readability)
@@ -121,8 +124,21 @@
       return new Fallback(canvas);
     }
 
+    // player-facing options: camera preset and graphics quality
+    setOptions(o = {}) {
+      if (o.camera) this.camMode = o.camera;
+      if (o.quality && o.quality !== this.quality) {
+        this.quality = o.quality;
+        const low = o.quality === 'low';
+        this.gl.shadowMap.enabled = !low;
+        this.sun.castShadow = !low;
+        this.scene.traverse((m) => { if (m.material) { const ms = Array.isArray(m.material) ? m.material : [m.material]; for (const x of ms) x.needsUpdate = true; } });
+        this.resize();
+      }
+    }
+
     resize() {
-      const dpr = Math.min(2, root.devicePixelRatio || 1);
+      const dpr = Math.min(this.quality === 'low' ? 1 : 2, root.devicePixelRatio || 1);
       this.dpr = dpr;
       this.w = root.innerWidth; this.h = root.innerHeight;
       this.gl.setPixelRatio(dpr);
@@ -139,7 +155,8 @@
 
     // ================= scene construction =================
     buildLights() {
-      this.scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x2f5a2a, 0.62));
+      this.hemi = new THREE.HemisphereLight(0xcfe2ff, 0x2f5a2a, 0.62);
+      this.scene.add(this.hemi);
       const sun = new THREE.DirectionalLight(0xfff0d8, 0.95);
       sun.position.set(40, 70, 60);
       sun.castShadow = true;
@@ -154,6 +171,7 @@
       const fill = new THREE.DirectionalLight(0xbcd0ff, 0.25);
       fill.position.set(-50, 30, -40);
       this.scene.add(fill);
+      this.fill = fill;
     }
 
     buildSky() {
@@ -163,7 +181,29 @@
         ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
       });
       this.scene.background = t;
+      this.skyTex = { day: t };
+      const sky = (stops) => canvasTex(4, 512, (ctx, w, h) => { const gr = ctx.createLinearGradient(0, 0, 0, h); stops.forEach(([o, c]) => gr.addColorStop(o, c)); ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h); });
+      this.skyTex.dusk = sky([[0, '#1d2350'], [0.45, '#7a4a78'], [0.72, '#f08a4b'], [1, '#ffd29a']]);
+      this.skyTex.night = sky([[0, '#02040c'], [0.6, '#0b1430'], [0.85, '#1c2a4a'], [1, '#2a3550']]);
       this.scene.fog = new THREE.Fog(0xb9cde6, 220, 520);
+    }
+
+    // lighting presets: a match can be played by day, at dusk or under the floodlights
+    setTimeOfDay(tod) {
+      if (tod === this.tod) return;
+      this.tod = tod;
+      const P = {
+        day: { sky: 'day', hemi: [0xcfe2ff, 0x2f5a2a, 0.62], sun: [0xfff0d8, 0.95], fill: 0.25, fog: 0xb9cde6, glow: 0.35 },
+        dusk: { sky: 'dusk', hemi: [0xffc9a8, 0x2a3a2a, 0.55], sun: [0xffb070, 0.85], fill: 0.35, fog: 0x8a6070, glow: 0.7 },
+        night: { sky: 'night', hemi: [0x9fb6e6, 0x1a2a1a, 0.32], sun: [0xf2f6ff, 1.05], fill: 0.45, fog: 0x0b1430, glow: 1 },
+      }[tod] || null;
+      if (!P) return;
+      this.scene.background = this.skyTex[P.sky];
+      this.hemi.color.setHex(P.hemi[0]); this.hemi.groundColor.setHex(P.hemi[1]); this.hemi.intensity = P.hemi[2];
+      this.sun.color.setHex(P.sun[0]); this.sun.intensity = P.sun[1];
+      this.fill.intensity = P.fill;
+      this.scene.fog.color.setHex(P.fog);
+      for (const gl of this.floodGlows || []) { gl.material.opacity = P.glow * 0.8; gl.scale.setScalar(16 + P.glow * 14); }
     }
 
     buildGround() {
@@ -422,6 +462,7 @@
         const l = new THREE.Mesh(lampGeo, lampMat); l.position.set(x, 43, z); l.lookAt(60, 0, 35); S.add(l);
         const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff6d0, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
         gl.position.set(x, 43, z); gl.scale.set(22, 22, 1); S.add(gl);
+        (this.floodGlows = this.floodGlows || []).push(gl);
       }
     }
 
@@ -465,6 +506,10 @@
         head: (() => { const g = new THREE.SphereGeometry(0.13, 14, 10); g.scale(0.95, 1.1, 0.92); return g; })(),
         hair: (() => { const g = new THREE.SphereGeometry(0.137, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42); g.scale(1, 1.08, 0.95); return g; })(),
         blob: new THREE.CircleGeometry(0.62, 20).rotateX(-Math.PI / 2),
+        cap: (() => { const g = new THREE.SphereGeometry(0.145, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62); g.scale(1, 1.06, 0.98); return g; })(),
+        afro: (() => { const g = new THREE.SphereGeometry(0.165, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55); g.scale(1, 0.95, 1); return g; })(),
+        bun: new THREE.SphereGeometry(0.06, 8, 6),
+        backNum: new THREE.PlaneGeometry(0.26, 0.26),
       };
       this.PG = G;
       this.blobTex = this.radialTex('rgba(0,0,0,0.55)', 'rgba(0,0,0,0)');
@@ -500,6 +545,13 @@
       const head = new THREE.Group(); head.position.y = 0.86; chest.add(head);
       mesh(G.head, mats.skin, true, head);
       const hair = mesh(G.hair, mats.hair, false, head, -0.012, 0.012, 0); hair.rotation.z = 0.25;
+      const afro = mesh(G.afro, mats.hair, false, head, -0.015, 0.02, 0); afro.rotation.z = 0.2;
+      const bun = mesh(G.bun, mats.hair, false, head, -0.12, 0.08, 0);
+      mats.cap = new THREE.MeshLambertMaterial({ color: 0x111111 });
+      const cap = mesh(G.cap, mats.cap, false, head, -0.008, 0.0, 0); cap.rotation.z = 0.32;
+      // shirt number on the back
+      mats.backNum = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+      const backNum = mesh(G.backNum, mats.backNum, false, chest, -0.18, 0.42, 0); backNum.rotation.y = -Math.PI / 2;
       const arms = [], legs = [];
       for (const s of [-1, 1]) {
         mesh(G.shoulder, mats.shirt, false, chest, 0, 0.6, s * 0.245);
@@ -529,7 +581,20 @@
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
       tag.renderOrder = 21; tag.visible = false;
       this.scene.add(tag);
-      return { root: rootG, pose, hips, torso, chest, head, arms, legs, anchor, mats, blob, num, tag, heading: 0, fall: 0, crouch: 0, kick: 0, lean: 0, numKey: '', tagKey: '' };
+      return { root: rootG, pose, hips, torso, chest, head, arms, legs, anchor, mats, blob, num, tag, hairStyles: { hair, afro, bun, cap }, heading: 0, fall: 0, crouch: 0, kick: 0, lean: 0, numKey: '', tagKey: '' };
+    }
+
+    backNumTex(n, kit) {
+      this.backCache = this.backCache || {};
+      const key = `${n}|${kit.main}|${kit.text}|${this.fontGen}`;
+      if (!this.backCache[key]) {
+        this.backCache[key] = canvasTex(128, 128, (ctx, w) => {
+          ctx.fillStyle = luminance(kit.main) > 0.62 ? '#10141f' : '#ffffff';
+          ctx.font = `400 120px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(String(n), w / 2, w / 2 + 8);
+        });
+      }
+      return this.backCache[key];
     }
 
     numberTex(n, kit) {
@@ -575,11 +640,21 @@
         r.mats.stripe.color.setStyle(k.stripe);
         r.mats.shorts.color.setStyle(k.shorts);
         r.mats.socks.color.setStyle(k.socks);
-        r.mats.skin.color.setStyle(SKIN[(p.slot + p.team * 3) % SKIN.length]);
-        r.mats.hair.color.setStyle(HAIR[(p.slot * 3 + p.team) % HAIR.length]);
-        // build: forwards bulkier
-        const bulk = clamp(0.92 + ((p.str || 1) - 1) * 0.7, 0.9, 1.12);
+        // a stable look per player, seeded by name: skin, hair style/colour, scrum cap for some forwards
+        const hsh = hashStr(p.name || String(p.id));
+        r.mats.skin.color.setStyle(SKIN_ALL[hsh % SKIN_ALL.length]);
+        const dark = (hsh % SKIN_ALL.length) >= 5;
+        r.mats.hair.color.setStyle(dark ? '#141010' : HAIR_ALL[(hsh >> 3) % HAIR_ALL.length]);
+        const fwd = ['PR', 'HK', 'LK', 'FL', 'N8'].includes(p.pos);
+        const style = fwd && (hsh >> 5) % 4 === 0 ? 'cap' : dark && (hsh >> 7) % 3 === 0 ? 'afro' : (hsh >> 9) % 7 === 0 ? 'bun' : (hsh >> 11) % 6 === 0 ? 'bald' : 'hair';
+        const hs = r.hairStyles;
+        hs.hair.visible = style === 'hair' || style === 'bun'; hs.afro.visible = style === 'afro'; hs.bun.visible = style === 'bun'; hs.cap.visible = style === 'cap';
+        r.mats.cap.color.setStyle(k.stripe);
+        r.mats.backNum.map = this.backNumTex(p.num, k); r.mats.backNum.needsUpdate = true;
+        // build: forwards bulkier, locks taller
+        const bulk = clamp(0.92 + ((p.str || 1) - 1) * 0.7, 0.9, 1.14);
         r.chest.scale.set(bulk, 1, bulk);
+        r.root.scale.setScalar(PS * (p.pos === 'LK' ? 1.06 : p.pos === 'SH' ? 0.95 : 1));
         r.numKey = ''; r.tagKey = '';
       }
       for (const post of this.posts) {
@@ -742,7 +817,12 @@
     draw(g, dt, ui) {
       this.time += dt;
       const base = g.__base || g;
-      if (base !== this.game) { this.game = base; this.applyKits(g); this.snap = true; this.pitchKey = ''; }
+      if (base !== this.game) {
+        this.game = base; this.applyKits(g); this.snap = true; this.pitchKey = '';
+        // each fixture gets its own light: day, dusk or floodlit night (stable for a pairing)
+        const h = hashStr(`${g.teamDefs[0].id}|${g.teamDefs[1].id}`);
+        this.setTimeOfDay(this.menuMode ? 'dusk' : this.forceTod || ['day', 'dusk', 'night'][h % 3]);
+      }
       const key = `${g.teamDefs[0].id}|${g.teamDefs[1].id}|${g.teams[0].dir}|${kitOf(g, 0).main}|${kitOf(g, 1).main}|${this.fontGen}`;
       if (key !== this.pitchKey) { this.pitchKey = key; this.drawPitch(g); this.applyKits(g); }
       this.updateCamera(g, dt);
@@ -780,7 +860,8 @@
       let cx = clamp(this.cam.x, -4 + halfW * 0.85, 124 - halfW * 0.85);
       if (halfW * 2 > 130) cx = 60;
       const cy = clamp(this.cam.y * 0.8 + 35 * 0.2, 6, 64) + (portrait ? 5 : 0); // portrait: keep play above the touch controls
-      const el = (portrait ? 50 : this.menuMode ? 30 : this.replayCam ? 17 : 35) * DEG;
+      const preset = this.menuMode || this.replayCam ? null : this.camMode;
+      const el = (portrait ? 50 : this.menuMode ? 30 : this.replayCam ? 17 : preset === 'close' ? 27 : preset === 'high' ? 48 : 35) * DEG;
       const look = this._v.set(cx, 0.6, cy);
       const pos = this._v2.set(cx, Math.sin(el) * D, cy + Math.cos(el) * D);
       if (this.replayCam) {
@@ -860,6 +941,11 @@
         // lineout: arms up for the throw; hand-off: stiff arm out front
         if (r.lift > 0.02) for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 3.0, r.lift); a.el.rotation.z = lerp(a.el.rotation.z, 0.15, r.lift); }
         if (r.fend > 0.02) { r.arms[1].sh.rotation.z = lerp(r.arms[1].sh.rotation.z, 1.55, r.fend); r.arms[1].el.rotation.z = lerp(r.arms[1].el.rotation.z, 0.05, r.fend); }
+        // try celebration: scorer and the nearest team-mates throw their arms up
+        if (g.state === 'try' && g.tryInfo && p.team === g.tryInfo.team && p.down <= 0 && Math.hypot(p.x - g.tryInfo.scorer.x, p.y - g.tryInfo.scorer.y) < 4) {
+          const wave = 2.6 + Math.sin(this.time * 9 + p.id) * 0.35;
+          for (const a of r.arms) { a.sh.rotation.z = wave; a.el.rotation.z = 0.3; }
+        }
         // torso lean, side lean on sidesteps
         const leanT = -(0.12 * run + (p.sprint ? 0.12 : 0)) - cr * 0.95 + r.kick * 0.25;
         r.torso.rotation.z += (leanT - r.torso.rotation.z) * kr;
@@ -1042,7 +1128,10 @@
     }
 
     // metres of pitch visible across the screen at the look-at point
-    viewWidth() { return (this.w < this.h ? 28 : this.w < 900 ? 38 : 44) / this.cam.zoom; }
+    viewWidth() {
+      const k = this.menuMode || this.replayCam ? 1 : this.camMode === 'close' ? 0.78 : this.camMode === 'high' ? 1.12 : 1;
+      return (this.w < this.h ? 28 : this.w < 900 ? 38 : 44) * k / this.cam.zoom;
+    }
 
     // world point -> overlay pixels
     project(x, y, z) {

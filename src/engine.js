@@ -251,7 +251,8 @@
 
     afterConversion() {
       if (this.timeUp) { this.endHalf(); return; }
-      this.startKickoff(1 - this.tryInfo.team);
+      // sevens law: the team that scored kicks off
+      this.startKickoff(this.tryInfo.team);
     }
 
     // ---------- control ----------
@@ -312,6 +313,9 @@
         this.restartUpdate(dt, inp);
       } else if (s === 'try') {
         this.idleTargets(0.15);
+        // team-mates run in to celebrate with the scorer
+        const sc = this.tryInfo.scorer;
+        for (const p of this.teamPlayers(sc.team)) if (p !== sc && this.stateT > 0.4) { p.tx = sc.x - this.dir(sc.team) * 1.5 + (p.slot - 3) * 0.7; p.ty = sc.y + (p.slot - 3) * 0.9; p.sprint = dist(p, sc) > 8; }
         this.moveAll(dt, {}, false);
         if (this.stateT > 2.4) this.startConversion();
       } else if (s === 'conversion') {
@@ -940,7 +944,7 @@
       this.setPieceTargets(r.x, r.y, r.team, r.sh, 2.2, supp ? [supp] : []);
       this.setPieceMove(dt, inp, r.team, r.x);
       const shReady = dist(r.sh, { x: r.x - d, y: r.y }) < 2.2;
-      if ((this.stateT > 1.1 && shReady) || this.stateT > 3.2) {
+      if ((this.stateT > 0.85 && shReady) || this.stateT > 3.0) {
         if (this.timeUp && this.clock > this.halfLength + 25) { this.endHalf(); return; }
         const near = (team) => this.players.filter((p) => p.team === team && p !== r.tackled && p.down <= 0 && dist(p, r) < 3.5).length;
         const na = near(r.team), nd = near(1 - r.team);

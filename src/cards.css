@@ -166,8 +166,8 @@
 .card-grid .rc { --w: 162px; }
 
 /* upgrade level (upgrade.js): chevrons under the club crest */
-.rc-lv { display: flex; flex-direction: column-reverse; align-items: center; gap: calc(var(--u) * .8); margin-top: calc(var(--u) * 2.2); }
-.rc-lv i { width: calc(var(--u) * 7.5); height: calc(var(--u) * 2.6); background: rgba(0,0,0,.2); clip-path: polygon(0 100%, 50% 0, 100% 100%, 82% 100%, 50% 38%, 18% 100%); }
+.rc-lv { display: flex; align-items: center; gap: calc(var(--u) * .6); margin-top: calc(var(--u) * 2.4); }
+.rc-lv i { width: calc(var(--u) * 3.2); height: calc(var(--u) * 3.2); border-radius: 50%; background: rgba(0,0,0,.18); box-shadow: inset 0 calc(var(--u) * .3) calc(var(--u) * .4) rgba(0,0,0,.25); }
 .rc-lv i.on { background: var(--ink); }
 .rc-up .rc-ovr { position: relative; }
 

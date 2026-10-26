@@ -730,15 +730,15 @@
         },
         dusk: {
           top: '#27306a', hor: '#f0965a', ground: '#3a3036', sunCol: [1.0, 0.55, 0.25], cloud: 0.55, cloudCol: '#ffb27a', cloudShade: '#5a4060', stars: 0.15, disc: 3,
-          sun: ['#ffb070', 2.2], sunOff: [-110, 42, -90], fill: ['#dfe6ff', 0.8], fillOff: [-30, 90, 110], hemi: ['#ffc9a8', '#2a3a2a', 0.35],
+          sun: ['#ffb070', 2.2], sunOff: [-110, 72, -90], fill: ['#dfe6ff', 0.8], fillOff: [-30, 90, 110], hemi: ['#ffc9a8', '#2a3a2a', 0.35],
           fog: '#7a5868', fogN: 220, fogF: 800, exp: 0.95, env: 0.9, lamps: 3.5, glow: 0.55, shafts: 0.035, crowd: [0.95, 0.78, 0.68], rim: [0.45, 0.28, 0.16], bloom: [0.4, 0.84], led: 1.6, grass: [0.78, 0.8, 0.74],
           grade: { sat: 1.12, con: 1.08, low: [0.95, 0.98, 1.08], high: [1.06, 1.0, 0.92], vig: 0.34 },
         },
         night: {
           top: '#02040c', hor: '#16223e', ground: '#0a0d14', sunCol: [0.0, 0.0, 0.0], cloud: 0.35, cloudCol: '#1d2638', cloudShade: '#0b0f18', stars: 1, disc: 0,
           sun: ['#f2f6ff', 2.5], sunOff: [-75, 105, 85], fill: ['#e6eeff', 1.15], fillOff: [85, 70, -80], hemi: ['#8fa6d6', '#1a2a1a', 0.18],
-          fog: '#0a1022', fogN: 200, fogF: 700, exp: 1.0, env: 0.7, lamps: 8, glow: 1, shafts: 0.06, crowd: [0.55, 0.58, 0.68], rim: [0.3, 0.32, 0.38], bloom: [0.68, 0.78], led: 2.0, grass: [0.74, 0.78, 0.74],
-          grade: { sat: 1.12, con: 1.1, low: [0.94, 0.98, 1.1], high: [1.04, 1.02, 0.97], vig: 0.38 },
+          fog: '#0a1022', fogN: 200, fogF: 700, exp: 1.0, env: 0.7, lamps: 8, glow: 1, shafts: 0.06, crowd: [0.55, 0.58, 0.68], rim: [0.3, 0.32, 0.38], bloom: [0.68, 0.78], led: 2.0, grass: [0.68, 0.74, 0.7],
+          grade: { sat: 1.08, con: 1.15, low: [0.92, 0.97, 1.12], high: [1.04, 1.02, 0.97], vig: 0.38 },
         },
       }[tod];
       if (!P) return;
@@ -794,7 +794,7 @@
       if (this.crowdU) this.crowdU.uLight.value.setRGB(...P.crowd).multiplyScalar(1 - 0.18 * w);
       // under floodlights the bowl only gets spill light: the lit pitch is the brightest thing in the frame
       for (const m of this.standMats || []) m.color.setScalar(night ? 0.5 : dusk ? 0.85 : 1);
-      this.floodShadowK = night ? 0.26 : dusk ? 0.1 : 0;
+      this.floodShadowK = night ? 0.32 : dusk ? 0.1 : 0;
       if (this.ledMat) this.ledMat.color.setScalar(P.led);
       if (this.screenMat) this.screenMat.color.setScalar(P.led * 0.9);
       if (this.vipMat) this.vipMat.color.setScalar(tod === 'day' ? 0.6 + w * 0.5 : dusk ? 1.4 : 2.2);

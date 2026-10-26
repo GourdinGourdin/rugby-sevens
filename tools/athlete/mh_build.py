@@ -41,9 +41,10 @@ MORPHS = {  # name: {target: weight} added on top of BASE (deltas)
     'face': {'head/head-square.target': 0.7, 'chin/chin-width-incr.target': 0.6, 'nose/nose-scale-horiz-incr.target': 0.5,
              'nose/nose-hump-incr.target': 0.6, 'eyebrows/eyebrows-trans-down.target': 0.4, 'chin/chin-prominent-incr.target': 0.4,
              'ears/l-ear-flap-incr.target': 0.5, 'ears/r-ear-flap-incr.target': 0.5},
-    'nose': {'nose/nose-scale-horiz-incr.target': 0.6, 'nose/nose-volume-incr.target': 0.5, 'nose/nose-hump-incr.target': 0.5, 'nose/nose-flaring-incr.target': 0.4, 'nose/nose-point-width-incr.target': 0.4},
-    'jaw': {'chin/chin-bones-incr.target': 0.6, 'chin/chin-height-incr.target': 0.5, 'cheek/l-cheek-bones-incr.target': 0.6, 'cheek/r-cheek-bones-incr.target': 0.6, 'head/head-rectangular.target': 0.4},
-    'mouth': {'mouth/mouth-scale-horiz-incr.target': 0.4, 'mouth/mouth-lowerlip-volume-incr.target': 0.5, 'mouth/mouth-upperlip-volume-incr.target': 0.4, 'eyebrows/eyebrows-angle-down.target': 0.4, 'head/head-oval.target': 0.4},
+    'nose': {'nose/nose-scale-horiz-incr.target': 0.6, 'nose/nose-volume-incr.target': 0.5, 'nose/nose-hump-incr.target': 0.5, 'nose/nose-flaring-incr.target': 0.4, 'nose/nose-point-width-incr.target': 0.4,
+             'chin/chin-bones-incr.target': 0.4, 'cheek/l-cheek-bones-incr.target': 0.4, 'cheek/r-cheek-bones-incr.target': 0.4, 'mouth/mouth-lowerlip-volume-incr.target': 0.4},
+    'blink': {'expression/units/caucasian/eye-left-closure.target': 1.0, 'expression/units/caucasian/eye-right-closure.target': 1.0},
+    'open': {'expression/units/caucasian/mouth-open.target': 1.0},
     'smile': {'expression/units/caucasian/mouth-corner-puller.target': 1.0},
 }
 def existing(d): return {k: w for k, w in d.items() if os.path.exists(os.path.join(MH_DIR, 'targets', k))}

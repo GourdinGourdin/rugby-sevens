@@ -15,7 +15,7 @@
 
   let GEO = null, CLIPS = null, MASKS = null, D = null;
   const PARTS = ['body', 'short', 'afro', 'medium', 'cap', 'beard'];
-  const MORPHS = ['african', 'asian', 'heavy', 'face', 'nose', 'jaw', 'mouth', 'smile'];
+  const MORPHS = ['african', 'asian', 'heavy', 'face', 'nose', 'blink', 'open', 'smile'];
 
   function data() { return D || (D = R.ATHLETE || null); }
   function available() { return !!data(); }
@@ -238,7 +238,7 @@
     return {
       skin: SKINS[skin], hair, iris: IRIS[skin >= 4 || darkHair ? Math.floor(r(23) * 3) : Math.floor(r(23) * IRIS.length)],
       african, asian, heavy: fwd ? 0.55 + r(25) * 0.45 : r(25) * 0.25, face: r(27), style, beard,
-      nose: (r(4) - 0.5) * 1.8, jaw: (r(6) - 0.5) * 1.8, mouth: (r(10) - 0.5) * 1.6, smile: 0,
+      nose: (r(4) - 0.5) * 2, smile: 0,
       height: (p && p.pos === 'LK' ? 1.05 : p && p.pos === 'SH' ? 0.95 : 1) * (0.97 + r(29) * 0.06),
     };
   }
@@ -287,7 +287,7 @@
       setLin(U.uSkin.value, look.skin); setLin(U.uHair.value, look.hair); setLin(U.uIris.value, look.iris);
       const mi = this.mesh.morphTargetInfluences;
       mi[0] = look.african; mi[1] = look.asian; mi[2] = look.heavy; mi[3] = look.face * 0.9;
-      mi[4] = look.nose || 0; mi[5] = look.jaw || 0; mi[6] = look.mouth || 0; mi[7] = look.smile || 0;
+      mi[4] = look.nose || 0; mi[5] = 0; mi[6] = 0; mi[7] = look.smile || 0;
       const parts = U.uParts.value;
       parts[0] = 1;
       parts[1] = look.style === 'short' ? 1 : 0;
@@ -297,6 +297,13 @@
       parts[5] = look.beard === 'full' ? 1 : 0;
       U.uLook.value.set(look.style === 'bald' ? 0.9 : 1, look.beard === 'clean' ? 0.18 : look.beard === 'stubble' ? 0.75 : 0.9, look.style === 'buzz' || look.style === 'short' || look.style === 'medium' ? 1 : look.style === 'cap' ? 0.8 : 0, 0);
       this.group.scale.setScalar(look.height || 1);
+    }
+    // facial expression on top of the look: blink 0..1, open (mouth) 0..1, smile 0..1
+    express(o) {
+      const mi = this.mesh.morphTargetInfluences;
+      if (o.blink != null) mi[5] = o.blink;
+      if (o.open != null) mi[6] = o.open;
+      if (o.smile != null) mi[7] = o.smile;
     }
     setKit(kit) {
       const U = this.U;
@@ -409,5 +416,5 @@
     return r;
   }
 
-  R.Athlete = { available, create, lookFor, clips, geometry, SKINS, HAIRS, ready: () => (available() ? masks().ready : Promise.reject(new Error('no athlete data'))), isReady: () => !!(MASKS && MASKS.ok) };
+  R.Athlete = { available, create, lookFor, clips, geometry, SKINS, HAIRS, MORPHS, ready: () => (available() ? masks().ready : Promise.reject(new Error('no athlete data'))), isReady: () => !!(MASKS && MASKS.ok) };
 })(typeof window !== 'undefined' ? window : globalThis);

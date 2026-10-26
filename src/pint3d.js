@@ -1164,6 +1164,116 @@
     }
   }
 
+  // the realistic mocap athlete as a drinker (src/athlete3d.js): idle mocap + IK arms, spine and head on top, expressions by morphs
+  class AthleteDrinker {
+    constructor(scene, look, kit, side, who) {
+      this.look = look; this.side = side; this.hs = -side;
+      const A = Rugby.Athlete;
+      const rig = this.rig = A.create();
+      const c = rig.shirtCanvas.getContext('2d');
+      if (Rugby.Kit) Rugby.Kit.drawShirt(c, { main: kit.main, stripe: kit.hoop, text: '#ffffff' }, who === 1 ? 'hoops' : 'band', { name: who === 1 ? 'Jean-Mi' : 'Toi', num: look.num || 7 }, { short: who === 1 ? 'JM' : '7S' });
+      else { c.fillStyle = kit.main; c.fillRect(0, 0, 512, 512); }
+      rig.shirtTex.needsUpdate = true;
+      rig.setKit({ shorts: '#26324a', socks: kit.main, stripe: kit.trim, boot: '#2a1d14', sole: '#d8d2c4' });
+      const al = A.lookFor({ name: who === 1 ? 'Jean-Michel Larrieu' : 'Thomas Ramos', nat: 'FRA', pos: who === 1 ? 'PR' : 'FL' });
+      if (who === 1) Object.assign(al, { skin: '#d9a07e', hair: '#8a4f2c', style: 'bald', beard: 'full', heavy: 1, african: 0, asian: 0, face: 0.9, nose: 0.8, height: 0.98, iris: '#5b3a20' });
+      else Object.assign(al, { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'stubble', heavy: 0.25, african: 0, asian: 0, height: 1.0, iris: '#4f78a8' });
+      rig.setLook(al);
+      this.baseSkin = new THREE.Color(al.skin).convertSRGBToLinear();
+      this.root = new THREE.Group(); this.root.add(rig.group); scene.add(this.root);
+      rig.play('Idle_Loop', { loop: true, fade: 0.0001, at: Math.random() * 2 });
+      rig.locomote(0, 0.016); rig.update(0.016);
+      this.head = rig.bone.head;
+      // mouth anchor in the head bone's space, from the eye positions of the rest pose
+      rig.mesh.updateMatrixWorld(true);
+      const E = Rugby.ATHLETE.eyes, mouth = new THREE.Vector3((E[0][0] + E[1][0]) / 2, (E[0][1] + E[1][1]) / 2 - 0.078, (E[0][2] + E[1][2]) / 2 + 0.035).multiplyScalar(al.height);
+      this.mouthAnchor = new THREE.Object3D();
+      this.head.add(this.mouthAnchor);
+      this.mouthAnchor.position.copy(this.head.worldToLocal(mouth.applyMatrix4(rig.group.matrixWorld)));
+      const b = rig.bone, wp = (o) => o.getWorldPosition(new THREE.Vector3());
+      this.len = {};
+      for (const k of ['L', 'R']) this.len[k] = [wp(b['upper_arm_' + k]).distanceTo(wp(b['forearm_' + k])), wp(b['forearm_' + k]).distanceTo(wp(b['hand_' + k]))];
+      this.blinkT = 2 + Math.random() * 3; this.blink = 0;
+      this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
+    }
+    // rotate a bone (after the mixer) so that its child moves from `from` to `to` (world points), keeping the joint at its origin
+    aim(bone, from, to) {
+      const o = bone.getWorldPosition(this._v[0]);
+      const d0 = this._v[1].subVectors(from, o).normalize(), d1 = this._v[2].subVectors(to, o).normalize();
+      const q = this._q.setFromUnitVectors(d0, d1);
+      const wq = bone.getWorldQuaternion(this._q2);
+      const pq = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+      bone.quaternion.copy(pq.multiply(q.multiply(wq)));
+      bone.updateMatrixWorld(true);
+    }
+    ik(k, T, pole) {
+      const b = this.rig.bone, ua = b['upper_arm_' + k], fa = b['forearm_' + k], ha = b['hand_' + k];
+      const [a, bl] = this.len[k];
+      const S = ua.getWorldPosition(new THREE.Vector3());
+      const d = new THREE.Vector3().subVectors(T, S);
+      let dist = d.length(); const maxR = (a + bl) * 0.995;
+      if (dist > maxR) { d.multiplyScalar(maxR / dist); dist = maxR; }
+      dist = Math.max(dist, Math.abs(a - bl) + 0.01);
+      const n = d.clone().normalize();
+      const cosA = clamp((a * a + dist * dist - bl * bl) / (2 * a * dist), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+      const p = pole.clone().addScaledVector(n, -pole.dot(n)).normalize();
+      const Ed = S.clone().addScaledVector(n, a * cosA).addScaledVector(p, a * sinA);
+      this.aim(ua, fa.getWorldPosition(new THREE.Vector3()), Ed);
+      this.aim(fa, ha.getWorldPosition(new THREE.Vector3()), S.clone().add(d));
+    }
+    pose(dt, t, s, glass, tableP, tmp) {
+      const rig = this.rig, X = tmp.axX || (tmp.axX = new THREE.Vector3(1, 0, 0)), Y = tmp.axY || (tmp.axY = new THREE.Vector3(0, 1, 0)), Z = tmp.axZ || (tmp.axZ = new THREE.Vector3(0, 0, 1));
+      rig.locomote(0, dt);
+      rig.update(dt);
+      // body: lean back to drink, slump when beaten, jolt on a hiccup, cough
+      const back = -(0.05 + 0.32 * (s.tilt || 0) / 1.6) * s.drink - s.back * 0.08;
+      rig.turn('spine_002', X, back * 0.5 + s.slump * 0.25 - s.jolt * 0.06);
+      rig.turn('spine_003', X, back * 0.5 + s.slump * 0.2 + s.cough * Math.sin(t * 28) * 0.05);
+      rig.turn('spine_003', Z, Math.sin(t * 0.5 + this.side) * 0.015 + s.arms * Math.sin(t * 7) * 0.04);
+      const hb = -(0.1 + 0.55 * (s.tilt || 0) / 1.6) * s.drink;
+      rig.turn('neck', X, hb * 0.45 + s.slump * 0.2 - s.arms * 0.15);
+      rig.turn('head', X, hb * 0.55 + s.slump * 0.3 - s.jolt * 0.2 - s.arms * 0.15 + Math.sin(t * 26) * s.cough * 0.05);
+      rig.turn('head', Y, -this.side * 0.35 * s.look * (1 - s.drink));
+      // face: blinks, squint, mouth, smile when celebrating, flushed skin
+      this.blinkT -= dt;
+      if (this.blinkT < 0) { this.blink = 1; this.blinkT = 2.5 + Math.random() * 3; }
+      this.blink = Math.max(0, this.blink - dt * 7);
+      rig.express({ blink: Math.max(Math.sin(this.blink * Math.PI), s.squint * 0.75), open: clamp(s.mouth * 0.9 + s.gulp * 0.3, 0, 1), smile: s.arms * 0.8 + s.look * 0.05 });
+      rig.U.uSkin.value.copy(this.baseSkin).lerp(tmp.redCol, s.red * 0.3);
+      this.root.updateMatrixWorld(true);
+      // glass: table -> chest -> mouth (same path as the drawn drinker)
+      const chest = tmp.v1.set(this.hs * 0.12, 1.22 - s.slump * 0.12, 0.3).applyMatrix4(this.root.matrixWorld);
+      const mouth = this.mouthAnchor.getWorldPosition(tmp.v2);
+      const q = tmp.q1.setFromEuler(tmp.e.set(0, this.root.rotation.y, 0));
+      const tiltQ = tmp.q2.setFromAxisAngle(tmp.ax.set(1, 0, 0), -s.tilt);
+      const sc = glass.s || 1;
+      const rimLocal = tmp.v3.set(0, GLASS_H * sc, -GLASS_PROFILE[GLASS_PROFILE.length - 1][0] * sc).applyQuaternion(tmp.q3.copy(q).multiply(tiltQ));
+      const drinkP = tmp.v4.copy(mouth).sub(rimLocal).add(tmp.v5.set(0, 0, 0.006).applyQuaternion(q));
+      const pos = tmp.v6.copy(tableP).lerp(chest, s.hold).lerp(drinkP, s.drink);
+      if (s.slam) pos.y += s.slam;
+      glass.g.position.copy(pos);
+      glass.g.quaternion.copy(q).multiply(tiltQ);
+      if (s.tableTilt) glass.g.quaternion.copy(q);
+      glass.g.updateMatrixWorld(true);
+      // arms: the holding hand wraps the glass from the outside; the other hangs, or punches the air
+      const hold = this.hs > 0 ? 'L' : 'R', free = hold === 'L' ? 'R' : 'L';
+      const rootQ = this.root.getWorldQuaternion(this._q);
+      if (s.grip > 0.5) {
+        const grip = tmp.v7.set(this.hs * 0.07, GLASS_H * sc * 0.45, 0.0).applyMatrix4(glass.g.matrixWorld);
+        this.ik(hold, grip, new THREE.Vector3(this.hs * 0.8, -0.7, -0.3).applyQuaternion(rootQ).normalize());
+      }
+      if (s.arms > 0.02 || s.grip <= 0.5) {
+        const fs = free === 'L' ? 1 : -1;
+        for (const [k, sg] of s.grip > 0.5 ? [[free, fs]] : [['L', 1], ['R', -1]]) {
+          const up = tmp.v8.set(sg * (0.36 + 0.03 * Math.sin(t * 6 + sg)), 2.0 + Math.sin(t * 9 + sg) * 0.04, 0.1).applyMatrix4(this.root.matrixWorld);
+          const S = rig.bone['upper_arm_' + k].getWorldPosition(tmp.v9);
+          const T = new THREE.Vector3().copy(S).lerp(up, 1);
+          if (s.arms > 0.02) this.ik(k, T.lerp(rig.bone['hand_' + k].getWorldPosition(new THREE.Vector3()), 1 - s.arms), new THREE.Vector3(sg * 0.8, -0.4, -0.6).applyQuaternion(rootQ).normalize());
+        }
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ HUD
   const HUD_HTML = (names, mode, diffLabel) => `
     <div class="pg-vignette"></div>
@@ -1230,7 +1340,9 @@
       this._buildEnv();
       const kits = [0, 1].map((i) => ({ main: this.colors[i], hoop: i ? '#141414' : '#14285a', trim: '#ffffff' }));
       this.pub = new Pub(scene, gl, this.colors);
-      this.drinkers = [new Drinker(scene, LOOKS[0], kits[0], -1), new Drinker(scene, LOOKS[1], kits[1], 1)];
+      const realistic = !!(Rugby.Athlete && Rugby.Athlete.available() && Rugby.Athlete.isReady && Rugby.Athlete.isReady());
+      this.drinkers = realistic ? [new AthleteDrinker(scene, LOOKS[0], kits[0], -1, 0), new AthleteDrinker(scene, LOOKS[1], kits[1], 1, 1)]
+        : [new Drinker(scene, LOOKS[0], kits[0], -1), new Drinker(scene, LOOKS[1], kits[1], 1)];
       const place = [[-0.6, -0.42, 0.55], [0.6, -0.42, -0.55]];
       this.drinkers.forEach((d, i) => { d.root.position.set(place[i][0], 0, place[i][1]); d.root.rotation.y = place[i][2]; });
       this.glasses = [new Glass(scene), new Glass(scene)];

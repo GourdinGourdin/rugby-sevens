@@ -44,6 +44,11 @@
       }
       this.popups = [];
       this.particles = [];
+      // transient match fx read from state diffs (spill, knock-on, scrum wheel, offload, 22 drop-out)
+      this.dives = new Map();
+      this.fx = { spill: null, ko: null, wheel: null, offload: null, dropout: null, lastContact: null, lastCarrier: null };
+      this.prevBall = null;
+      this.prevLive = null;
       this.resize();
     }
 
@@ -97,8 +102,222 @@
       this.shake = Math.max(0, this.shake - dt * 3);
     }
 
+    // Watch the live game (never a replay proxy) for the transitions the new laws produce.
+    // The renderer sees no events, so each fx is triggered by a state diff here.
+    track(g, dt) {
+      const b = g.ball, fx = this.fx, t = g.time;
+      if (g !== this.fxGame) { // a new match: drop anything left over from the last one
+        this.fxGame = g;
+        this.dives.clear();
+        for (const k of ['spill', 'ko', 'wheel', 'offload', 'dropout']) fx[k] = null;
+      }
+      if (g.contact) fx.lastContact = { x: g.contact.c.x, y: g.contact.c.y, t };
+      if (b.carrier) fx.lastCarrier = { p: b.carrier, t };
+      if (!g.__base) {
+        const pb = this.prevBall, pl = this.prevLive;
+        if (pb && pl) {
+          // dive-tackle spill: the carried ball comes away live (never a knock-on — those go straight to the scrum)
+          if (pb.state === 'carried' && b.state === 'loose' && g.state === 'play') fx.spill = { x: b.x, y: b.y, t: 0 };
+          // offload: a pass thrown while the passer is on the ground, out of a tackle that just ended
+          if (pb.state === 'carried' && b.state === 'air' && !b.kicked && g.state === 'play' && fx.lastContact
+            && fx.lastCarrier && fx.lastCarrier.p.down > 0
+            && t - fx.lastContact.t < 0.7 && Math.hypot(b.x - fx.lastContact.x, b.y - fx.lastContact.y) < 4.5) {
+            fx.offload = { x: b.x, y: b.y, t: 0 };
+          }
+          // 22 drop-out: record the kick's origin so the flight can be drawn as a real arc off the 22
+          if (b.state === 'air' && b.kicked && b.kickType === 'dropout' && pb.state !== 'air') {
+            fx.dropout = { x: b.x, y: b.y, z0: b.z, vz: b.vz || 0, tx: b.tx, ty: b.ty };
+          }
+          // knock-on: play whistled straight into a scrum — a crimson flash at the mark (the spill is gold)
+          if (pl.state === 'play' && g.state === 'restart' && g.restart && g.restart.kind === 'SCRUM') {
+            fx.ko = { x: g.restart.x, y: g.restart.y, t: 0 };
+          }
+          // scrum wheel: the feed ended with the wheel flag — animate the axis turning as play moves on
+          if (pl.sc && pl.sc.wheel && (!g.restart || !g.restart.sc)) fx.wheel = { x: pl.sc.x, y: pl.sc.y, t: 0 };
+        }
+        this.prevBall = { state: b.state, x: b.x, y: b.y };
+        this.prevLive = {
+          state: g.state,
+          sc: g.restart && g.restart.sc ? { wheel: g.restart.sc.wheel, x: g.restart.x, y: g.restart.y } : null,
+        };
+      }
+      if (fx.spill) { fx.spill.t += dt; if (fx.spill.t > 2.6) fx.spill = null; }
+      if (fx.ko) { fx.ko.t += dt; if (fx.ko.t > 0.9) fx.ko = null; }
+      if (fx.wheel) { fx.wheel.t += dt; if (fx.wheel.t > 0.9) fx.wheel = null; }
+      if (fx.offload) { fx.offload.t += dt; if (fx.offload.t > 1.3 || b.kicked || (b.state !== 'air')) fx.offload = null; }
+      if (fx.dropout && !(b.state === 'air' && b.kicked && b.kickType === 'dropout')) fx.dropout = null;
+    }
+
+    // a small direction marker (chase arrow, scramble chevron)
+    chevron(x, y, ang, r, color, alpha) {
+      const ctx = this.ctx, s = this.scale;
+      ctx.save();
+      ctx.translate(this.sx(x), this.sy(y));
+      ctx.rotate(ang);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(2, s * 0.16);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.5, -r * 0.4); ctx.lineTo(r * 0.55, 0); ctx.lineTo(-r * 0.5, r * 0.4);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // scrum: the packs bound and driving — two ranked clusters leaning in, the tunnel axis under the ball
+    drawScrum(g) {
+      const r = g.restart;
+      if (!r || r.kind !== 'SCRUM' || this.menuMode) return;
+      const ctx = this.ctx, s = this.scale, d = g.dir(r.team), sc = r.sc;
+      // both packs drive in the shove while the ball is in the tunnel
+      const shove = sc ? Math.sin(g.time * 9) * 0.12 : 0;
+      for (let t = 0; t < 2; t++) {
+        const pack = r.packs[t];
+        if (!pack || !pack.length) continue;
+        let cx = 0, cy = 0;
+        for (const p of pack) { cx += p.x; cy += p.y; }
+        cx = cx / pack.length + d * shove; cy /= pack.length;
+        ctx.fillStyle = kitOf(g, t).main;
+        ctx.globalAlpha = 0.3;
+        ctx.strokeStyle = kitOf(g, t).dark;
+        ctx.lineWidth = Math.max(1, s * 0.1);
+        ctx.beginPath();
+        ctx.ellipse(this.sx(cx), this.sy(cy), s * 1.75, s * 1.05, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      // the tunnel axis while the scrum is live (feed / strike)
+      if (sc) {
+        ctx.strokeStyle = 'rgba(244,239,230,0.4)';
+        ctx.lineWidth = Math.max(1.5, s * 0.12);
+        ctx.setLineDash([s * 0.45, s * 0.4]);
+        ctx.beginPath();
+        ctx.moveTo(this.sx(r.x - d * 2.4), this.sy(r.y));
+        ctx.lineTo(this.sx(r.x + d * 2.4), this.sy(r.y));
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    // field-level fx: spill ripple, knock-on flash, wheeling scrum axis, 22 drop-out arc, offload line
+    drawMatchFx(g) {
+      if (this.menuMode) return;
+      const ctx = this.ctx, s = this.scale, b = g.ball, fx = this.fx;
+      // loose ball off a dive spill: a small ripple where it came loose
+      if (fx.spill && fx.spill.t < 1.0) {
+        for (const lag of [0, 0.16]) {
+          const u = (fx.spill.t - lag) / 0.8;
+          if (u <= 0 || u >= 1) continue;
+          ctx.strokeStyle = `rgba(232,182,76,${(1 - u) * 0.8})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(this.sx(fx.spill.x), this.sy(fx.spill.y), (0.4 + u * 2.4) * s, (0.4 + u * 2.4) * s * 0.62, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      // knock-on: sharp crimson double ring at the scrum mark — a different pulse to the gold spill
+      if (fx.ko) {
+        const u = Math.min(1, fx.ko.t / 0.7), a = (1 - u) * 0.9, rr = (0.6 + u * 2.4) * s;
+        ctx.strokeStyle = `rgba(229,72,77,${a})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.ellipse(this.sx(fx.ko.x), this.sy(fx.ko.y), rr, rr * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(229,72,77,${a * 0.7})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(this.sx(fx.ko.x), this.sy(fx.ko.y), rr * 0.55, rr * 0.55 * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      // the scrum wheeled on the feed: the axis turns as the ball comes away
+      if (fx.wheel) {
+        const u = Math.min(1, fx.wheel.t / 0.8);
+        const a = u * 0.5 * (fx.wheel.y < 35 ? 1 : -1);
+        ctx.save();
+        ctx.translate(this.sx(fx.wheel.x), this.sy(fx.wheel.y));
+        ctx.rotate(a);
+        ctx.strokeStyle = `rgba(244,239,230,${(1 - u) * 0.55})`;
+        ctx.lineWidth = Math.max(1.5, s * 0.14);
+        ctx.setLineDash([s * 0.5, s * 0.4]);
+        ctx.beginPath(); ctx.moveTo(-2.4 * s, 0); ctx.lineTo(2.4 * s, 0); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      // 22 drop-out: the kick's real arc from the 22 to its landing spot
+      if (fx.dropout && b.state === 'air' && b.kicked && b.kickType === 'dropout') {
+        const o = fx.dropout;
+        const T = (o.vz + Math.sqrt(Math.max(0, o.vz * o.vz + 2 * 9.8 * o.z0))) / 9.8;
+        ctx.strokeStyle = 'rgba(244,239,230,0.5)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([s * 0.3, s * 0.45]);
+        ctx.beginPath();
+        for (let i = 0; i <= 16; i++) {
+          const u = i / 16;
+          const x = o.x + (o.tx - o.x) * u, y = o.y + (o.ty - o.y) * u;
+          const z = Math.max(0, o.z0 + o.vz * T * u - 4.9 * T * T * u * u);
+          if (i) ctx.lineTo(this.sx(x), this.sy(y, z)); else ctx.moveTo(this.sx(x), this.sy(y, z));
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // offload: a pass line out of the tackle — a short gold arc to the receiver
+      if (fx.offload && b.state === 'air' && !b.kicked) {
+        const o = fx.offload, al = Math.min(1, 1.3 - o.t) * 0.85;
+        const mx = (o.x + b.tx) / 2, my = (o.y + b.ty) / 2;
+        // a slight bow to the pass line, off to one side so it reads as a throw, not a laser
+        const len = Math.hypot(b.tx - o.x, b.ty - o.y) || 1;
+        const px = -(b.ty - o.y) / len, py = (b.tx - o.x) / len;
+        const bow = 0.18 * len;
+        ctx.strokeStyle = `rgba(232,182,76,${al})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([s * 0.35, s * 0.4]);
+        ctx.beginPath();
+        ctx.moveTo(this.sx(o.x), this.sy(o.y));
+        ctx.quadraticCurveTo(this.sx(mx + px * bow), this.sy(my + py * bow), this.sx(b.tx), this.sy(b.ty));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const ang = Math.atan2(b.ty - my, b.tx - mx);
+        this.chevron(b.tx, b.ty, ang, s * 0.8, '#E8B64C', al);
+      }
+    }
+
+    // scramble: the spilled ball is live — gold pulse on it and both sides converging
+    drawScramble(g) {
+      if (this.menuMode) return;
+      const b = g.ball, s = this.scale, fx = this.fx;
+      if (!(g.state === 'play' && b.state === 'loose' && fx.spill && fx.spill.t < 2.6)) return;
+      const ctx = this.ctx;
+      // a slow gold pulse on the free ball — softer than the crimson knock-on flash
+      const pulse = 0.55 + 0.45 * Math.sin(g.time * 6);
+      ctx.strokeStyle = `rgba(232,182,76,${0.3 + 0.45 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(this.sx(b.x), this.sy(b.y), s * (1.0 + 0.18 * pulse), s * (1.0 + 0.18 * pulse) * 0.62, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // both sides converge: a chevron on the two closest players of each team, pointing at the ball
+      for (let t = 0; t < 2; t++) {
+        const side = g.teamPlayers(t).filter((p) => p.down <= 0).sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y));
+        for (const p of side.slice(0, 2)) {
+          const dx = b.x - p.x, dy = b.y - p.y, m = Math.hypot(dx, dy) || 1;
+          if (m > 18) continue;
+          this.chevron(p.x + (dx / m) * 1.5, p.y + (dy / m) * 1.5, Math.atan2(dy, dx), s * 0.85, kitOf(g, t).main, 0.75);
+        }
+      }
+    }
+
+    // counter-attack window: chase arrows on the returning side's runners
+    drawCounter(g) {
+      if (this.menuMode || g.state !== 'play' || !g.counter || g.counter.t <= 0) return;
+      const b = g.ball, s = this.scale, ctx = this.ctx;
+      const pulse = 0.45 + 0.35 * Math.sin(g.time * 7);
+      for (const p of g.teamPlayers(g.counter.team)) {
+        if (p === b.carrier || p.down > 0 || p.off) continue;
+        const v = Math.hypot(p.vx, p.vy);
+        if (v < 2.5 || Math.hypot(p.x - b.x, p.y - b.y) > 22) continue;
+        this.chevron(p.x + (p.vx / v) * 1.7, p.y + (p.vy / v) * 1.7, Math.atan2(p.vy, p.vx), s * 0.95, '#E8B64C', pulse);
+      }
+    }
+
+
     draw(g, dt, ui) {
       const ctx = this.ctx;
+      this.track(g, dt);
       this.updateCamera(g, dt);
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.save();
@@ -233,10 +452,21 @@
 
     drawEntities(g, dt) {
       const ctx = this.ctx, s = this.scale, b = g.ball;
+      // scrum packs and the field-level match fx sit on the grass, under the players
+      if (g.state === 'restart') this.drawScrum(g);
+      this.drawMatchFx(g);
+      // track dive launches (for the lunge arc); ignore replay proxies
+      if (!g.__base) {
+        for (const p of g.players) {
+          if (p.dive > 0) { if (!this.dives.has(p)) this.dives.set(p, { x0: p.x, y0: p.y, d0: p.dive }); }
+          else this.dives.delete(p);
+        }
+      }
       // shadows first
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
       for (const p of g.players) {
-        ctx.beginPath(); ctx.ellipse(this.sx(p.x) + s * 0.15, this.sy(p.y) + s * 0.1, s * 0.55, s * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+        const dv = p.dive > 0 ? 0.55 : 1;
+        ctx.fillStyle = `rgba(0,0,0,${p.dive > 0 ? 0.16 : 0.28})`;
+        ctx.beginPath(); ctx.ellipse(this.sx(p.x) + s * 0.15, this.sy(p.y) + s * 0.1, s * 0.55 * dv, s * 0.32 * dv, 0, 0, Math.PI * 2); ctx.fill();
       }
       if (b.state !== 'carried') {
         const sh = Math.max(0.3, 1 - b.z / 20);
@@ -291,6 +521,9 @@
         this.drawPlayer(g, p);
       }
       if (!ballDrawn && b.state !== 'carried') this.drawBall(g);
+      // scramble around a spilled ball, chase arrows on a counter-attack — on top for legibility
+      this.drawScramble(g);
+      this.drawCounter(g);
       // stamina / kick bars for the controlled player
       if (h && !g.autopilot && g.state === 'play') {
         const X = this.sx(h.x) - s * 0.9, Y = this.sy(h.y) + s * 1.0;
@@ -312,14 +545,53 @@
       }
     }
 
+    // a dive in flight: the marker launches and lands short — an airborne lunge along a small arc, not a teleport
+    drawDive(g, p) {
+      const ctx = this.ctx, s = this.scale, c = kitOf(g, p.team);
+      const tr = this.dives.get(p) || { x0: p.x - p.vx * 0.35, y0: p.y - p.vy * 0.35, d0: 0.38 };
+      const u = Math.max(0, Math.min(1, 1 - p.dive / tr.d0));
+      const z = Math.sin(u * Math.PI) * 1.15;
+      const ang = Math.atan2(p.fy, p.fx);
+      // the lunge arc: launch point -> landing, the body flies along it
+      const lx = p.x + p.vx * p.dive, ly = p.y + p.vy * p.dive;
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = Math.max(1, s * 0.08);
+      ctx.setLineDash([s * 0.25, s * 0.35]);
+      ctx.beginPath();
+      ctx.moveTo(this.sx(tr.x0), this.sy(tr.y0));
+      ctx.quadraticCurveTo(this.sx((tr.x0 + lx) / 2), this.sy((tr.y0 + ly) / 2, 1.3), this.sx(lx), this.sy(ly));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // airborne body, stretched toward the target, arms reaching for the tackle
+      ctx.save();
+      ctx.translate(this.sx(p.x), this.sy(p.y, z));
+      ctx.rotate(ang);
+      ctx.fillStyle = c.socks;
+      ctx.beginPath(); ctx.ellipse(-s * 0.78, 0, s * 0.3, s * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c.shorts;
+      ctx.beginPath(); ctx.ellipse(-s * 0.4, 0, s * 0.26, s * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c.main; ctx.strokeStyle = c.dark; ctx.lineWidth = Math.max(1, s * 0.07);
+      ctx.beginPath(); ctx.ellipse(-s * 0.02, 0, s * 0.44, s * 0.25, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = SKIN[p.slot];
+      ctx.beginPath(); ctx.arc(s * 0.52, -s * 0.12, s * 0.1, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(s * 0.52, s * 0.12, s * 0.1, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(s * 0.62, 0, s * 0.21, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = p.slot % 3 === 0 ? '#2a1a10' : p.slot % 3 === 1 ? '#5a3a1a' : '#111';
+      ctx.beginPath(); ctx.arc(s * 0.56, -s * 0.05, s * 0.17, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
     drawPlayer(g, p) {
       const ctx = this.ctx, s = this.scale, c = kitOf(g, p.team);
       const X = this.sx(p.x), Y = this.sy(p.y);
       const ang = Math.atan2(p.fy, p.fx);
       const speed = Math.hypot(p.vx, p.vy);
+      // bound into a scrum: crouch low and lean into the drive
+      const bound = p.bind === 'scrum' && g.state === 'restart';
+      if (p.dive > 0) { this.drawDive(g, p); return; }
       ctx.save();
       ctx.translate(X, Y);
-      if (p.down > 0 || p.dive > 0) {
+      if (p.down > 0) {
         // lying on the ground
         ctx.rotate(ang);
         ctx.fillStyle = c.socks; ctx.fillRect(-s * 1.0, -s * 0.18, s * 0.5, s * 0.36);
@@ -330,28 +602,34 @@
         return;
       }
       // legs (running animation) drawn rotated in facing direction
-      const swing = Math.sin(p.phase * 2.2) * Math.min(1, speed / 4) * s * 0.35;
+      const swing = bound ? 0 : Math.sin(p.phase * 2.2) * Math.min(1, speed / 4) * s * 0.35;
       ctx.save();
       ctx.rotate(ang);
       ctx.fillStyle = c.socks;
       ctx.beginPath(); ctx.ellipse(swing, -s * 0.18, s * 0.22, s * 0.11, 0, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.ellipse(-swing, s * 0.18, s * 0.22, s * 0.11, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      // body (lifted)
-      const by = -s * 0.55;
+      // body (lifted; low and forward when bound into the scrum)
+      const lean = bound ? p.fx * s * 0.16 : 0;
+      const by = bound ? -s * 0.3 : -s * 0.55;
       ctx.fillStyle = c.shorts;
-      ctx.beginPath(); ctx.ellipse(0, by + s * 0.25, s * 0.36, s * 0.24, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(lean * 0.5, by + s * 0.25, s * 0.36, s * 0.24, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = c.main;
       ctx.strokeStyle = c.dark; ctx.lineWidth = Math.max(1, s * 0.07);
-      ctx.beginPath(); ctx.ellipse(0, by - s * 0.05, s * 0.44, s * 0.38, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(lean, by - s * 0.05, s * 0.44, s * 0.38, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.save(); ctx.clip();
       ctx.fillStyle = c.stripe; ctx.fillRect(-s * 0.5, by + s * 0.06, s, s * 0.12);
       ctx.restore();
-      // arms toward facing
+      // arms toward facing (bound: reaching onto the opposition)
       ctx.fillStyle = SKIN[p.slot];
-      const ax = p.fx * s * 0.2, ay = p.fy * s * 0.12;
-      ctx.beginPath(); ctx.arc(-s * 0.42 + ax, by + ay, s * 0.11, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(s * 0.42 + ax, by + ay, s * 0.11, 0, Math.PI * 2); ctx.fill();
+      if (bound) {
+        ctx.beginPath(); ctx.arc(p.fx * s * 0.5 + lean, by + s * 0.1, s * 0.11, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(p.fx * s * 0.5 + lean, by - s * 0.05, s * 0.11, 0, Math.PI * 2); ctx.fill();
+      } else {
+        const ax = p.fx * s * 0.2, ay = p.fy * s * 0.12;
+        ctx.beginPath(); ctx.arc(-s * 0.42 + ax, by + ay, s * 0.11, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(s * 0.42 + ax, by + ay, s * 0.11, 0, Math.PI * 2); ctx.fill();
+      }
       // number
       if (s > 9) {
         ctx.fillStyle = c.text;
@@ -360,7 +638,7 @@
         ctx.fillText(p.num, 0, by + s * 0.02);
       }
       // head
-      const hx = p.fx * s * 0.12, hy = by - s * 0.5 + p.fy * s * 0.08;
+      const hx = p.fx * (bound ? s * 0.22 : s * 0.12), hy = by - s * 0.5 + p.fy * s * 0.08;
       ctx.fillStyle = SKIN[p.slot];
       ctx.beginPath(); ctx.arc(hx, hy, s * 0.24, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = p.slot % 3 === 0 ? '#2a1a10' : p.slot % 3 === 1 ? '#5a3a1a' : '#111';

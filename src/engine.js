@@ -87,6 +87,9 @@
       this.autopilot = !!o.autopilot;
       // knockout matches cannot end level: golden-point extra time
       this.knockout = !!o.knockout;
+      // weather: a wet ball is harder to hold (auto: roughly one match in five is played in the rain)
+      this.weather = o.weather === 'rain' || (o.weather === 'auto' && this.rand() < 0.2) ? 'rain' : 'clear';
+      this.wet = this.weather === 'rain';
       this.golden = false;
       // player-assist: auto-switch to the best defender when the opponents pass
       this.assist = o.assist !== false;

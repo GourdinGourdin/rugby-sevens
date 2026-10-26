@@ -8,7 +8,6 @@
   const THREE = root.THREE;
   if (typeof window === 'undefined' || typeof document === 'undefined' || !Rugby.PintSim) return;
   const Base2D = Rugby.PintGame2D;
-  const { ROUNDS, TUNE } = Rugby.PINT;
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -236,16 +235,16 @@
 
   // ------------------------------------------------------------------ the pub
   class Pub {
-    constructor(scene, renderer, colors) {
+    constructor(scene, renderer, colors, opts) {
       this.scene = scene; this.colors = colors; this.t = 0;
-      this.anim = [];
+      this.anim = []; this.patrons = []; this.opts = opts || {};
       SEEDR = 4242;
       this.buildRoom(renderer);
       this.buildBar();
       this.buildBackBar();
       this.buildDecor();
       this.buildLights();
-      this.buildPatrons();
+      if (this.opts.patrons !== false) this.buildPatrons();
       this.buildBarrel();
     }
     add(o, x, y, z) { if (x != null) o.position.set(x, y, z); this.scene.add(o); return o; }
@@ -693,93 +692,188 @@
     }
   }
 
-  // ------------------------------------------------------------------ the glass of beer
+  // ------------------------------------------------------------------ glassware
+  // GLASS_PROFILE / GLASS_H: the nonic pint, also used by the legacy procedural drinker
   const GLASS_PROFILE = [[0.031, 0], [0.033, 0.03], [0.037, 0.08], [0.041, 0.115], [0.0455, 0.128], [0.0445, 0.14], [0.0435, 0.158]];
-  const GLASS_H = 0.158, GLASS_IN = 0.0028, GLASS_BASE = 0.012;
-  const rInner = (y) => {
-    const P = GLASS_PROFILE;
-    if (y <= P[0][1]) return P[0][0] - GLASS_IN;
-    for (let i = 1; i < P.length; i++) if (y <= P[i][1]) return lerp(P[i - 1][0], P[i][0], (y - P[i - 1][1]) / (P[i][1] - P[i - 1][1])) - GLASS_IN;
-    return P[P.length - 1][0] - GLASS_IN;
+  const GLASS_H = 0.158;
+  // one entry per drink: outer profile [r, y], wall, base thickness, max liquid height, liquid look
+  const GLASS_TYPES = {
+    demi: { prof: [[0.03, 0], [0.0312, 0.012], [0.0345, 0.055], [0.0385, 0.1], [0.0392, 0.108]], wall: 0.0026, base: 0.011, top: 0.097, liquid: 'beer', grip: 0.45, scale: 1.6 },
+    pinte: { prof: GLASS_PROFILE, wall: 0.0028, base: 0.012, top: 0.135, liquid: 'beer', grip: 0.45, scale: 1.42 },
+    girafe: { prof: [[0.033, 0], [0.0345, 0.016], [0.0355, 0.05], [0.0375, 0.17], [0.0405, 0.27], [0.0425, 0.3], [0.0428, 0.305]], wall: 0.0028, base: 0.018, top: 0.285, liquid: 'beer', grip: 0.36, scale: 1.28 },
+    shot: { prof: [[0.019, 0], [0.0195, 0.008], [0.0222, 0.05], [0.0232, 0.06], [0.0234, 0.062]], wall: 0.0032, base: 0.016, top: 0.054, liquid: 'shot', grip: 0.5, scale: 1.42 },
   };
-  // level (0..1 of the drink) → liquid height in the glass, accounting for the taper
-  const LEVEL_TOP = 0.135;
-  const VOL = (() => {
+  for (const k in GLASS_TYPES) {
+    const G = GLASS_TYPES[k], P = G.prof;
+    G.H = P[P.length - 1][1];
+    G.rimR = P[P.length - 1][0];
+    G.rIn = (y) => {
+      if (y <= P[0][1]) return P[0][0] - G.wall;
+      for (let i = 1; i < P.length; i++) if (y <= P[i][1]) return lerp(P[i - 1][0], P[i][0], (y - P[i - 1][1]) / (P[i][1] - P[i - 1][1])) - G.wall;
+      return P[P.length - 1][0] - G.wall;
+    };
+    // level (0..1 of the drink) → liquid height in the glass, accounting for the taper
     const N = 120, ys = [], cum = [0];
-    for (let i = 0; i <= N; i++) ys.push(GLASS_BASE + (LEVEL_TOP - GLASS_BASE) * i / N);
-    for (let i = 1; i <= N; i++) { const r = rInner((ys[i] + ys[i - 1]) / 2); cum.push(cum[i - 1] + r * r * (ys[i] - ys[i - 1])); }
-    return { ys, cum, total: cum[N] };
-  })();
-  function levelHeight(l) {
-    const target = clamp(l, 0, 1) * VOL.total, c = VOL.cum;
-    for (let i = 1; i < c.length; i++) if (c[i] >= target) return lerp(VOL.ys[i - 1], VOL.ys[i], (target - c[i - 1]) / Math.max(1e-9, c[i] - c[i - 1]));
-    return LEVEL_TOP;
+    for (let i = 0; i <= N; i++) ys.push(G.base + (G.top - G.base) * i / N);
+    for (let i = 1; i <= N; i++) { const r = G.rIn((ys[i] + ys[i - 1]) / 2); cum.push(cum[i - 1] + r * r * (ys[i] - ys[i - 1])); }
+    G.levelH = (l) => {
+      const target = clamp(l, 0, 1) * cum[N];
+      for (let i = 1; i < cum.length; i++) if (cum[i] >= target) return lerp(ys[i - 1], ys[i], (target - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]));
+      return G.top;
+    };
+  }
+  const rInner = GLASS_TYPES.pinte.rIn;
+
+  // shared textures for all glasses (built once)
+  let GLASS_TEX = null;
+  function glassTextures() {
+    if (GLASS_TEX) return GLASS_TEX;
+    // condensation: alpha (green channel) with droplets and a few runs; the base alpha is low
+    const c = canvas(512, 512), x = c.getContext('2d');
+    x.fillStyle = 'rgb(34,34,34)'; x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 1400; i++) {
+      const px = rnd() * 512, py = 40 + rnd() * 472, r = 0.8 + Math.pow(rnd(), 3) * 4.5;
+      const g = x.createRadialGradient(px - r * 0.3, py - r * 0.3, 0, px, py, r);
+      g.addColorStop(0, 'rgb(255,255,255)'); g.addColorStop(0.6, 'rgb(150,150,150)'); g.addColorStop(1, 'rgba(34,34,34,0)');
+      x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+    }
+    for (let i = 0; i < 14; i++) { // runs
+      const px = rnd() * 512, py = 80 + rnd() * 300, len = 60 + rnd() * 140;
+      x.strokeStyle = 'rgba(200,200,200,0.7)'; x.lineWidth = 1.5 + rnd() * 1.5; x.beginPath(); x.moveTo(px, py);
+      for (let k = 0; k < len; k += 8) x.lineTo(px + Math.sin(k * 0.05 + i) * 2, py + k); x.stroke();
+      x.fillStyle = 'rgb(255,255,255)'; x.beginPath(); x.arc(px + Math.sin(len * 0.05 + i) * 2, py + len, 3, 0, 7); x.fill();
+    }
+    const cond = tex(c, { color: false, repeat: [2, 1] });
+    // creamy foam: a bumpy, cratered noise for colour + bump
+    const f = canvas(256, 256), fx = f.getContext('2d');
+    fx.fillStyle = '#efe2c4'; fx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      const px = rnd() * 256, py = rnd() * 256, r = 1 + Math.pow(rnd(), 2) * 6;
+      const g = fx.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, 'rgba(255,252,240,0.95)'); g.addColorStop(0.7, 'rgba(240,226,196,0.5)'); g.addColorStop(1, 'rgba(190,160,110,0.55)');
+      fx.fillStyle = g; fx.beginPath(); fx.arc(px, py, r, 0, 7); fx.fill();
+    }
+    const foam = tex(f, { repeat: [3, 2] }), foamB = tex(f, { color: false, repeat: [3, 2] });
+    // beer: vertical colour ramp (darker at the bottom), tiny suspended specks
+    const b = canvas(64, 256), bx = b.getContext('2d');
+    const bg = bx.createLinearGradient(0, 256, 0, 0);
+    bg.addColorStop(0, '#7a3204'); bg.addColorStop(0.5, '#c2650a'); bg.addColorStop(1, '#eb9a1c');
+    bx.fillStyle = bg; bx.fillRect(0, 0, 64, 256);
+    for (let i = 0; i < 160; i++) { bx.fillStyle = `rgba(255,236,170,${0.15 + rnd() * 0.3})`; bx.fillRect(rnd() * 64, rnd() * 256, 1, 1); }
+    const beer = tex(b);
+    // bubble sprite
+    const s = canvas(32, 32), sx = s.getContext('2d');
+    const sg = sx.createRadialGradient(13, 12, 1, 16, 16, 14);
+    sg.addColorStop(0, 'rgba(255,255,250,1)'); sg.addColorStop(0.35, 'rgba(255,245,215,0.55)'); sg.addColorStop(0.8, 'rgba(255,240,200,0.25)'); sg.addColorStop(1, 'rgba(255,240,200,0)');
+    sx.fillStyle = sg; sx.fillRect(0, 0, 32, 32);
+    const bub = tex(s);
+    return (GLASS_TEX = { cond, foam, foamB, beer, bub });
   }
 
   class Glass {
-    constructor(scene, envMap) {
+    constructor(scene, type) {
+      const G = this.G = GLASS_TYPES[type] || GLASS_TYPES.pinte;
+      this.type = type;
+      const TX = glassTextures();
       this.g = new THREE.Group(); scene.add(this.g);
-      const P = GLASS_PROFILE;
-      const outer = [[0, 0]].concat(P, [[P[P.length - 1][0] - GLASS_IN * 0.5, GLASS_H + 0.0015]]);
-      const inner = P.slice().reverse().map(([r, y]) => [r - GLASS_IN, Math.max(GLASS_BASE, y)]);
-      const prof = outer.concat(inner, [[0, GLASS_BASE]]);
-      const gm = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.02, transparent: true, opacity: 0.12, clearcoat: 1, clearcoatRoughness: 0.02,
-        envMapIntensity: 2.6, depthWrite: false, side: THREE.DoubleSide, reflectivity: 1 });
+      this.inner = new THREE.Group(); this.g.add(this.inner); // the glass itself (scaled; g carries the pose)
+      const P = G.prof, W = G.wall;
+      const outer = [[0, 0]].concat(P, [[P[P.length - 1][0] - W * 0.5, G.H + 0.0015]]);
+      const inner = P.slice().reverse().map(([r, y]) => [r - W, Math.max(G.base, y)]);
+      const prof = outer.concat(inner, [[0, G.base]]);
+      const gm = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.03, transparent: true, opacity: 0.42, alphaMap: TX.cond, clearcoat: 1, clearcoatRoughness: 0.03,
+        envMapIntensity: 2.4, depthWrite: false, side: THREE.DoubleSide, reflectivity: 1 });
       gm.onBeforeCompile = (sh) => { // fresnel: the edges of the glass read brighter and more opaque
         sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
-          'float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.5);\n gl_FragColor.rgb += vec3(0.12) * fr; gl_FragColor.a = clamp(gl_FragColor.a + fr * 0.45, 0.0, 1.0);\n#include <dithering_fragment>');
+          'float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.4);\n gl_FragColor.rgb += vec3(0.14) * fr; gl_FragColor.a = clamp(gl_FragColor.a + fr * 0.5, 0.0, 1.0);\n#include <dithering_fragment>');
       };
-      this.glass = new THREE.Mesh(lathe(prof, 40, 0), gm); this.glass.renderOrder = 5; this.glass.castShadow = true;
-      this.g.add(this.glass);
-      // beer + foam: the same inner volume, clipped by world-space planes so the surface stays level
+      this.glass = new THREE.Mesh(lathe(prof, 48, 0), gm); this.glass.renderOrder = 5; this.glass.castShadow = true;
+      this.inner.add(this.glass);
+      // thick base: a solid lens of glass catches the light
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(P[0][0] - W, P[0][0] * 0.98, G.base * 0.9, 40), new THREE.MeshPhysicalMaterial({ color: 0xf4fbff, roughness: 0.05, transparent: true, opacity: 0.35, clearcoat: 1, envMapIntensity: 2.5, depthWrite: false }));
+      lens.position.y = G.base * 0.45; lens.renderOrder = 5; this.inner.add(lens);
+      // liquid + foam: the same inner volume, clipped by world-space planes so the surface stays level
       this.pLiq = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
       this.pFoamLo = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
       this.pFoamHi = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
-      const volPts = [[0, GLASS_BASE + 0.0005], [rInner(GLASS_BASE) * 0.985, GLASS_BASE + 0.0005]].concat(P.filter((p) => p[1] > GLASS_BASE).map(([r, y]) => [(r - GLASS_IN) * 0.985, y]), [[0, GLASS_H]]);
-      const volGeo = lathe(volPts, 40, 0);
-      this.beerMat = new THREE.MeshStandardMaterial({ color: 0xd8820e, emissive: 0x7a3400, emissiveIntensity: 0.45, roughness: 0.15, metalness: 0,
-        clippingPlanes: [this.pLiq], clipShadows: true, side: THREE.DoubleSide, envMapIntensity: 1.4 });
-      this.beer = new THREE.Mesh(volGeo, this.beerMat); this.beer.castShadow = true; this.g.add(this.beer);
-      this.foamMat = new THREE.MeshStandardMaterial({ color: 0xfff3da, emissive: 0x3a2a14, emissiveIntensity: 0.3, roughness: 0.85,
+      const volPts = [[0, G.base + 0.0005], [G.rIn(G.base) * 0.985, G.base + 0.0005]].concat(P.filter((p) => p[1] > G.base).map(([r, y]) => [(r - W) * 0.985, y]), [[0, G.H]]);
+      const volGeo = lathe(volPts, 48, 0);
+      // UVs for the beer ramp: v = height in the glass
+      const uv = volGeo.attributes.uv, pos = volGeo.attributes.position;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, clamp(pos.getY(i) / G.top, 0, 1));
+      const shot = G.liquid === 'shot';
+      this.beerMat = new THREE.MeshPhysicalMaterial({ color: shot ? 0x6a1405 : 0xffffff, map: shot ? null : TX.beer, emissive: shot ? 0x300600 : 0x8a3a00, emissiveIntensity: shot ? 0.6 : 0.42,
+        roughness: 0.08, metalness: 0, transmission: 0.12, transparent: true, opacity: 0.97, clearcoat: 0.6, clipShadows: true, clippingPlanes: [this.pLiq], side: THREE.DoubleSide, envMapIntensity: 1.6 });
+      this.beerMat.onBeforeCompile = (sh) => { // light scattering through the beer: glows at grazing angles and where it's thin
+        sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>',
+          'float sc = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 1.6);\n gl_FragColor.rgb += vec3(0.55, 0.26, 0.03) * sc * 0.35;\n#include <dithering_fragment>');
+      };
+      this.beer = new THREE.Mesh(volGeo, this.beerMat); this.beer.castShadow = true; this.beer.renderOrder = 3; this.inner.add(this.beer);
+      this.foamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: TX.foam, bumpMap: TX.foamB, bumpScale: 0.002, emissive: 0x3a2a14, emissiveIntensity: 0.32, roughness: 0.9,
         clippingPlanes: [this.pFoamLo, this.pFoamHi], clipShadows: true, side: THREE.DoubleSide });
-      this.foam = new THREE.Mesh(volGeo, this.foamMat); this.foam.scale.set(1.005, 1, 1.005); this.g.add(this.foam);
-      // bubbles
-      const N = 70, pos = new Float32Array(N * 3);
+      this.foam = new THREE.Mesh(volGeo, this.foamMat); this.foam.scale.set(1.006, 1, 1.006); this.foam.visible = !shot; this.foam.renderOrder = 4; this.inner.add(this.foam);
+      // the foam's top: a cap that bulges a little over the surface
+      this.cap = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 10, 0, Math.PI * 2, 0, Math.PI / 2), this.foamMat.clone());
+      this.cap.material.clippingPlanes = []; this.cap.visible = false; this.inner.add(this.cap);
+      // rising bubbles (glass space), plus the girafe's big air bubble
+      const N = shot ? 0 : 60, bp = new Float32Array(Math.max(1, N) * 3);
       this.bub = [];
-      for (let i = 0; i < N; i++) { const b = { a: Math.random() * 6.3, r: Math.random(), y: Math.random() * GLASS_H, sp: 0.02 + Math.random() * 0.04 }; this.bub.push(b); }
-      const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const bc = canvas(32, 32), bx = bc.getContext('2d'); bx.strokeStyle = 'rgba(255,250,230,0.95)'; bx.lineWidth = 3; bx.beginPath(); bx.arc(16, 16, 11, 0, 7); bx.stroke();
-      this.bubbles = new THREE.Points(bg, new THREE.PointsMaterial({ size: 0.004, map: tex(bc), transparent: true, depthWrite: false, clippingPlanes: [this.pLiq], color: 0xfff0c8 }));
-      this.bubbles.renderOrder = 4; this.g.add(this.bubbles);
-      this.level = 1; this.foamAmt = 0.6;
-      this._v = new THREE.Vector3();
+      for (let i = 0; i < N; i++) this.bub.push({ a: rnd() * 6.3, r: rnd(), y: rnd() * G.top, sp: 0.018 + rnd() * 0.04 });
+      const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+      this.bubbles = new THREE.Points(bg, new THREE.PointsMaterial({ size: 0.0035, map: TX.bub, transparent: true, depthWrite: false, clippingPlanes: [this.pLiq], color: 0xfff0c8, blending: THREE.AdditiveBlending }));
+      this.bubbles.renderOrder = 4; this.bubbles.visible = N > 0; this.inner.add(this.bubbles);
+      this.air = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshPhysicalMaterial({ color: 0xfff6dc, roughness: 0.05, transparent: true, opacity: 0.55, clearcoat: 1, envMapIntensity: 3, clippingPlanes: [this.pLiq], depthWrite: false }));
+      this.air.visible = false; this.air.renderOrder = 4; this.inner.add(this.air);
+      this.level = 1; this.s = 1;
+      this.setScale(1);
+      this._v = new THREE.Vector3(); this._s = new THREE.Vector3();
     }
-    setScale(s) { this.g.scale.setScalar(s); this.s = s; }
-    // level 0..1, foam 0..1, called after the group's world matrix is up to date
-    update(dt, level, foam, agitate) {
+    get H() { return this.G.H * this.s; }
+    get rim() { return this.G.rimR * this.s; }
+    setScale(s) { this.s = s * this.G.scale; this.inner.scale.setScalar(this.s); }
+    set visible(v) { this.g.visible = v; }
+    get visible() { return this.g.visible; }
+    // level 0..1, foam 0..1; air: girafe bubble progress (null, or 0..1 as it rises); rumble 0..1 shakes the glass
+    update(dt, level, foam, agitate, air, rumble) {
+      const G = this.G;
       this.level = level;
+      if (rumble > 0) { const k = rumble * 0.012; this.inner.position.set((rnd() - 0.5) * k, 0, (rnd() - 0.5) * k); this.inner.rotation.z = (rnd() - 0.5) * rumble * 0.05; }
+      else { this.inner.position.set(0, 0, 0); this.inner.rotation.z = 0; }
       this.g.updateMatrixWorld(true);
-      const h = levelHeight(level);
+      const h = G.levelH(level);
       const show = level > 0.003;
-      this.beer.visible = show; this.bubbles.visible = show;
-      const fh = (level > 0.003 ? 0.008 + 0.016 * foam : 0.002) * Math.min(1, 0.35 + level * 3);
-      this.foam.visible = level > -1;
-      const surf = this._v.set(0, h, 0).applyMatrix4(this.g.matrixWorld).y;
-      const sc = this.g.matrixWorld.elements[5] !== undefined ? new THREE.Vector3().setFromMatrixScale(this.g.matrixWorld).y : 1;
+      this.beer.visible = show; this.bubbles.visible = show && this.bub.length > 0;
+      const sc = this._s.setFromMatrixScale(this.inner.matrixWorld).y;
+      const fh = this.foam.visible ? (show ? 0.006 + 0.017 * foam : 0.002) * Math.min(1, 0.3 + level * 3) : 0;
+      const surf = this._v.set(0, h, 0).applyMatrix4(this.inner.matrixWorld).y;
       this.pLiq.constant = show ? surf : -10;
-      this.pFoamLo.constant = -(show ? surf : -10);
-      this.pFoamHi.constant = show ? surf + fh * sc : (level > -1 ? this._v.set(0, GLASS_BASE + 0.002, 0).applyMatrix4(this.g.matrixWorld).y : -10);
-      if (!show) { this.pFoamLo.constant = 10; } // empty: only a thin trace would remain, hide
-      // bubbles rise in glass space
-      const p = this.bubbles.geometry.attributes.position;
-      for (let i = 0; i < this.bub.length; i++) {
-        const b = this.bub[i];
-        b.y += b.sp * dt * (1 + agitate * 3);
-        if (b.y > h) { b.y = GLASS_BASE + 0.002; b.a = Math.random() * 6.3; b.r = Math.random(); }
-        const rr = rInner(b.y) * 0.9 * Math.sqrt(b.r);
-        p.setXYZ(i, Math.cos(b.a) * rr, b.y, Math.sin(b.a) * rr);
+      this.pFoamLo.constant = show ? -surf : 10;
+      this.pFoamHi.constant = surf + fh * sc;
+      // foam cap: only when upright enough that the surface is a disc near the rim
+      const up = this.inner.matrixWorld.elements[5] / sc;
+      const capOn = this.foam.visible && show && up > 0.93 && fh > 0.004;
+      this.cap.visible = capOn;
+      if (capOn) {
+        const r = G.rIn(h) * 0.99;
+        this.cap.position.set(0, h + fh * 0.75, 0); this.cap.scale.set(r, 0.003 + foam * 0.004, r);
       }
-      p.needsUpdate = true;
+      // bubbles rise in glass space
+      if (this.bub.length) {
+        const p = this.bubbles.geometry.attributes.position;
+        for (let i = 0; i < this.bub.length; i++) {
+          const b = this.bub[i];
+          b.y += b.sp * dt * (1 + agitate * 3);
+          if (b.y > h) { b.y = G.base + 0.002; b.a = rnd() * 6.3; b.r = rnd(); }
+          const rr = G.rIn(b.y) * 0.9 * Math.sqrt(b.r);
+          p.setXYZ(i, Math.cos(b.a) * rr, b.y, Math.sin(b.a) * rr);
+        }
+        p.needsUpdate = true;
+      }
+      // the girafe's air bubble: wobbles up from the bottom to the surface
+      if (air != null && show) {
+        const y = lerp(G.base + 0.01, h, clamp(air, 0, 1)), r = G.rIn(y) * (0.55 + 0.15 * Math.sin(air * 20));
+        this.air.visible = true; this.air.position.set(Math.sin(air * 13) * r * 0.2, y, 0); this.air.scale.set(r, r * (0.8 + 0.25 * Math.sin(air * 31)), r);
+      } else this.air.visible = false;
     }
   }
 
@@ -1166,35 +1260,51 @@
 
   // the realistic mocap athlete as a drinker (src/athlete3d.js): idle mocap + IK arms, spine and head on top, expressions by morphs
   class AthleteDrinker {
-    constructor(scene, look, kit, side, who) {
-      this.look = look; this.side = side; this.hs = -side;
+    constructor(scene, side, who) {
+      this.side = side; this.hs = -side; this.who = who;
       const A = Rugby.Athlete;
       const rig = this.rig = A.create();
-      const c = rig.shirtCanvas.getContext('2d');
-      if (Rugby.Kit) Rugby.Kit.drawShirt(c, { main: kit.main, stripe: kit.hoop, text: '#ffffff' }, who === 1 ? 'hoops' : 'band', { name: who === 1 ? 'Jean-Mi' : 'Toi', num: look.num || 7 }, { short: who === 1 ? 'JM' : '7S' });
-      else { c.fillStyle = kit.main; c.fillRect(0, 0, 512, 512); }
-      rig.shirtTex.needsUpdate = true;
-      rig.setKit({ shorts: '#26324a', socks: kit.main, stripe: kit.trim, boot: '#2a1d14', sole: '#d8d2c4' });
-      const al = A.lookFor({ name: who === 1 ? 'Jean-Michel Larrieu' : 'Thomas Ramos', nat: 'FRA', pos: who === 1 ? 'PR' : 'FL' });
-      if (who === 1) Object.assign(al, { skin: '#d9a07e', hair: '#8a4f2c', style: 'bald', beard: 'full', heavy: 1, african: 0, asian: 0, face: 0.9, nose: 0.8, height: 0.98, iris: '#5b3a20' });
-      else Object.assign(al, { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'stubble', heavy: 0.25, african: 0, asian: 0, height: 1.0, iris: '#4f78a8' });
-      rig.setLook(al);
-      this.baseSkin = new THREE.Color(al.skin).convertSRGBToLinear();
       this.root = new THREE.Group(); this.root.add(rig.group); scene.add(this.root);
       rig.play('Idle_Loop', { loop: true, fade: 0.0001, at: Math.random() * 2 });
       rig.locomote(0, 0.016); rig.update(0.016);
       this.head = rig.bone.head;
+      this.mouthAnchor = new THREE.Object3D(); this.head.add(this.mouthAnchor);
+      this.blinkT = 2 + Math.random() * 3; this.blink = 0; this.anim = 'Idle_Loop';
+      this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
+    }
+    // who he is: look (Athlete.lookFor fields), kit, shirt name/number
+    setIdentity(o) {
+      const A = Rugby.Athlete, rig = this.rig;
+      const al = Object.assign(A.lookFor({ name: o.name, nat: 'FRA', pos: 'FL' }), { african: 0, asian: 0 }, o.look || {});
+      const c = rig.shirtCanvas.getContext('2d'), kit = o.kit;
+      if (Rugby.Kit) Rugby.Kit.drawShirt(c, { main: kit.main, stripe: kit.hoop, text: '#ffffff' }, kit.pattern || 'band', { name: o.shirt || o.name, num: o.num == null ? 7 : o.num }, { short: o.crest || 'XV' });
+      else { c.fillStyle = kit.main; c.fillRect(0, 0, 512, 512); }
+      rig.shirtTex.needsUpdate = true;
+      rig.setKit({ shorts: kit.shorts || '#1b2238', socks: kit.main, stripe: kit.trim || kit.hoop, boot: '#2a1d14', sole: '#d8d2c4' });
+      rig.setLook(al);
+      this.look = al;
+      this.baseSkin = new THREE.Color(al.skin).convertSRGBToLinear();
       // mouth anchor in the head bone's space, from the eye positions of the rest pose
-      rig.mesh.updateMatrixWorld(true);
-      const E = Rugby.ATHLETE.eyes, mouth = new THREE.Vector3((E[0][0] + E[1][0]) / 2, (E[0][1] + E[1][1]) / 2 - 0.078, (E[0][2] + E[1][2]) / 2 + 0.035).multiplyScalar(al.height);
-      this.mouthAnchor = new THREE.Object3D();
-      this.head.add(this.mouthAnchor);
-      this.mouthAnchor.position.copy(this.head.worldToLocal(mouth.applyMatrix4(rig.group.matrixWorld)));
-      const b = rig.bone, wp = (o) => o.getWorldPosition(new THREE.Vector3());
+      this.root.updateMatrixWorld(true); rig.mesh.updateMatrixWorld(true);
+      const E = Rugby.ATHLETE.eyes;
+      const m = new THREE.Vector3((E[0][0] + E[1][0]) / 2, (E[0][1] + E[1][1]) / 2 - 0.078, (E[0][2] + E[1][2]) / 2 + 0.035);
+      // the rest pose is in rig.group space (scaled by height): bring it to the head bone
+      const saveQ = this.rig.bones.map((b) => b.quaternion.clone()), saveP = this.rig.bones.map((b) => b.position.clone());
+      const d = Rugby.ATHLETE;
+      this.rig.bones.forEach((b, i) => { b.position.fromArray(d.rest[i][0]); b.quaternion.fromArray(d.rest[i][1]); });
+      rig.group.updateMatrixWorld(true);
+      this.mouthAnchor.position.copy(this.head.worldToLocal(m.applyMatrix4(rig.group.matrixWorld)));
+      this.rig.bones.forEach((b, i) => { b.quaternion.copy(saveQ[i]); b.position.copy(saveP[i]); });
+      const b = rig.bone, wp = (o2) => o2.getWorldPosition(new THREE.Vector3());
+      rig.group.updateMatrixWorld(true);
       this.len = {};
       for (const k of ['L', 'R']) this.len[k] = [wp(b['upper_arm_' + k]).distanceTo(wp(b['forearm_' + k])), wp(b['forearm_' + k]).distanceTo(wp(b['hand_' + k]))];
-      this.blinkT = 2 + Math.random() * 3; this.blink = 0;
-      this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
+    }
+    // a full-body clip (celebration, talking) over the idle; null back to idle
+    act(name) {
+      if (this.anim === (name || 'Idle_Loop')) return;
+      this.anim = name || 'Idle_Loop';
+      this.rig.play(this.anim, { loop: true, fade: 0.3 });
     }
     // rotate a bone (after the mixer) so that its child moves from `from` to `to` (world points), keeping the joint at its origin
     aim(bone, from, to) {
@@ -1221,111 +1331,197 @@
       this.aim(ua, fa.getWorldPosition(new THREE.Vector3()), Ed);
       this.aim(fa, ha.getWorldPosition(new THREE.Vector3()), S.clone().add(d));
     }
+    // s: the visual state (see PintGame3D._updateVis); glass: the one in hand (or null)
     pose(dt, t, s, glass, tableP, tmp) {
       const rig = this.rig, X = tmp.axX || (tmp.axX = new THREE.Vector3(1, 0, 0)), Y = tmp.axY || (tmp.axY = new THREE.Vector3(0, 1, 0)), Z = tmp.axZ || (tmp.axZ = new THREE.Vector3(0, 0, 1));
+      this.root.position.y = s.hop * Math.abs(Math.sin(t * 8.5 + this.side)) * 0.07;
       rig.locomote(0, dt);
       rig.update(dt);
-      // body: lean back to drink, slump when beaten, jolt on a hiccup, cough
+      // body: lean back to drink, slump when beaten, jolt on a hiccup, cough, breathe hard
+      const pant = Math.sin(t * 9) * s.pant;
       const back = -(0.05 + 0.32 * (s.tilt || 0) / 1.6) * s.drink - s.back * 0.08;
-      rig.turn('spine_002', X, back * 0.5 + s.slump * 0.25 - s.jolt * 0.06);
-      rig.turn('spine_003', X, back * 0.5 + s.slump * 0.2 + s.cough * Math.sin(t * 28) * 0.05);
-      rig.turn('spine_003', Z, Math.sin(t * 0.5 + this.side) * 0.015 + s.arms * Math.sin(t * 7) * 0.04);
+      rig.turn('spine_002', X, back * 0.5 + s.slump * 0.3 - s.jolt * 0.08 + pant * 0.02 + s.chest * 0.12);
+      rig.turn('spine_003', X, back * 0.5 + s.slump * 0.22 + s.cough * Math.sin(t * 28) * 0.06 + pant * 0.025);
+      rig.turn('spine_003', Z, Math.sin(t * 0.5 + this.side) * 0.015 + s.arms * Math.sin(t * 7) * 0.05);
       const hb = -(0.1 + 0.55 * (s.tilt || 0) / 1.6) * s.drink;
-      rig.turn('neck', X, hb * 0.45 + s.slump * 0.2 - s.arms * 0.15);
-      rig.turn('head', X, hb * 0.55 + s.slump * 0.3 - s.jolt * 0.2 - s.arms * 0.15 + Math.sin(t * 26) * s.cough * 0.05);
-      rig.turn('head', Y, -this.side * 0.35 * s.look * (1 - s.drink));
-      // face: blinks, squint, mouth, smile when celebrating, flushed skin
+      rig.turn('neck', X, hb * 0.45 + s.slump * 0.25 - s.arms * 0.2 + s.nod * Math.sin(t * 10) * 0.08);
+      rig.turn('head', X, hb * 0.55 + s.slump * 0.35 - s.jolt * 0.3 - s.arms * 0.15 + Math.sin(t * 26) * s.cough * 0.06 - s.glou * 0.25);
+      // look: at the rival (y > 0 turns towards the centre), or at the camera
+      rig.turn('head', Y, (-this.side * 0.38 * s.look + this.side * 0.32 * s.cam) * (1 - s.drink) + s.shake * Math.sin(t * 14) * 0.25);
+      rig.turn('neck', Y, (-this.side * 0.15 * s.look + this.side * 0.2 * s.cam) * (1 - s.drink));
+      // face: blinks, squint, mouth, smile, flushed skin
       this.blinkT -= dt;
       if (this.blinkT < 0) { this.blink = 1; this.blinkT = 2.5 + Math.random() * 3; }
       this.blink = Math.max(0, this.blink - dt * 7);
-      rig.express({ blink: Math.max(Math.sin(this.blink * Math.PI), s.squint * 0.75), open: clamp(s.mouth * 0.9 + s.gulp * 0.3, 0, 1), smile: s.arms * 0.8 + s.look * 0.05 });
-      rig.U.uSkin.value.copy(this.baseSkin).lerp(tmp.redCol, s.red * 0.3);
+      const talk = s.talk ? Math.max(0, Math.sin(t * 13) * 0.5 + Math.sin(t * 7.3) * 0.4) * s.talk : 0;
+      rig.express({ blink: Math.max(Math.sin(this.blink * Math.PI), s.squint * 0.8), open: clamp(s.mouth * 0.9 + s.gulp * 0.3 + talk * 0.6, 0, 1), smile: clamp(s.smile + s.arms * 0.7, 0, 1) });
+      rig.U.uSkin.value.copy(this.baseSkin).lerp(tmp.redCol, s.red * 0.32);
       this.root.updateMatrixWorld(true);
-      // glass: table -> chest -> mouth (same path as the drawn drinker)
-      const chest = tmp.v1.set(this.hs * 0.12, 1.22 - s.slump * 0.12, 0.3).applyMatrix4(this.root.matrixWorld);
-      const mouth = this.mouthAnchor.getWorldPosition(tmp.v2);
-      const q = tmp.q1.setFromEuler(tmp.e.set(0, this.root.rotation.y, 0));
-      const tiltQ = tmp.q2.setFromAxisAngle(tmp.ax.set(1, 0, 0), -s.tilt);
-      const sc = glass.s || 1;
-      const rimLocal = tmp.v3.set(0, GLASS_H * sc, -GLASS_PROFILE[GLASS_PROFILE.length - 1][0] * sc).applyQuaternion(tmp.q3.copy(q).multiply(tiltQ));
-      const drinkP = tmp.v4.copy(mouth).sub(rimLocal).add(tmp.v5.set(0, 0, 0.006).applyQuaternion(q));
-      const pos = tmp.v6.copy(tableP).lerp(chest, s.hold).lerp(drinkP, s.drink);
-      if (s.slam) pos.y += s.slam;
-      glass.g.position.copy(pos);
-      glass.g.quaternion.copy(q).multiply(tiltQ);
-      if (s.tableTilt) glass.g.quaternion.copy(q);
-      glass.g.updateMatrixWorld(true);
-      // arms: the holding hand wraps the glass from the outside; the other hangs, or punches the air
-      const hold = this.hs > 0 ? 'L' : 'R', free = hold === 'L' ? 'R' : 'L';
       const rootQ = this.root.getWorldQuaternion(this._q);
-      if (s.grip > 0.5) {
-        const grip = tmp.v7.set(this.hs * 0.07, GLASS_H * sc * 0.45, 0.0).applyMatrix4(glass.g.matrixWorld);
-        this.ik(hold, grip, new THREE.Vector3(this.hs * 0.8, -0.7, -0.3).applyQuaternion(rootQ).normalize());
+      const hold = this.hs > 0 ? 'L' : 'R', free = hold === 'L' ? 'R' : 'L', fs = free === 'L' ? 1 : -1;
+      if (glass) {
+        // glass: table -> chest -> mouth
+        const chest = tmp.v1.set(this.hs * 0.12, 1.24 - s.slump * 0.12, 0.3).applyMatrix4(this.root.matrixWorld);
+        const mouth = this.mouthAnchor.getWorldPosition(tmp.v2);
+        const q = tmp.q1.setFromEuler(tmp.e.set(0, this.root.rotation.y, 0));
+        const tiltQ = tmp.q2.setFromAxisAngle(tmp.ax.set(1, 0, 0), -s.tilt);
+        const rimLocal = tmp.v3.set(0, glass.H, -glass.rim).applyQuaternion(tmp.q3.copy(q).multiply(tiltQ));
+        const drinkP = tmp.v4.copy(mouth).sub(rimLocal).add(tmp.v5.set(0, 0, 0.004).applyQuaternion(q));
+        const pos = tmp.v6.copy(tableP).lerp(chest, s.hold).lerp(drinkP, s.drink);
+        if (s.slam) pos.y += s.slam;
+        if (s.raise) pos.lerp(tmp.v5.set(this.hs * 0.3, 2.05, 0.15).applyMatrix4(this.root.matrixWorld), s.raise);
+        glass.g.position.copy(pos);
+        glass.g.quaternion.copy(q).multiply(tiltQ);
+        glass.g.updateMatrixWorld(true);
+        // the holding hand wraps the glass from the outside
+        if (s.grip > 0.5) {
+          const grip = tmp.v7.set(this.hs * (glass.rim + 0.022), glass.H * glass.G.grip, 0.0).applyMatrix4(glass.g.matrixWorld);
+          this.ik(hold, grip, new THREE.Vector3(this.hs * 0.8, -0.7, -0.3).applyQuaternion(rootQ).normalize());
+        }
       }
-      if (s.arms > 0.02 || s.grip <= 0.5) {
-        const fs = free === 'L' ? 1 : -1;
-        for (const [k, sg] of s.grip > 0.5 ? [[free, fs]] : [['L', 1], ['R', -1]]) {
-          const up = tmp.v8.set(sg * (0.36 + 0.03 * Math.sin(t * 6 + sg)), 2.0 + Math.sin(t * 9 + sg) * 0.04, 0.1).applyMatrix4(this.root.matrixWorld);
+      // the free hand: arms up (celebrating), hand on the chest (choking), facepalm (beaten), pointing (taunt)
+      const wantsFree = s.arms > 0.02 || s.chest > 0.02 || s.face > 0.02 || s.point > 0.02 || s.pump > 0.02;
+      const arms = s.grip > 0.5 && glass ? [[free, fs]] : [['L', 1], ['R', -1]];
+      if (wantsFree) {
+        for (const [k, sg] of arms) {
           const S = rig.bone['upper_arm_' + k].getWorldPosition(tmp.v9);
-          const T = new THREE.Vector3().copy(S).lerp(up, 1);
-          if (s.arms > 0.02) this.ik(k, T.lerp(rig.bone['hand_' + k].getWorldPosition(new THREE.Vector3()), 1 - s.arms), new THREE.Vector3(sg * 0.8, -0.4, -0.6).applyQuaternion(rootQ).normalize());
+          const H = rig.bone['hand_' + k].getWorldPosition(new THREE.Vector3());
+          const T = H.clone();
+          const lerpTo = (p, w) => { if (w > 0.01) T.lerp(p, clamp(w, 0, 1)); };
+          lerpTo(tmp.v8.set(sg * (0.36 + 0.03 * Math.sin(t * 6 + sg)), 2.02 + Math.sin(t * 9 + sg) * 0.05, 0.1).applyMatrix4(this.root.matrixWorld), s.arms);
+          lerpTo(tmp.v8.set(sg * 0.32, 1.72 + Math.max(0, Math.sin(t * 6.4)) * 0.28, 0.25).applyMatrix4(this.root.matrixWorld), s.pump);
+          lerpTo(tmp.v8.set(-sg * 0.02, 1.32, 0.2).applyMatrix4(this.root.matrixWorld), s.chest);
+          const hp = this.head.getWorldPosition(tmp.v10);
+          lerpTo(tmp.v8.copy(hp).add(tmp.v5.set(sg * 0.02, 0.06, 0.12).applyQuaternion(rootQ)), s.face);
+          lerpTo(tmp.v8.set(-this.side * 0.5 * (1 - s.cam) + sg * 0.1, 1.5, 0.55 + s.cam * 0.3).applyMatrix4(this.root.matrixWorld), s.point);
+          this.ik(k, T, new THREE.Vector3(sg * 0.8, -0.4, -0.6).applyQuaternion(rootQ).normalize());
         }
       }
     }
   }
 
-  // ------------------------------------------------------------------ HUD
-  const HUD_HTML = (names, mode, diffLabel) => `
-    <div class="pg-vignette"></div>
-    <div class="pg-top">
-      ${[0, 1].map((i) => `
-      <div class="pg-card pg-p${i}">
-        <div class="pg-head"><span class="pg-name">${names[i]}</span><span class="pg-pips"><i></i><i></i></span></div>
-        <div class="pg-row"><label>Pinte</label><div class="pg-bar pg-beer"><b></b></div><span class="pg-val pg-beerv">100%</span></div>
-        <div class="pg-row"><label>Rythme</label><div class="pg-gauge"><span class="pg-band"></span><span class="pg-hot"></span><span class="pg-bloat"></span><span class="pg-needle"></span></div><span class="pg-val pg-rt">—</span></div>
-        <div class="pg-row"><label>Souffle</label><div class="pg-bar pg-breath"><b></b></div><span class="pg-val pg-brv"></span></div>
-        <div class="pg-foot"><span class="pg-key">${mode === 'duo' ? (i ? 'ENTRÉE' : 'ESPACE') : (i ? diffLabel : 'ESPACE')}</span><span class="pg-x2">CUL SEC ×2</span></div>
-      </div>`).join('')}
-    </div>
-    <div class="pg-mid"><div class="pg-round"></div><div class="pg-score"><b class="s0">0</b><span>–</span><b class="s1">0</b></div><div class="pg-sub"></div></div>
-    <div class="pg-big"></div>
-    <div class="pg-chant">CUL SEC ! CUL SEC !</div>
-    <div class="pg-bubble pg-b0"></div><div class="pg-bubble pg-b1"></div>
-    <div class="pg-panel hidden"></div>
-    <div class="pg-hint"></div>
-    <button class="pg-quit" type="button">ÉCHAP ✕</button>`;
+  // regulars at the bar: athletes in club tees who chat, react and sing along
+  class BarCrowd {
+    constructor(scene, n) {
+      this.list = [];
+      const A = Rugby.Athlete;
+      const spots = [[-2.1, -1.0, 0.5, 'Idle_Talking_Loop'], [-2.75, -0.85, 0.9, 'Idle_Loop'], [2.15, -1.05, -0.5, 'Idle_Talking_Loop'], [2.85, -0.8, -0.95, 'Idle_Loop'],
+        [-3.6, 0.2, 1.2, 'Idle_Loop'], [3.55, 0.15, -1.25, 'Idle_Talking_Loop'], [-1.5, -2.55, 0.1, 'Idle_Loop'], [1.4, -2.6, -0.2, 'Idle_Talking_Loop']];
+      const tees = [['#1b2238', '#E8B64C'], ['#7a1f24', '#F4EFE6'], ['#2b4a3a', '#F4EFE6'], ['#3B6CFF', '#0A0E1A'], ['#5a4a3a', '#E8B64C'], ['#E5484D', '#0A0E1A'], ['#26324a', '#E5484D'], ['#0f3a5a', '#F5D58A']];
+      const names = ['Pierrot', 'Momo', 'Nico', 'Fred', 'Loulou', 'Bébert', 'Jojo', 'Toto'];
+      for (let i = 0; i < Math.min(n, spots.length); i++) {
+        const [x, z, ry, clip] = spots[i];
+        const rig = A.create();
+        const c = rig.shirtCanvas.getContext('2d');
+        if (Rugby.Kit) Rugby.Kit.drawShirt(c, { main: tees[i][0], stripe: tees[i][1], text: '#fff' }, i % 3 === 0 ? 'hoops' : 'band', { name: names[i], num: 10 + i }, { short: 'XV' });
+        rig.shirtTex.needsUpdate = true;
+        rig.setKit({ shorts: '#20283c', socks: tees[i][0], stripe: tees[i][1], boot: '#2a1d14', sole: '#cfc8ba' });
+        const look = A.lookFor({ name: names[i] + ' du club', nat: ['FRA', 'FRA', 'FIJ', 'FRA', 'ARG', 'FRA', 'SAM', 'FRA'][i], pos: i % 2 ? 'PR' : 'WG' });
+        rig.setLook(look);
+        rig.mesh.castShadow = i < 4;
+        rig.group.position.set(x, 0, z); rig.group.rotation.y = ry;
+        scene.add(rig.group);
+        rig.play(clip, { loop: true, fade: 0.0001, at: Math.random() * 3 });
+        this.list.push({ rig, base: clip, cur: clip, ph: Math.random() * 6, cheer: 0, look: ry });
+      }
+    }
+    // excite 0..1 (a big moment), chant: singing along
+    update(dt, t, excite, chant) {
+      for (const c of this.list) {
+        c.cheer = Math.max(excite, c.cheer - dt * 0.5);
+        const want = chant || c.cheer > 0.6 ? (c.ph > 3 ? 'Dance_Loop' : 'Jump_Loop') : c.base;
+        if (want !== c.cur) { c.cur = want; c.rig.play(want, { loop: true, fade: 0.35, speed: want === 'Jump_Loop' ? 1.3 : 1 }); }
+        c.rig.update(dt);
+        if (chant || c.cheer > 0.6) {
+          const ax = new THREE.Vector3(1, 0, 0);
+          c.rig.turn('head', ax, -0.25);
+        }
+      }
+    }
+  }
 
-  const DIFF_FR = { easy: 'FACILE', normal: 'NORMAL', hard: 'DIFFICILE' };
+  // ------------------------------------------------------------------ post-processing: bloom + a warm film grade
+  const POST_OK = () => !!(THREE.EffectComposer && THREE.RenderPass && THREE.ShaderPass && THREE.UnrealBloomPass);
+  const PUB_GRADE = {
+    uniforms: {
+      tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 },
+      uSat: { value: 1.08 }, uCon: { value: 1.05 }, uVig: { value: 0.42 }, uCA: { value: 0.8 }, uGrain: { value: 0.022 },
+      uLow: { value: new THREE.Vector3(0.94, 0.98, 1.06) }, uHigh: { value: new THREE.Vector3(1.05, 1.0, 0.93) }, uFlash: { value: 0 }, uFocus: { value: 0 },
+    },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: [
+      'uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uTime, uSat, uCon, uVig, uCA, uGrain, uFlash, uFocus; uniform vec3 uLow, uHigh;',
+      'varying vec2 vUv;',
+      'vec3 toSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }',
+      'float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }',
+      'void main() {',
+      '  vec2 d = vUv - 0.5; float r2 = dot(d, d);',
+      '  vec2 off = d * r2 * uCA * 8.0 / uRes.x;',
+      '  vec3 c = vec3(texture2D(tDiffuse, vUv - off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + off).b);',
+      // soft focus at the frame edges (a cheap depth-of-field for the close-ups)
+      '  if (uFocus > 0.0) { float k = smoothstep(0.08, 0.32, r2) * uFocus; vec2 px = 1.0 / uRes; vec3 b = vec3(0.0);',
+      '    for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; b += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * px * 6.0 * k).rgb; }',
+      '    c = mix(c, b / 8.0, k); }',
+      '  c = toSRGB(c);',
+      '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+      '  c = mix(vec3(l), c, uSat);',
+      '  c = (c - 0.5) * uCon + 0.5;',
+      '  c *= mix(uLow, uHigh, smoothstep(0.15, 0.85, l));',
+      '  vec2 dv = d * vec2(uRes.x / uRes.y, 1.0) * 0.8;',
+      '  c *= mix(1.0, smoothstep(1.08, 0.2, length(dv)), uVig);',
+      '  c += vec3(1.0, 0.86, 0.6) * uFlash;',
+      '  c += (hash(vUv * uRes + fract(uTime * 7.31) * 91.7) - 0.5) * uGrain;',
+      '  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);',
+      '}',
+    ].join('\n'),
+  };
 
   // ------------------------------------------------------------------ game
+  const LEVEL_FR = { easy: 'Facile', normal: 'Normal', hard: 'Difficile' };
+  const LEVEL_REWARD = { easy: 0.7, normal: 1, hard: 1.5 };
+  const DRINK_ICON = { demi: 'Demi', pinte: 'Pinte', girafe: 'Girafe', shots: 'Shots' };
+  const CD = 2.25; // "3, 2, 1" before BOIS !
+  const P0_LOOK = { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'stubble', heavy: 0.25, height: 1.0, iris: '#4f78a8', face: 0.3 };
+  const P1_DUO_LOOK = { skin: '#c99872', hair: '#3a2416', style: 'buzz', beard: 'full', heavy: 0.6, height: 1.0, iris: '#5b3a20', face: 0.6 };
+  const COMBO_CALL = ['', 'EN RYTHME !', 'ÇA DESCEND !', 'MACHINE !'];
+
   class PintGame3D {
     constructor(container, opts) {
       opts = opts || {};
+      const PINT = this.PINT = Rugby.PINT;
       this.container = container;
       this.mode = opts.mode === 'duo' ? 'duo' : 'cpu';
-      this.difficulty = opts.difficulty || 'normal';
-      this.names = opts.names || (this.mode === 'duo' ? ['Joueur 1', 'Joueur 2'] : ['Toi', 'Jean-Mi']);
-      this.colors = opts.colors || ['#2f6fe0', '#d8343a'];
+      this.duo = this.mode === 'duo';
+      this.level = PINT.DIFF[opts.difficulty] ? opts.difficulty : 'normal';
+      this.colors = ['#3B6CFF', '#E5484D'];
+      this.names = (opts.names || (this.duo ? ['Joueur 1', 'Joueur 2'] : ['Toi', 'Jean-Mi'])).map((n) => String(n));
       this.audio = opts.audio || null;
       this.onFinish = opts.onFinish || null;
       this.onQuit = opts.onQuit || null;
       this.dead = false;
       this.touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-      this.match = new Rugby.PintMatch();
       this.seed = (Math.random() * 1e9) >>> 0;
+      // career progress (Rugby.Save, key "pint")
+      this.prog = this._loadProg();
+      this.regIdx = Math.max(0, PINT.REGULARS.findIndex((r) => r.id === opts.opponent));
+      if (!opts.opponent) { const k = PINT.REGULARS.findIndex((r, i) => this._unlocked(i) && !this._beaten(r.id)); this.regIdx = k >= 0 ? k : PINT.REGULARS.length - 1; }
+      this.formatIdx = 0;
+      this.match = new Rugby.PintMatch(this._format());
       this.sim = this._newSim();
-      this.phase = 'intro'; this.phaseT = 0; this.time = 0;
+      this.phase = 'lobby'; this.phaseT = 0; this.time = 0; this.vt = 1;
       this.pending = [0, 0];
-      this.shake = 0; this.excite = 0; this.chant = false;
-      this.parts = [];
+      this.shake = 0; this.excite = 0; this.chant = null; this.chantCool = 0; this.flash = 0;
+      this.dropList = []; this.confList = [];
       this.finished = false;
       this.vis = [this._mkVis(), this._mkVis()];
+      this.shotAnim = [null, null];
+      this.roundStats = [];
 
       const gl = this.gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-      gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      gl.setPixelRatio(Math.min(this.touch ? 1.5 : 2, window.devicePixelRatio || 1));
       gl.outputEncoding = THREE.sRGBEncoding;
       gl.toneMapping = THREE.ACESFilmicToneMapping;
-      gl.toneMappingExposure = 1.08;
+      gl.toneMappingExposure = 1.05;
       gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap;
       gl.localClippingEnabled = true;
       gl.physicallyCorrectLights = false;
@@ -1338,21 +1534,28 @@
       scene.fog = new THREE.Fog(0x1a0e07, 7, 15);
       this.camera = new THREE.PerspectiveCamera(32, 1, 0.05, 40);
       this._buildEnv();
-      const kits = [0, 1].map((i) => ({ main: this.colors[i], hoop: i ? '#141414' : '#14285a', trim: '#ffffff' }));
-      this.pub = new Pub(scene, gl, this.colors);
-      const realistic = !!(Rugby.Athlete && Rugby.Athlete.available() && Rugby.Athlete.isReady && Rugby.Athlete.isReady());
-      this.drinkers = realistic ? [new AthleteDrinker(scene, LOOKS[0], kits[0], -1, 0), new AthleteDrinker(scene, LOOKS[1], kits[1], 1, 1)]
-        : [new Drinker(scene, LOOKS[0], kits[0], -1), new Drinker(scene, LOOKS[1], kits[1], 1)];
+      this.realistic = !!(Rugby.Athlete && Rugby.Athlete.available() && Rugby.Athlete.isReady && Rugby.Athlete.isReady());
+      this.pub = new Pub(scene, gl, this.colors, { patrons: !this.realistic });
+      if (this.realistic) {
+        this.drinkers = [new AthleteDrinker(scene, -1, 0), new AthleteDrinker(scene, 1, 1)];
+        this.crowd = new BarCrowd(scene, this.touch ? 4 : 8);
+      } else {
+        const kits = [0, 1].map((i) => ({ main: this.colors[i], hoop: i ? '#141414' : '#14285a', trim: '#ffffff' }));
+        this.drinkers = [new Drinker(scene, LOOKS[0], kits[0], -1), new Drinker(scene, LOOKS[1], kits[1], 1)];
+      }
       const place = [[-0.6, -0.42, 0.55], [0.6, -0.42, -0.55]];
       this.drinkers.forEach((d, i) => { d.root.position.set(place[i][0], 0, place[i][1]); d.root.rotation.y = place[i][2]; });
-      this.glasses = [new Glass(scene), new Glass(scene)];
+      this._identities();
+      // glassware: one of each per drinker, five shots each
+      this.glassSets = [0, 1].map(() => ({ demi: new Glass(scene, 'demi'), pinte: new Glass(scene, 'pinte'), girafe: new Glass(scene, 'girafe'), shots: [0, 1, 2, 3, 4].map(() => new Glass(scene, 'shot')) }));
       this.tableP = [new THREE.Vector3(-0.17, this.pub.tableY, 0.1), new THREE.Vector3(0.17, this.pub.tableY, 0.1)];
+      this.shotSlots = [0, 1].map((i) => [0, 1, 2, 3, 4].map((k) => { const a = (i ? 0.25 : Math.PI - 0.25) + (i ? 1 : -1) * k * 0.27; return new THREE.Vector3(Math.cos(a) * 0.3, this.pub.tableY, 0.05 + Math.sin(a) * 0.3); }));
       this._buildParticles();
       // hex colours were authored in sRGB: convert material colours to linear once (textures are already decoded)
       const seen = new Set();
       scene.traverse((o) => {
         for (const m of [].concat(o.material || [])) {
-          if (seen.has(m)) continue; seen.add(m);
+          if (seen.has(m) || (m.userData && m.userData.U)) continue; seen.add(m);
           if (m.color) m.color.convertSRGBToLinear();
           if (m.emissive) m.emissive.convertSRGBToLinear();
         }
@@ -1365,33 +1568,16 @@
         q1: new THREE.Quaternion(), q2: new THREE.Quaternion(), q3: new THREE.Quaternion(), e: new THREE.Euler(), ax: new THREE.Vector3(),
         m: new THREE.Matrix4(), down: new THREE.Vector3(0, -1, 0), redCol: new THREE.Color('#d2402a').convertSRGBToLinear(),
       };
-      this.camPos = new THREE.Vector3(0, 2.0, 8); this.camLook = new THREE.Vector3(0, 1.4, -0.6);
+      this.camPos = new THREE.Vector3(0, 2.0, 8); this.camLook = new THREE.Vector3(0, 1.4, -0.6); this.camInit = false; this.fovK = 1;
+      this._buildPost();
 
       // HUD
-      const hud = this.hud = document.createElement('div');
-      hud.className = 'pg-hud';
-      hud.innerHTML = HUD_HTML(this.names.map((n) => String(n).replace(/[&<>"]/g, '')), this.mode, DIFF_FR[this.difficulty] || 'NORMAL');
-      container.appendChild(hud);
-      const q = (s) => hud.querySelector(s);
-      this.el = {
-        cards: [0, 1].map((i) => {
-          const c = q('.pg-p' + i);
-          return { c, beer: c.querySelector('.pg-beer b'), beerv: c.querySelector('.pg-beerv'), needle: c.querySelector('.pg-needle'), rt: c.querySelector('.pg-rt'),
-            bloat: c.querySelector('.pg-bloat'), breath: c.querySelector('.pg-breath b'), brv: c.querySelector('.pg-brv'), pips: c.querySelectorAll('.pg-pips i'), gauge: c.querySelector('.pg-gauge') };
-        }),
-        round: q('.pg-round'), s0: q('.s0'), s1: q('.s1'), sub: q('.pg-sub'), big: q('.pg-big'), chant: q('.pg-chant'),
-        bubbles: [q('.pg-b0'), q('.pg-b1')], panel: q('.pg-panel'), hint: q('.pg-hint'), quit: q('.pg-quit'),
-      };
-      // the sweet band and the hiccup zone on the gauges (0..14 taps/s)
-      const GMAX = 14;
-      for (const c of this.el.cards) {
-        const band = c.c.querySelector('.pg-band'), hot = c.c.querySelector('.pg-hot');
-        band.style.left = (TUNE.band[0] / GMAX * 100) + '%'; band.style.width = ((TUNE.band[1] - TUNE.band[0]) / GMAX * 100) + '%';
-        hot.style.left = (TUNE.bloatOver / GMAX * 100) + '%'; hot.style.right = '0';
-      }
-      this.GMAX = GMAX;
-      this.el.quit.addEventListener('click', (e) => { e.stopPropagation(); if (this.onQuit) this.onQuit(); });
-      this._showPanel('intro');
+      const keys = this.duo ? (this.touch ? ['TOUCHE GAUCHE', 'TOUCHE DROITE'] : ['ESPACE', 'ENTRÉE']) : [this.touch ? 'TAPE L\'ÉCRAN' : 'ESPACE', ''];
+      this.hud = new Rugby.PintHUD(container, { tune: PINT.TUNE, keys, colors: this.colors });
+      this.hud.el.x.addEventListener('click', (e) => { e.stopPropagation(); this._back(); });
+      this.hud.panelEl.addEventListener('click', (e) => this._panelClick(e));
+      this._setPlates();
+      this._showLobby();
 
       this._onKey = (e) => this._keydown(e);
       this._onPtr = (e) => this._pointer(e);
@@ -1412,12 +1598,12 @@
       };
       this.raf = requestAnimationFrame(this._loop);
 
-      // debug hook (freezes the live loop once used, so stepping is deterministic): advance deterministically even when rAF is throttled
+      // debug hook (freezes the live loop once used, so stepping is deterministic): advance even when rAF is throttled
       const self = this;
       root.__pint = {
         game: self,
         step(sec, presses) {
-          self.frozen = true;
+          self.frozen = true; self.hud.root.classList.add('noanim');
           const n = Math.max(1, Math.round(sec * 60)), pr = presses || [0, 0];
           const acc = [0, 0];
           for (let k = 0; k < n; k++) {
@@ -1425,20 +1611,49 @@
             self.step(1 / 60);
           }
           self.render();
-          return { phase: self.phase, level: self.sim.p.map((p) => +p.level.toFixed(3)), breath: self.sim.p.map((p) => +p.breath.toFixed(2)), score: self.match.score.slice(), round: self.match.round };
+          return { phase: self.phase, level: self.sim.p.map((p) => +p.level.toFixed(3)), breath: self.sim.p.map((p) => +p.breath.toFixed(2)), combo: self.sim.p.map((p) => p.combo), score: self.match.score.slice(), round: self.match.round, t: +self.sim.t.toFixed(2) };
         },
         press(i) { self.frozen = true; self._press(i == null ? 0 : i); },
+        key(code) { self.frozen = true; self._keydown({ code, preventDefault() {}, repeat: false }); },
         resume() { self.frozen = false; },
-        cam(x, y, z, lx, ly, lz) { self.debugCam = x == null ? null : [x, y, z, lx, ly, lz]; self.render(); },
+        cam(x, y, z, lx, ly, lz) { self.debugCam = x == null ? null : [x, y, z, lx, ly, lz]; self._camera(0); self.render(); },
       };
     }
 
+    // ---------------------------------------------------------------- career data
+    _loadProg() {
+      const S = Rugby.Save, d = S && S.data && S.data.pint;
+      const p = Object.assign({ beaten: {}, ach: {}, duels: 0, wins: 0, best: {}, tut: false }, d ? JSON.parse(JSON.stringify(d)) : {});
+      return p;
+    }
+    _saveProg() { const S = Rugby.Save; if (S && S.set) try { S.set('pint', this.prog); } catch (e) { /* ignore */ } }
+    _beaten(id) { const b = this.prog.beaten[id]; return !!(b && (b.easy || b.normal || b.hard)); }
+    _unlocked(i) { return i === 0 || this._beaten(this.PINT.REGULARS[i - 1].id); }
+    get reg() { return this.PINT.REGULARS[this.regIdx]; }
+    _format() { return this.duo ? this.PINT.FORMATS[Object.keys(this.PINT.FORMATS)[this.formatIdx]].drinks : this.reg.format; }
     _newSim() {
-      return new Rugby.PintSim({ mode: this.mode, difficulty: this.difficulty, seed: (this.seed = (this.seed * 1103515245 + 12345) >>> 0), size: this.match.def.size });
+      const P = this.PINT, reg = this.reg;
+      return new Rugby.PintSim({ mode: this.mode, seed: (this.seed = (this.seed * 1103515245 + 12345) >>> 0), drink: this.match.def.key, countdown: CD,
+        bots: [null, this.duo ? null : P.regularBot(reg, this.level)], traits: [null, this.duo ? null : reg.trait || null] });
+    }
+    _identities() {
+      const reg = this.reg;
+      const p0 = { name: this.names[0], shirt: this.duo ? 'J1' : 'Toi', look: P0_LOOK, kit: { main: '#3B6CFF', hoop: '#F4EFE6', trim: '#F4EFE6', pattern: 'band' }, num: 7, crest: '7S' };
+      const p1 = this.duo ? { name: this.names[1], shirt: 'J2', look: P1_DUO_LOOK, kit: { main: '#E5484D', hoop: '#0A0E1A', trim: '#F4EFE6', pattern: 'hoops' }, num: 8, crest: '7S' }
+        : { name: reg.name, shirt: reg.name, look: reg.look, kit: reg.kit, num: reg.num, crest: 'XV' };
+      if (this.realistic) { this.drinkers[0].setIdentity(p0); this.drinkers[1].setIdentity(p1); }
+      this.idents = [p0, p1];
+    }
+    _setPlates() {
+      const reg = this.reg;
+      this.hud.setPlayers([
+        { name: this.names[0], nick: this.duo ? 'Joueur 1' : 'Ailier · n°7', color: this.colors[0] },
+        { name: this.duo ? this.names[1] : reg.name, nick: this.duo ? 'Joueur 2' : reg.nick, color: this.colors[1] },
+      ]);
     }
     _mkVis() {
-      return { hold: 0, drink: 0, tilt: 0, back: 0, slump: 0, jolt: 0, cough: 0, red: 0, mouth: 0, arms: 0, grip: 1, gulp: 0, look: 1, squint: 0, wide: 0, browUp: 0, pant: 0, breathHand: 0,
-        slam: 0, foam: 0.6, level: 1, slammed: false, agitate: 0 };
+      return { hold: 0, drink: 0, tilt: 0, back: 0, slump: 0, jolt: 0, cough: 0, red: 0, mouth: 0, smile: 0, arms: 0, grip: 1, gulp: 0, look: 1, cam: 0, squint: 0, pant: 0,
+        slam: 0, raise: 0, chest: 0, face: 0, point: 0, pump: 0, hop: 0, nod: 0, shake: 0, glou: 0, talk: 0, foam: 0.6, level: 1, slammed: false, agitate: 0, air: null, rumble: 0 };
     }
     _buildEnv() {
       // a warm, dim "room" for reflections on glass, brass and bottles
@@ -1459,23 +1674,43 @@
       this.scene.environment = this.envTex;
       pm.dispose();
     }
+    _buildPost() {
+      this.post = null;
+      if (!POST_OK() || /[?&]nopost\b/.test(root.location.search || '')) return;
+      try {
+        const gl = this.gl, gl2 = gl.capabilities.isWebGL2;
+        const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
+        let rt;
+        if (gl2 && THREE.WebGLMultisampleRenderTarget) { rt = new THREE.WebGLMultisampleRenderTarget(16, 16, o); rt.samples = this.touch ? 2 : 4; }
+        else rt = new THREE.WebGLRenderTarget(16, 16, o);
+        const comp = new THREE.EffectComposer(gl, rt);
+        comp.addPass(new THREE.RenderPass(this.scene, this.camera));
+        const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.65, 0.78);
+        comp.addPass(bloom);
+        const grade = new THREE.ShaderPass(PUB_GRADE);
+        comp.addPass(grade);
+        if (!gl2 && THREE.FXAAShader) comp.addPass(new THREE.ShaderPass(THREE.FXAAShader));
+        this.post = { comp, bloom, grade };
+      } catch (e) { if (root.console) console.warn('pint: post-processing off', e); this.post = null; }
+    }
     _buildParticles() {
       // beer drops / foam flecks
-      const N = 160;
-      this.dropGeo = new THREE.SphereGeometry(1, 8, 6);
-      this.drops = new THREE.InstancedMesh(this.dropGeo, new THREE.MeshStandardMaterial({ color: 0xf0b040, emissive: 0x5a2a00, emissiveIntensity: 0.5, roughness: 0.15, transparent: true, opacity: 0.9 }), N);
+      const N = 220;
+      this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0xf0b040, emissive: 0x5a2a00, emissiveIntensity: 0.5, roughness: 0.15, transparent: true, opacity: 0.9 }), N);
       this.drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.drops.count = 0; this.drops.frustumCulled = false;
       this.scene.add(this.drops);
-      this.dropList = [];
+      this.foams = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0xfff4dc, emissive: 0x403020, emissiveIntensity: 0.4, roughness: 0.9 }), N);
+      this.foams.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.foams.count = 0; this.foams.frustumCulled = false;
+      this.scene.add(this.foams);
       // confetti
-      const C = 320;
+      const C = 360;
       this.conf = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.03, 0.018), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6 }), C);
       this.conf.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.conf.count = 0; this.conf.frustumCulled = false;
       this.scene.add(this.conf);
-      this.confList = [];
-      this.confCols = [this.colors[0], '#ffffff', this.colors[1], '#f5c542', '#3fcf7a', '#ff7ab8'].map((c) => new THREE.Color(c));
+      this.confCols = ['#3B6CFF', '#F4EFE6', '#E5484D', '#E8B64C', '#F5D58A', '#E8B64C'].map((c) => new THREE.Color(c));
       this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
     }
 
@@ -1489,207 +1724,563 @@
       if (root.__pint && root.__pint.game === this) root.__pint = null;
       try {
         this.scene.traverse((o) => {
-          if (o.geometry) o.geometry.dispose();
-          if (o.material) for (const m of [].concat(o.material)) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }
+          if (o.geometry && !o.isSkinnedMesh) o.geometry.dispose();
+          if (o.material) for (const m of [].concat(o.material)) { for (const k in m) if (m[k] && m[k].isTexture && k !== 'envMap') m[k].dispose(); m.dispose(); }
         });
         if (this.envTex) this.envTex.dispose();
+        if (this.post) { this.post.comp.renderTarget1.dispose(); this.post.comp.renderTarget2.dispose(); }
         this.gl.dispose();
         if (this.gl.forceContextLoss) this.gl.forceContextLoss();
       } catch (e) { /* ignore */ }
-      for (const el of [this.canvas, this.hud]) if (el && el.parentNode) el.parentNode.removeChild(el);
+      if (this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
+      this.hud.destroy();
     }
     _snd(type) { try { if (this.audio && this.audio.play) this.audio.play(type); } catch (e) { /* ignore */ } }
 
     // ---------------------------------------------------------------- input
     _keydown(e) {
       if (this.dead) return;
-      const c = e.code;
-      if (c === 'Escape') { e.preventDefault(); if (this.onQuit) this.onQuit(); return; }
+      const c = e.code, ph = this.phase;
+      if (c === 'Escape') { e.preventDefault(); this._back(); return; }
+      if (ph === 'lobby') {
+        const n = this.duo ? Object.keys(this.PINT.FORMATS).length : this.PINT.REGULARS.length;
+        const mv = { ArrowLeft: -1, ArrowUp: this.duo ? -2 : -2, ArrowRight: 1, ArrowDown: 2, KeyA: -1, KeyD: 1, KeyQ: -1, KeyW: -2, KeyS: 2 }[c];
+        if (mv) { e.preventDefault(); this._select(clamp((this.duo ? this.formatIdx : this.regIdx) + mv, 0, n - 1)); return; }
+      }
       if (c !== 'Space' && c !== 'Enter' && c !== 'NumpadEnter') return;
       e.preventDefault();
       if (e.repeat) return;
       if (c === 'Space') this._press(0);
-      else this._press(this.mode === 'duo' ? 1 : -1);
+      else this._press(this.duo ? 1 : 0, true);
     }
     _pointer(e) {
-      if (this.dead || e.target === this.el.quit) return;
+      if (this.dead) return;
+      if (e.target && e.target.closest && (e.target.closest('.pq-panel') || e.target.closest('.pq-btn'))) return;
       e.preventDefault();
       const r = this.container.getBoundingClientRect();
-      this._press(this.mode === 'duo' ? (e.clientX - r.left < r.width / 2 ? 0 : 1) : 0);
+      this._press(this.duo ? (e.clientX - r.left < r.width / 2 ? 0 : 1) : 0);
     }
-    _press(i) {
+    _panelClick(e) {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      e.stopPropagation();
+      const a = b.dataset.act, v = b.dataset.v != null ? +b.dataset.v : null;
+      if (a === 'pick') { if (v === (this.duo ? this.formatIdx : this.regIdx)) this._press(0); else this._select(v); }
+      else if (a === 'go') this._press(0);
+      else if (a === 'lobby') this._toLobby();
+      else if (a === 'next') { this._select(Math.min(this.regIdx + 1, this.PINT.REGULARS.length - 1)); this._startMatch(); }
+      else if (a === 'again') this._startMatch();
+      else if (a === 'quit') this._back(true);
+    }
+    _back(quit) {
+      if (quit || this.phase === 'lobby') { if (this.onQuit) this.onQuit(); return; }
+      this._toLobby();
+    }
+    _press(i, enter) {
       const ph = this.phase;
-      if (ph === 'intro') { this._startCountdown(); return; }
-      if (ph === 'roundEnd') { if (this.phaseT > 1.4) this._nextRound(); return; }
-      if (ph === 'matchEnd') { if (this.phaseT > 1.4) { this.match.reset(); this.finished = false; this._startCountdown(); } return; }
-      if (ph === 'drinking' && i >= 0) this.pending[i]++;
+      if (ph === 'lobby') {
+        if (this.duo || this._unlocked(this.regIdx)) this._startMatch();
+        else this.hud.call(1, 'VERROUILLÉ', 'red', 1.1);
+        return;
+      }
+      if (ph === 'versus') { if (this.phaseT > 0.4) this._ready(); return; }
+      if (ph === 'ready') { if (this.phaseT > 0.35) this._countdown(); return; }
+      if (ph === 'roundEnd') { if (this.phaseT > 1.2) this._nextRound(); return; }
+      if (ph === 'matchEnd') {
+        if (this.phaseT < 1.6) return;
+        if (enter) { this._toLobby(); return; }
+        const next = !this.duo && this.match.winner === 0 && this.regIdx + 1 < this.PINT.REGULARS.length && this._unlocked(this.regIdx + 1);
+        if (next && this.lastFirstWin) { this._select(this.regIdx + 1); }
+        this._startMatch();
+        return;
+      }
+      if ((ph === 'countdown' || ph === 'drinking') && i >= 0) this.pending[i]++;
     }
-    _startCountdown() {
-      this.phase = 'countdown'; this.phaseT = 0; this.cdLast = -1;
+
+    // ---------------------------------------------------------------- flow
+    _setPhase(p) { this.phase = p; this.phaseT = 0; }
+    _select(idx) {
+      if (this.duo) { this.formatIdx = idx; this.match = new Rugby.PintMatch(this._format()); this._showLobby(); return; }
+      if (idx === this.regIdx && this.phase !== 'lobby') return;
+      const changed = idx !== this.regIdx;
+      this.regIdx = idx;
+      this.match = new Rugby.PintMatch(this._format());
+      if (changed) { this._identities(); this._setPlates(); this.flash = 0.35; this.vis[1].talk = 1; this.talkT = 0; }
+      if (this.phase === 'lobby') {
+        this._showLobby();
+        if (changed) this.hud.bubble(1, this._unlocked(idx) ? this.reg.taunt : '…', 'talk', 3.2);
+      }
+    }
+    _toLobby() {
+      this.match = new Rugby.PintMatch(this._format());
+      this.sim = this._newSim();
+      this.finished = false; this.chant = null; this.hud.chant(null);
+      this.confList.length = 0; this.dropList.length = 0;
+      this.vis = [this._mkVis(), this._mkVis()];
+      this._setPhase('lobby');
+      this._showLobby();
+    }
+    _startMatch() {
+      this.match = new Rugby.PintMatch(this._format());
+      this.finished = false; this.roundStats = [];
+      this.confList.length = 0;
+      this._setPlates();
+      if (this.duo) { this._ready(); return; }
+      this._setPhase('versus');
+      this.vis[1].talk = 1;
+      this.hud.bubble(1, this.reg.taunt, 'talk', 3.4);
+      this.hud.calm = true; this.hud.menu = false;
+      this._showVersus();
+    }
+    _ready() {
+      this._setPhase('ready');
       this.sim = this._newSim();
       this.pending = [0, 0];
       this.vis = [this._mkVis(), this._mkVis()];
-      const s = [0.82, 1, 1.16][this.match.round] || 1;
-      for (const g of this.glasses) g.setScale(s);
-      this.confList.length = 0; this.dropList.length = 0;
-      this.chant = false;
-      this._showPanel(null);
+      this.shotAnim = [null, null];
+      this.dropList.length = 0;
+      this.chant = null; this.hud.chant(null);
+      this.hud.calm = false; this.hud.menu = false;
+      this.hud.setRound({ idx: this.match.round, drink: this.match.def, score: this.match.score, belle: this.match.round === 2 });
+      this._showReady();
     }
-    _nextRound() { this.match.nextRound(); this._startCountdown(); }
+    _countdown() {
+      this._setPhase('countdown');
+      this.hud.panel(null);
+      this.cdLast = -1;
+      this.pending = [0, 0];
+      if (!this.prog.tut) { this.prog.tut = true; this._saveProg(); }
+    }
+    _nextRound() { this.match.nextRound(); this._ready(); }
+
+    // ---------------------------------------------------------------- panels
+    _showLobby() {
+      const P = this.PINT, esc = Rugby.PintHUD.esc;
+      this.hud.calm = true; this.hud.menu = true;
+      this.vis[1].point = 0;
+      let html;
+      if (this.duo) {
+        const fk = Object.keys(P.FORMATS);
+        html = `<div class="pq-head"><div><div class="pq-kick">3ème mi-temps · duel à deux</div><div class="pq-h gold">CHOISIS LA TOURNÉE</div>
+          <p class="pq-p">Au meilleur des 3 manches. J1 boit avec <kbd>ESPACE</kbd> (ou la moitié gauche de l'écran), J2 avec <kbd>ENTRÉE</kbd> (ou la moitié droite).</p></div></div>
+          <div class="pq-formats">${fk.map((k, i) => { const f = P.FORMATS[k]; return `<button class="pq-reg ${i === this.formatIdx ? 'sel' : ''}" data-act="pick" data-v="${i}" style="--rc:${['#E8B64C', '#3B6CFF', '#E5484D', '#F4EFE6'][i]}">
+            <div class="rk"><span>FORMAT</span></div><div class="nm">${esc(f.name.toUpperCase())}</div><div class="sty">${esc(f.desc)}</div>
+            <div class="fm">${f.drinks.map((d) => `<span>${DRINK_ICON[d]}</span>`).join('')}</div></button>`; }).join('')}</div>
+          <div class="pq-foot"><span><kbd>←</kbd><kbd>→</kbd> choisir · <kbd>ESPACE</kbd> ou <kbd>ENTRÉE</kbd> trinquer · <kbd>ÉCHAP</kbd> quitter</span></div>`;
+        this.hud.panel(html, 'side');
+        return;
+      }
+      const R = P.REGULARS, prog = this.prog;
+      const nAch = Object.keys(prog.ach).length;
+      const cards = R.map((r, i) => {
+        const un = this._unlocked(i), b = prog.beaten[r.id] || {};
+        const beat = b.easy || b.normal || b.hard;
+        const rew = Math.round(r.reward * LEVEL_REWARD[this.level] * (beat ? 1 : 2));
+        return `<button class="pq-reg ${r.boss ? 'boss' : ''} ${i === this.regIdx ? 'sel' : ''} ${un ? '' : 'locked'}" data-act="pick" data-v="${i}" style="--rc:${r.kit.main}">
+          <div><div class="rk"><span>${r.boss ? 'LE BOSS' : 'HABITUÉ ' + (i + 1)}</span><span class="st">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span></div>
+          <div class="nm">${esc(r.name.toUpperCase())}</div><div class="nk">${esc(r.nick)}</div><div class="ro">${esc(r.role)}</div></div>
+          <div><div class="sty">${esc(r.style)}</div><div class="fm">${r.format.map((d) => `<span>${DRINK_ICON[d]}</span>`).join('')}</div></div>
+          ${beat ? `<span class="bd">BATTU${b.hard ? ' · DIFFICILE' : ''}</span>` : ''}
+          <span class="rw"><i></i>${un ? '+' + rew : ''}</span>
+          ${un ? '' : `<span class="lk">BATS ${esc(R[i - 1].name.toUpperCase())}</span>`}</button>`;
+      }).join('');
+      const achs = P.ACHIEVEMENTS.map((a) => `<div class="${prog.ach[a.id] ? 'on' : ''}"><b>${esc(a.name)}</b>${esc(a.desc)}</div>`).join('');
+      html = `<div class="pq-head"><div><div class="pq-kick">3ème mi-temps · le comptoir du club</div><div class="pq-h gold">LES HABITUÉS</div>
+        <p class="pq-p">Six piliers de comptoir, chacun sa façon de boire. Bats-les un par un pour défier Jean-Mi, invaincu depuis 2009.</p></div>
+        <div class="pq-chips"><span class="pq-chip">Niveau <b>${LEVEL_FR[this.level]}</b></span><span class="pq-chip">Succès <b>${nAch}/${P.ACHIEVEMENTS.length}</b></span><span class="pq-chip">Duels <b>${prog.wins}/${prog.duels}</b></span></div></div>
+        <div class="pq-ladder">${cards}</div>
+        <div class="pq-foot"><span><kbd>←</kbd><kbd>→</kbd> choisir · <kbd>ESPACE</kbd> défier · <kbd>ÉCHAP</kbd> quitter</span><span>1re victoire : récompense ×2</span></div>
+        <div class="pq-achlist">${achs}</div>`;
+      this.hud.panel(html, 'side');
+      const sel = this.hud.panelEl.querySelector('.pq-reg.sel');
+      if (sel && sel.scrollIntoView) try { sel.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ }
+    }
+    _showVersus() {
+      const r = this.reg, esc = Rugby.PintHUD.esc, P = this.PINT;
+      const b = this.prog.beaten[r.id] || {}, first = !(b.easy || b.normal || b.hard);
+      const rew = Math.round(r.reward * LEVEL_REWARD[this.level] * (first ? 2 : 1));
+      const html = `<div class="pq-kick">${r.boss ? 'Le boss du comptoir' : 'Défi au comptoir'} · ${LEVEL_FR[this.level]}</div>
+        <div class="pq-h gold">${esc(r.name.toUpperCase())}</div>
+        <div class="pq-vs"><div class="nk">${esc(r.nick)} · ${esc(r.role)}</div><p class="pq-p" style="margin:4px 0 0">${esc(r.bio)}</p>
+        ${r.traitName ? `<div><span class="trait">${esc(r.traitName)}</span></div>` : ''}</div>
+        <div class="pq-drinks">${r.format.map((d, i) => `<div><small>${i === 2 ? 'La belle' : 'Manche ' + (i + 1)}</small><b>${esc(P.DRINKS[d].name)}</b><span>${esc(P.DRINKS[d].vol)}</span></div>`).join('')}</div>
+        <div class="pq-foot"><span>Victoire : <b style="color:var(--gold2)">+${rew} crédits</b>${first ? ' (1re fois ×2)' : ''}</span><span class="pq-go">ESPACE : C'EST PARTI</span></div>`;
+      this.hud.panel(html, 'low');
+    }
+    _showReady() {
+      const d = this.match.def, esc = Rugby.PintHUD.esc, duo = this.duo;
+      const k0 = this.touch ? (duo ? 'la moitié gauche' : 'l\'écran') : 'ESPACE';
+      const tut = !this.prog.tut;
+      const rules = `<div class="pq-rules">
+          <div><i class="r1"></i><span><b>Tape en rythme.</b> Garde l'aiguille dans la <em>zone dorée</em> (7 tapes/s) : PARFAIT. Trop vite : <b>hoquet</b>.</span></div>
+          <div><i class="r3"></i><span><b>Combo.</b> 10, 20, 30 gorgées en rythme : tu bois jusqu'à <em>12 % plus vite</em>. Un raté casse le combo.</span></div>
+          <div><i class="r6"></i><span><b>Souffle.</b> Boire vide tes poumons : lâche un instant pour respirer, sinon tu t'étouffes.</span></div>
+          <div><i class="r2"></i><span><b>Grande inspiration.</b> Reprends quand le souffle est dans la <em>zone dorée</em> : poumons gonflés à bloc.</span></div>
+          <div><i class="r5"></i><span><b>Départ.</b> Tape pile sur « BOIS ! » : départ canon. Avant : faux départ.</span></div>
+          <div><i class="r3"></i><span><b>Cul sec !</b> Dans les 20 derniers %, chaque gorgée en rythme compte <em>double</em>.</span></div>
+        </div>`;
+      const shotRules = `<div class="pq-rules"><div><i class="r4"></i><span><b>Une pression par shot</b>, quand le curseur traverse la zone bleue. Au centre doré : <em>PARFAIT</em>. Raté : ça brûle, tu perds du temps.</span></div>
+        <div><i class="r5"></i><span><b>Cinq shots</b>, de plus en plus rapides. Le premier qui retourne son dernier verre gagne.</span></div></div>`;
+      const html = `<div class="pq-kick">${this.match.round === 2 ? 'La belle · manche décisive' : 'Manche ' + (this.match.round + 1) + ' sur 3'}</div>
+        <div class="pq-h gold">${esc(d.name.toUpperCase())} <span style="font-size:.5em;color:var(--muted);-webkit-text-fill-color:var(--muted)">${esc(d.vol)}</span></div>
+        <p class="pq-p">${esc(d.tip)}</p>
+        ${d.kind === 'shots' ? shotRules : tut ? rules : ''}
+        <div class="pq-foot"><span>${duo ? `J1 <kbd>${this.touch ? 'GAUCHE' : 'ESPACE'}</kbd> · J2 <kbd>${this.touch ? 'DROITE' : 'ENTRÉE'}</kbd>` : `Bois avec <kbd>${esc(k0)}</kbd>`}</span><span class="pq-go">${this.touch ? 'TOUCHE' : 'ESPACE'} : TRINQUER</span></div>`;
+      this.hud.panel(html, tut && d.kind !== 'shots' ? '' : 'low');
+    }
+    _showRoundEnd() {
+      const w = this.lastWinner, n = this._names(), esc = Rugby.PintHUD.esc, sc = this.match.score, duo = this.duo;
+      const title = !duo && w === 0 ? 'MANCHE GAGNÉE !' : (esc(n[w]).toUpperCase() + ' PREND LA MANCHE');
+      const next = this.PINT.DRINKS[this.match.format[this.match.round + 1]];
+      const st = this.roundStats[this.roundStats.length - 1];
+      const t = st.time[w] != null ? st.time[w].toFixed(2) + ' s' : '';
+      const html = `<div class="pq-kick">Manche ${this.match.round + 1} · ${esc(this.match.def.name)} · ${t}</div>
+        <div class="pq-h ${!duo && w === 1 ? 'red' : 'gold'}">${title}</div>
+        <div class="pq-final"><span>${esc(n[0])}</span><b>${sc[0]}</b><i>–</i><b>${sc[1]}</b><span>${esc(n[1])}</span></div>
+        ${this._statsHTML(st)}
+        <div class="pq-foot"><span>Ensuite : <b>${esc(next.name)}</b> · ${esc(next.vol)}${this.match.round + 1 === 2 ? ' — la belle !' : ''}</span><span class="pq-go">ESPACE : CONTINUER</span></div>`;
+      this.hud.panel(html, 'low');
+    }
+    _statsHTML(st) {
+      const s = st.p[0];
+      if (st.drink === 'shots') {
+        const good = s.shotJudges.filter((j) => j === 'perfect' || j === 'good').length;
+        return `<div class="pq-stats"><div><b>${s.shotJudges.filter((j) => j === 'perfect').length}</b><small>Parfaits</small></div><div><b>${good}/5</b><small>Dans la zone</small></div>
+          <div><b>${s.time != null ? s.time.toFixed(2) : '—'}</b><small>Ton temps</small></div><div><b>${st.p[1].time != null ? st.p[1].time.toFixed(2) : '—'}</b><small>${this.duo ? 'J2' : 'Rival'}</small></div></div>`;
+      }
+      const acc = s.perfects + s.goods + s.misses ? Math.round(100 * s.perfects / (s.perfects + s.goods + s.misses)) : 0;
+      return `<div class="pq-stats"><div><b>${acc}%</b><small>Parfaits</small></div><div><b>${s.maxCombo}</b><small>Meilleur combo</small></div>
+        <div><b>${s.inspires}</b><small>Inspirations</small></div><div><b>${s.perfectStart ? 'CANON' : s.falseStart ? 'FAUX' : 'OK'}</b><small>Départ</small></div></div>`;
+    }
+    _showMatchEnd(res) {
+      const n = this._names(), esc = Rugby.PintHUD.esc, sc = this.match.score, mw = this.match.winner, duo = this.duo, r = this.reg;
+      let title, cls = 'gold', kick;
+      if (duo) { title = esc(n[mw]).toUpperCase() + ' GAGNE !'; kick = 'Fin du duel'; }
+      else if (mw === 0) { title = r.boss ? 'PATRON DU COMPTOIR !' : 'VICTOIRE !'; kick = `${esc(r.name)} est battu`; }
+      else { title = 'DÉFAITE…'; cls = 'red'; kick = `${esc(r.name)} ${esc(r.nick.toLowerCase())} garde son tabouret`; }
+      const rows = this.match.results.map((x) => `<div class="${x.winner ? 'w1' : 'w0'}"><small>${esc(this.PINT.DRINKS[x.drink].name)}</small><b>${esc(n[x.winner])}</b><span>${x.times[x.winner] != null ? x.times[x.winner].toFixed(2) + ' s' : ''}</span></div>`).join('');
+      const next = !duo && mw === 0 && this.regIdx + 1 < this.PINT.REGULARS.length ? this.PINT.REGULARS[this.regIdx + 1] : null;
+      const html = `<div class="pq-kick">${kick}</div><div class="pq-h ${cls}">${title}</div>
+        <div class="pq-final"><span>${esc(n[0])}</span><b>${sc[0]}</b><i>–</i><b>${sc[1]}</b><span>${esc(n[1])}</span></div>
+        <div class="pq-drinks">${rows}</div>
+        ${!duo ? `<div class="pq-reward"><i></i>+${res.reward}<small>crédits${res.first ? ' · 1re victoire ×2' : ''}</small></div>` : ''}
+        ${res.achs && res.achs.length ? `<div class="pq-achs">${res.achs.map((a) => `<span>★ ${esc(a.name)} +${a.reward}</span>`).join('')}</div>` : ''}
+        ${res.unlocked ? `<div class="pq-unlock">Nouveau défi débloqué : ${esc(res.unlocked.name)}, ${esc(res.unlocked.nick.toLowerCase())}</div>` : ''}
+        ${res.record ? `<div class="pq-unlock" style="color:var(--gold2)">Record perso : ${esc(res.record)}</div>` : ''}
+        <div class="pq-actions">
+          <button class="pq-act pri" data-act="${next && res.first ? 'next' : 'again'}">${next && res.first ? 'DÉFIER ' + esc(next.name.toUpperCase()) : 'REVANCHE'}<kbd>ESPACE</kbd></button>
+          <button class="pq-act" data-act="lobby">${duo ? 'FORMATS' : 'LES HABITUÉS'}<kbd>ENTRÉE</kbd></button>
+          <button class="pq-act" data-act="quit">QUITTER<kbd>ÉCHAP</kbd></button></div>`;
+      this.hud.panel(html, mw === 0 ? 'right' : 'side end');
+    }
+    _names() { return [this.names[0], this.duo ? this.names[1] : this.reg.name]; }
 
     // ---------------------------------------------------------------- update
     step(dt) {
       if (this.dead) return;
-      this.time += dt; this.phaseT += dt;
-      const sim = this.sim;
-      if (this.phase === 'countdown') {
-        const n = Math.floor(this.phaseT / 0.75);
-        if (n !== this.cdLast) {
-          this.cdLast = n;
-          if (n < 3) this._snd('countdown');
-          else { this._snd('go'); this.phase = 'drinking'; this.phaseT = 0; this.pending = [0, 0]; this.excite = 0.6; }
-        }
-      } else if (this.phase === 'drinking') {
+      // slow motion for the last gulp
+      const sl = this.slowmo > 0 ? 0.3 : 1;
+      this.slowmo = Math.max(0, (this.slowmo || 0) - dt);
+      const vdt = dt * sl;
+      this.time += vdt; this.phaseT += dt;
+      const sim = this.sim, ph = this.phase;
+      if (ph === 'countdown' || ph === 'drinking') {
         const pr = this.pending; this.pending = [0, 0];
         sim.step(dt, pr);
         this._events();
-        if (sim.over) this._roundOver();
-      } else if (this.phase === 'roundEnd' || this.phase === 'matchEnd') {
+        if (ph === 'countdown') {
+          const n = Math.floor((sim.t + CD) / 0.75);
+          if (n !== this.cdLast && n < 3) { this.cdLast = n; this._snd('countdown'); }
+          if (sim.t >= 0) { this._setPhase('drinking'); this._snd('clink'); this._snd('go'); this.excite = 0.6; this.hud.big('BOIS !', 0.75, 'gold'); this.phaseT = sim.t; }
+        }
+        if (sim.over && this.phase === 'drinking') this._roundOver();
+      } else if (ph === 'finish') {
         sim.step(dt, null); sim.drainEvents();
-        if (this.phase === 'roundEnd' && this.phaseT > 6) this._nextRound();
+        if (this.phaseT > 1.1) {
+          this._setPhase(this.match.over ? 'matchEnd' : 'roundEnd');
+          if (this.phase === 'matchEnd') this._matchOver(); else this._showRoundEnd();
+        }
+      } else if (ph === 'roundEnd' || ph === 'matchEnd') {
+        sim.step(dt, null); sim.drainEvents();
+        if (ph === 'roundEnd' && this.phaseT > 7) this._nextRound();
       }
+      if (ph === 'versus' || ph === 'lobby') { this.talkT = (this.talkT || 0) + dt; }
+      this._chants(dt);
       this.excite = Math.max(0, this.excite - dt * 0.6);
       this.shake *= Math.exp(-7 * dt);
-      this._updateVis(dt);
-      this._updateParticles(dt);
-      this.pub.update(dt, this.excite, this.chant && this.phase === 'drinking');
-      this._camera(dt);
+      this.flash = Math.max(0, this.flash - dt * 2.5);
+      this._updateVis(vdt);
+      this._updateParticles(vdt);
+      this.pub.update(vdt, this.excite, !!this.chant && (this.phase === 'drinking' || this.phase === 'finish'));
+      if (this.crowd) this.crowd.update(vdt, this.time, this.excite, !!this.chant || this.phase === 'finish' || (this.phase === 'matchEnd' && this.phaseT < 4));
+      this._camera(vdt);
       this._updateHUD(dt);
     }
     _events() {
-      for (const ev of this.sim.drainEvents()) {
-        const v = this.vis[ev.p];
-        if (ev.type === 'sip') {
-          v.gulp = 1; v.agitate = 1;
-          if (this.time - (v.sndT || -9) >= 1 / 10) { v.sndT = this.time; this._snd('gulp'); }
-          if (ev.eff < 0.8 && Math.random() < 0.5) this._spill(ev.p, 2);
-          else if (Math.random() < 0.08) this._spill(ev.p, 1);
-        } else if (ev.type === 'hiccup') {
-          v.jolt = 1; this._spill(ev.p, 14); this.shake = Math.max(this.shake, 0.6);
-          this._bubble(ev.p, 'HIC !', 'hic'); this._snd('groan');
-        } else if (ev.type === 'choke') {
-          v.cough = 1; this._spill(ev.p, 10);
-          this._bubble(ev.p, 'KOF KOF !', 'choke'); this._snd('groan');
-        } else if (ev.type === 'culsec') {
-          if (!this.chant) { this.chant = true; this._big('CUL SEC !', 1.1, 'gold'); this._snd('cheer'); }
-          this.excite = Math.max(this.excite, 0.8);
+      const sim = this.sim;
+      for (const ev of sim.drainEvents()) {
+        const i = ev.p, v = this.vis[i], me = !this.duo && i === 0;
+        switch (ev.type) {
+          case 'sip':
+            v.gulp = 1; v.agitate = 1;
+            if (this.time - (v.sndT || -9) >= 1 / 10) { v.sndT = this.time; this._snd('gulp'); }
+            this.hud.judge(i, ev.judge, ev.combo);
+            if (ev.judge === 'miss' && Math.random() < 0.5) this._spill(i, 2);
+            else if (Math.random() < 0.06) this._spill(i, 1);
+            break;
+          case 'combo': this.hud.call(i, `${COMBO_CALL[ev.tier]} ×${this.PINT.TUNE.comboMul[ev.tier - 1].toFixed(2)}`, 'gold', 1.2); if (ev.tier === 3) this.excite = Math.max(this.excite, 0.7); break;
+          case 'perfectstart': this.hud.call(i, 'DÉPART CANON !', 'gold', 1.3); this.hud.judge(i, 'start'); break;
+          case 'falsestart': this.hud.call(i, 'FAUX DÉPART !', 'red', 1.4); this.hud.bubble(i, 'Oups…', 'red', 1); v.shakeT = 0.8; this._snd('error'); break;
+          case 'inspire': this.hud.call(i, 'GRANDE INSPIRATION', 'blue', 1.3); v.inhale = 1; break;
+          case 'bubblewarn': v.bubble = { warn: ev.open - this.PINT.TUNE.bubbleWarn, open: ev.open, close: ev.close }; if (me || this.duo) this.hud.call(i, 'ATTENTION, BULLE !', 'ivory', 0.9); break;
+          case 'glouglou':
+            v.bubble = null; v.glouT = 1; this._spill(i, 26, 'nose'); this.shake = Math.max(this.shake, 0.6);
+            this.hud.call(i, 'GLOUGLOU !', 'red', 1.3); this.hud.bubble(i, 'GLOUGLOU !', 'red', 1.1); this.hud.judge(i, 'glou'); this._snd('groan');
+            this._setChant('GLOU ! GLOU ! GLOU !', 2); break;
+          case 'bubbledodge': v.bubble = null; this.hud.call(i, 'BULLE ÉVITÉE', 'blue', 1); break;
+          case 'shot':
+            this.shotAnim[i] = { idx: ev.idx, t: 0, cost: ev.cost, judge: ev.judge };
+            this.hud.shotJudge(i, ev.idx, ev.judge);
+            if (ev.judge === 'perfect') this.hud.call(i, 'PILE !', 'gold', 0.9);
+            else if (ev.judge === 'miss') { this.hud.call(i, 'ÇA BRÛLE !', 'red', 1.1); v.coughT = 1; }
+            this._snd('gulp');
+            break;
+          case 'hiccup': v.jolt = 1; this._spill(i, 14); this.shake = Math.max(this.shake, 0.5); this.hud.bubble(i, 'HIC !', '', 1); this._snd('groan'); break;
+          case 'choke': v.coughT = 1.2; this._spill(i, 10); this.hud.bubble(i, 'KOF KOF !', 'red', 1.1); this._snd('groan'); this._setChant('OHHHH !', 1.4); break;
+          case 'culsec':
+            if (!this.culSaid) { this.culSaid = true; this.hud.big('CUL SEC !', 1.1, 'gold'); this._snd('cheer'); }
+            this.excite = Math.max(this.excite, 0.8); break;
+          default: break;
         }
       }
+    }
+    _setChant(text, dur) { this.chant = text; this.chantDur = dur || 2.6; this.chantT = 0; this.hud.chant(text, dur || 2.6); }
+    _chants(dt) {
+      if (this.chant) { this.chantT += dt; if (this.chantT > this.chantDur) this.chant = null; }
+      this.chantCool -= dt;
+      if (this.phase !== 'drinking' || this.chantCool > 0) return;
+      const p = this.sim.p, d = this.sim.drink, nick = this.duo ? null : this.reg.name.split(' ')[0].toUpperCase();
+      const lead = p[1].level - p[0].level; // > 0: player 0 ahead
+      let c = null, dur = 2.6;
+      if (p[0].cul || p[1].cul) c = 'CUL SEC ! CUL SEC !';
+      else if (d.kind === 'shots') c = this.sim.t > 1 ? 'SHOT ! SHOT ! SHOT !' : null;
+      else if (Math.abs(lead) < 0.05 && Math.min(p[0].level, p[1].level) < 0.65) c = 'ALLEZ ! ALLEZ ! ALLEZ !';
+      else if (!this.duo && lead < -0.12) c = `${nick} ! ${nick} !`;
+      else if (lead > 0.12) c = this.duo ? 'J1 ! J1 ! J1 !' : 'ET BOIS ! ET BOIS !';
+      else if (this.duo && lead < -0.12) c = 'J2 ! J2 ! J2 !';
+      if (c && c !== this.chant) { this._setChant(c, dur); this.chantCool = 2.2; }
+      else this.chantCool = 0.4;
     }
     _roundOver() {
       const sim = this.sim, w = sim.winner;
       const times = [sim.p[0].time, sim.p[1].time];
-      this.match.record(w, times);
-      this.match.results[this.match.results.length - 1].left = [sim.p[0].level, sim.p[1].level];
-      this.lastTimes = times; this.lastWinner = w;
-      this.phase = this.match.over ? 'matchEnd' : 'roundEnd'; this.phaseT = 0;
-      this.chant = false;
+      const pick = (p) => ({ perfects: p.perfects, goods: p.goods, misses: p.misses, maxCombo: p.maxCombo, inspires: p.inspires, perfectStart: p.perfectStart, perfectStarts: p.perfectStart ? 1 : 0,
+        falseStart: p.falseStart, hiccups: p.hiccups, chokes: p.chokes, glouglous: p.glouglous, shotJudges: p.shotJudges.slice(), time: p.time, level: p.level });
+      const st = { drink: this.match.def.key, winner: w, time: times, p: [pick(sim.p[0]), pick(sim.p[1])] };
+      this.roundStats.push(st);
+      this.match.record(w, times, { left: [sim.p[0].level, sim.p[1].level], stats: st.p[0] });
+      this.lastWinner = w;
+      this._setPhase('finish');
+      this.slowmo = 0.9; this.flash = 0.5;
+      this.hud.bigT = null;
+      this.hud.call(w, `${this._names()[w].toUpperCase()} · ${times[w].toFixed(2)} s`, w ? 'red' : 'blue', 2.2);
+      this.culSaid = false;
       this.excite = 1; this._snd('burp'); this._snd('cheer');
-      this._confetti(this.match.over ? 300 : 120);
-      if (this.match.over && !this.finished) {
-        this.finished = true;
-        if (this.onFinish) { try { this.onFinish({ winner: this.match.winner, times, mode: this.mode, score: this.match.score.slice(), rounds: this.match.results.slice() }); } catch (e) { /* ignore */ } }
+      this._setChant(this.duo ? (w ? 'J2 ! J2 ! J2 !' : 'J1 ! J1 ! J1 !') : (w === 0 ? 'ET C\'EST GAGNÉ !' : `${this.reg.name.split(' ')[0].toUpperCase()} ! ${this.reg.name.split(' ')[0].toUpperCase()} !`), 2.5);
+      this._confetti(this.match.over ? 320 : 120);
+      // personal best (player 0 against the bar)
+      if (!this.duo && w === 0 && times[0] != null) {
+        const k = st.drink, b = this.prog.best[k];
+        if (b == null || times[0] < b) { this.prog.best[k] = +times[0].toFixed(2); this.newRecord = `${this.match.def.name}, ${times[0].toFixed(2)} s`; if (b != null) this.hud.call(0, 'RECORD PERSO !', 'gold', 1.6); }
       }
-      this._panelPending = this.match.over ? 2.2 : 1.8;
     }
+    _matchOver() {
+      const mw = this.match.winner, P = this.PINT, prog = this.prog;
+      const res = { reward: 0, achs: [], first: false, unlocked: null, record: this.newRecord || null };
+      this.newRecord = null;
+      if (!this.duo && !this.finished) {
+        const r = this.reg, won = mw === 0;
+        prog.duels++; if (won) prog.wins++;
+        const rec = prog.beaten[r.id] || (prog.beaten[r.id] = {});
+        res.first = won && !(rec.easy || rec.normal || rec.hard);
+        if (won) rec[this.level] = (rec[this.level] || 0) + 1;
+        res.reward = won ? Math.round(r.reward * LEVEL_REWARD[this.level] * (res.first ? 2 : 1)) : 5;
+        if (res.first && this.regIdx + 1 < P.REGULARS.length) res.unlocked = P.REGULARS[this.regIdx + 1];
+        const got = P.checkAchievements({ won, score: this.match.score, rounds: this.match.results.map((x) => ({ drink: x.drink, winner: x.winner, stats: x.stats })), opponent: r.id, level: this.level, progress: prog.beaten });
+        for (const id of got) {
+          if (prog.ach[id]) continue;
+          const a = P.ACHIEVEMENTS.find((x) => x.id === id);
+          prog.ach[id] = Date.now(); res.achs.push(a); res.reward += a.reward;
+          this.hud.toast(a);
+        }
+        this.lastFirstWin = res.first;
+        this._saveProg();
+      }
+      if (!this.finished) {
+        this.finished = true;
+        if (this.onFinish) {
+          try { this.onFinish({ winner: mw, mode: this.mode, score: this.match.score.slice(), reward: res.reward, achievements: res.achs.map((a) => a.id), opponent: this.duo ? null : this.reg.id, rounds: this.match.results.slice() }); } catch (e) { /* ignore */ }
+        }
+      }
+      this._showMatchEnd(res);
+    }
+
+    // ---------------------------------------------------------------- characters
     _updateVis(dt) {
-      const sim = this.sim, ph = this.phase;
+      const sim = this.sim, ph = this.phase, shots = this.sim.drink.kind === 'shots';
       for (let i = 0; i < 2; i++) {
         const v = this.vis[i], p = sim.p[i];
-        const T = { hold: 0, drink: 0, tilt: 0, back: 0, slump: 0, mouth: 0, arms: 0, look: 1, squint: 0, wide: 0, browUp: 0, pant: 0, breathHand: 0, red: 0 };
+        const T = { hold: 0, drink: 0, tilt: 0, back: 0, slump: 0, mouth: 0, smile: 0, arms: 0, look: 1, cam: 0, squint: 0, pant: 0, red: 0, chest: 0, face: 0, point: 0, pump: 0, hop: 0, nod: 0, shake: 0, glou: 0, talk: 0, raise: 0 };
         let grip = 1;
         const idle = sim.t - p.lastT;
         const lvl = p.level;
         const tilt = 0.5 + Math.pow(1 - lvl, 0.8) * 1.15;
-        if (ph === 'intro') { T.hold = 0; T.look = 0.6 + 0.4 * Math.sin(this.time * 0.5 + i); }
-        else if (ph === 'countdown') { T.hold = this.phaseT > 1.6 ? 0.35 : 0; T.look = 1; T.browUp = 0.4; }
-        else if (ph === 'drinking') {
-          if (p.choke > 0) { T.hold = 0.85; T.drink = 0; T.mouth = 0.8; T.squint = 0.8; T.pant = 1; T.breathHand = 1; }
-          else if (p.hic > 0) { T.hold = 1; T.drink = 0.25; T.wide = 1; T.browUp = 1; T.mouth = 0.4; }
-          else if (idle > 0.32 && !p.done) { T.hold = 1; T.drink = 0.15; T.mouth = 0.7; T.pant = 1 - p.breath; T.look = 1; T.breathHand = 0.5; } // catching breath
-          else { T.hold = 1; T.drink = 1; T.tilt = tilt; T.mouth = 0.5; T.squint = 0.6 + 0.4 * (1 - p.breath); T.browUp = p.cul ? 0.6 : 0; T.look = 0; }
-          if (!p.done && p.lastT < 0) { T.hold = 0.6; T.drink = 0; } // not started yet
-          T.red = clamp(p.bloat * 0.7 + (1 - p.breath) * 0.5 + (1 - lvl) * 0.25 + (p.choke > 0 ? 0.6 : 0), 0, 1);
-        } else { // roundEnd / matchEnd
-          const won = sim.winner === i, k = this.phaseT;
+        const isWinner = (ph === 'finish' || ph === 'roundEnd' || ph === 'matchEnd') && sim.winner === i;
+        if (ph === 'lobby') {
+          T.look = i === 0 ? 1 : 0.2; T.cam = i === 1 ? 0.8 : 0; T.smile = 0.25;
+          if (i === 1) { T.talk = this.talkT < 2.6 ? 1 : 0; T.point = this.talkT > 0.3 && this.talkT < 1.6 ? 1 : 0; }
+        } else if (ph === 'versus') {
+          T.look = 1; T.smile = i ? 0.35 : 0.1;
+          if (i === 1) { T.talk = this.phaseT < 3 ? 1 : 0; T.point = this.phaseT > 0.5 && this.phaseT < 2.0 ? 1 : 0; T.cam = 1; T.look = 0; }
+        } else if (ph === 'ready') { T.look = 1; T.smile = 0.15; T.nod = i ? 0.3 : 0; }
+        else if (ph === 'countdown') {
+          const k = sim.t + CD;
+          T.hold = k > 1.5 ? 0.35 : 0; T.look = 1; T.squint = 0.2; T.red = 0.05;
+          if (p.falseStart) { T.hold = 0.2; T.shake = 1; T.mouth = 0.5; }
+        } else if (ph === 'drinking') {
+          if (shots) {
+            const a = this.shotAnim[i];
+            if (a && a.t < a.cost) {
+              const f = a.t / Math.max(0.2, a.cost);
+              T.hold = 1; T.drink = f < 0.75 ? 1 : 0; T.tilt = 2.15; T.squint = 1; T.mouth = a.judge === 'miss' || a.judge === 'near' ? 0.9 : 0.3;
+              if (a.judge === 'miss') { T.chest = f > 0.4 ? 1 : 0; T.shake = f > 0.4 ? 1 : 0; }
+            } else { T.hold = p.done ? 0 : 0.8; T.look = 0.3; T.squint = 0.3; T.mouth = 0.1; }
+            T.red = clamp(p.shot / 5 * 0.6, 0, 1);
+          } else {
+            if (p.choke > 0) { T.hold = 0.85; T.drink = 0; T.mouth = 0.8; T.squint = 0.8; T.pant = 1; T.chest = 1; }
+            else if (p.lock > 0 && p.lockKind === 'glouglou') { T.hold = 0.9; T.drink = 0.1; T.mouth = 1; T.squint = 1; T.glou = 1; T.chest = 0.4; }
+            else if (p.lock > 0 && p.lockKind === 'false') { T.hold = 0.3; T.shake = 1; T.mouth = 0.4; T.look = 1; }
+            else if (p.hic > 0) { T.hold = 1; T.drink = 0.25; T.mouth = 0.4; }
+            else if ((idle > 0.32 || !p.started) && !p.done) { T.hold = p.started ? 1 : 0.5; T.drink = p.started ? 0.15 : 0; T.mouth = 0.7; T.pant = clamp(1 - p.breath / p.lungs, 0, 1); T.look = 1; } // catching breath
+            else { T.hold = 1; T.drink = 1; T.tilt = tilt; T.mouth = 0.5; T.squint = 0.6 + 0.4 * clamp(1 - p.breath / p.lungs, 0, 1); }
+            T.red = clamp(p.bloat * 0.7 + (1 - p.breath / p.lungs) * 0.5 + (1 - lvl) * 0.25 + (p.choke > 0 ? 0.6 : 0), 0, 1);
+          }
+        } else { // finish / roundEnd / matchEnd
+          const k = ph === 'finish' ? this.phaseT * 0.3 : this.phaseT + 0.33;
           T.red = 0.35 + (1 - lvl) * 0.2;
-          if (won) {
-            // finish the glass, slam it, arms up
-            if (k < 0.3) { T.hold = 1; T.drink = 1; T.tilt = 1.7; }
+          const final = ph === 'matchEnd';
+          if (isWinner) {
+            // finish the glass, slam it (or raise it high), arms up, jump
+            if (k < 0.3) { T.hold = 1; T.drink = 1; T.tilt = 2.0; }
             else if (k < 0.55) { T.hold = 0.6; T.drink = 0; v.slamUp = 1; }
             else { T.hold = 0; T.drink = 0; }
-            if (k > 0.55 && !v.slammed) { v.slammed = true; this.shake = Math.max(this.shake, 1); this._spill(i, 8, true); this._snd('clink'); }
-            if (k > 0.75) { grip = 0; T.arms = 1; T.mouth = 0.9; T.browUp = 1; T.look = 0; }
+            if (k > 0.55 && !v.slammed) { v.slammed = true; this.shake = Math.max(this.shake, 1); this._spill(i, 10, 'splash'); this._snd('clink'); }
+            if (k > 0.75) { grip = 0; T.arms = 1; T.mouth = 0.9; T.smile = 1; T.look = 0; T.cam = 0.6; T.hop = final ? 1 : 0.5; }
           } else {
             T.hold = 0.75; T.drink = 0; T.slump = clamp(k / 1.2, 0, 1); T.mouth = 0.2; T.look = 0.2; T.squint = 0.3;
+            if (k > 0.8) { T.face = final ? 1 : 0.6; T.shake = final && k < 2.5 ? 0.6 : 0; }
           }
         }
+        // timers from events
+        if (v.shakeT > 0) { v.shakeT -= dt; T.shake = 1; }
+        if (v.coughT > 0) { v.coughT -= dt; T.chest = Math.max(T.chest, 1); T.mouth = Math.max(T.mouth, 0.8); }
+        if (v.glouT > 0) { v.glouT -= dt; T.glou = 1; }
+        if (v.inhale > 0) { v.inhale -= dt * 1.5; T.back = 1; T.mouth = 0.9; }
         const r = (ph === 'drinking') ? 14 : 6;
-        v.hold = damp(v.hold, T.hold, ph === 'roundEnd' || ph === 'matchEnd' ? 16 : 8, dt);
-        v.drink = damp(v.drink, T.drink, r, dt);
-        v.tilt = damp(v.tilt, Math.max(T.tilt, v.drink > 0.3 ? tilt * 0.8 : 0), 8, dt);
-        v.slump = damp(v.slump, T.slump, 3, dt);
-        v.arms = damp(v.arms, T.arms, 6, dt);
-        v.mouth = damp(v.mouth, T.mouth, 12, dt);
+        v.hold = damp(v.hold, T.hold, ph === 'finish' || ph === 'roundEnd' || ph === 'matchEnd' ? 16 : shots ? 14 : 8, dt);
+        v.drink = damp(v.drink, T.drink, shots ? 16 : r, dt);
+        v.tilt = damp(v.tilt, Math.max(T.tilt, v.drink > 0.3 ? tilt * 0.8 : 0), shots ? 12 : 8, dt);
+        for (const k of ['slump']) v[k] = damp(v[k], T[k], 3, dt);
+        for (const k of ['arms', 'face', 'point', 'pump', 'hop', 'cam', 'smile']) v[k] = damp(v[k], T[k], 5, dt);
+        for (const k of ['mouth', 'squint', 'glou', 'talk']) v[k] = damp(v[k], T[k], 12, dt);
+        for (const k of ['chest', 'shake', 'nod', 'back']) v[k] = damp(v[k], T[k], 8, dt);
         v.look = damp(v.look, T.look, 4, dt);
-        v.squint = damp(v.squint, T.squint, 10, dt);
-        v.wide = damp(v.wide, T.wide, 10, dt);
-        v.browUp = damp(v.browUp, T.browUp, 8, dt);
         v.pant = damp(v.pant, T.pant, 3, dt);
-        v.breathHand = damp(v.breathHand, T.breathHand, 3, dt);
         v.red = damp(v.red, T.red, 2, dt);
         v.grip = grip;
         v.jolt = Math.max(0, v.jolt - dt * 3.5);
-        v.cough = p.choke > 0 ? 1 : Math.max(0, v.cough - dt * 2);
+        v.cough = p.choke > 0 || v.coughT > 0 ? 1 : Math.max(0, v.cough - dt * 2);
         v.gulp = Math.max(0, v.gulp - dt * 7);
         v.agitate = Math.max(0, v.agitate - dt * 2);
-        v.level = ph === 'intro' ? 1 : lvl;
+        v.level = ph === 'lobby' || ph === 'versus' || ph === 'ready' ? 1 : lvl;
         v.foam = damp(v.foam, ph === 'drinking' ? clamp(0.3 + p.foam * 0.7, 0, 1) : 0.7, 3, dt);
         v.slamUp = Math.max(0, (v.slamUp || 0) - dt * 4);
         v.slam = v.slamUp * 0.08;
+        // girafe air bubble: rises while it rumbles
+        const b = ph === 'drinking' ? v.bubble : null;
+        if (b) { const f = (sim.t - b.warn) / (b.close - b.warn); v.air = f; v.rumble = f < 1 ? 0.4 + 0.6 * f : 0; if (f > 1.2) v.bubble = null; }
+        else { v.air = null; v.rumble = 0; }
+        if (this.shotAnim[i]) { this.shotAnim[i].t += dt; }
+        // celebrate with a dance on the final win
+        if (this.realistic) this.drinkers[i].act(ph === 'matchEnd' && isWinner && this.phaseT > 1.2 && (this.phaseT % 7) < 4 ? 'Dance_Loop' : null);
       }
     }
-    _spill(i, n, splash) {
-      const d = this.drinkers[i];
-      const src = splash ? this.glasses[i].g.position.clone().add(new THREE.Vector3(0, 0.1, 0)) : d.mouthAnchor.getWorldPosition(new THREE.Vector3());
-      for (let k = 0; k < n && this.dropList.length < 160; k++) {
-        const a = Math.random() * Math.PI * 2, sp = splash ? 0.6 + Math.random() * 0.9 : 0.15 + Math.random() * (n > 5 ? 0.9 : 0.25);
-        this.dropList.push({ p: src.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.02, -0.01, 0.01)), v: new THREE.Vector3(Math.cos(a) * sp * 0.6, (splash ? 1.2 : 0.3) * Math.random() + (n > 5 ? 0.6 : -0.1), Math.abs(Math.sin(a)) * sp * 0.6 + 0.1),
-          r: 0.003 + Math.random() * (n > 5 ? 0.006 : 0.004), life: 1.6 });
+    // which glass each drinker holds; the others sit on the table (or are hidden)
+    _placeGlasses(dt) {
+      const d = this.sim.drink, shots = d.kind === 'shots', sim = this.sim;
+      const showDrink = this.phase !== 'lobby' || true;
+      for (let i = 0; i < 2; i++) {
+        const S = this.glassSets[i], v = this.vis[i], p = sim.p[i];
+        for (const k of ['demi', 'pinte', 'girafe']) S[k].visible = showDrink && !shots && k === d.key;
+        let held = null;
+        if (shots) {
+          const a = this.shotAnim[i];
+          const cur = a && a.t < a.cost ? a.idx : (p.shot < 5 ? p.shot : -1);
+          S.shots.forEach((g, k) => {
+            g.visible = true;
+            if (k === cur && this.phase === 'drinking') { held = g; return; }
+            const drunk = k < p.shot && !(a && a.idx === k && a.t < a.cost);
+            const at = this.shotSlots[i][k];
+            g.g.position.copy(at);
+            g.g.quaternion.setFromEuler(this._e.set(drunk ? Math.PI : 0, 0, 0));
+            if (drunk) g.g.position.y += g.H;
+            g.update(dt, drunk ? 0 : 1, 0, 0, null, 0);
+          });
+          if (!held && this.phase !== 'drinking') held = null;
+        } else {
+          held = S[d.key];
+          for (const g of S.shots) g.visible = false;
+        }
+        this.held = this.held || [null, null];
+        this.held[i] = held;
+      }
+    }
+    _spill(i, n, kind) {
+      const d = this.drinkers[i], foam = kind === 'nose';
+      const g = this.held && this.held[i];
+      const src = kind === 'splash' && g ? g.g.position.clone().add(new THREE.Vector3(0, g.H * 0.9, 0)) : d.mouthAnchor.getWorldPosition(new THREE.Vector3());
+      const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(d.root.quaternion);
+      for (let k = 0; k < n && this.dropList.length < 220; k++) {
+        const a = Math.random() * Math.PI * 2, sp = kind === 'splash' ? 0.6 + Math.random() * 0.9 : foam ? 0.5 + Math.random() * 0.9 : 0.15 + Math.random() * (n > 5 ? 0.9 : 0.25);
+        const vel = new THREE.Vector3(Math.cos(a) * sp * 0.5, (kind === 'splash' ? 1.2 : foam ? 0.9 : 0.3) * Math.random() + (n > 5 ? 0.5 : -0.1), Math.sin(a) * sp * 0.3).addScaledVector(fwd, foam ? sp * 0.8 : 0.1);
+        this.dropList.push({ p: src.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.02, -0.01, 0.01)), v: vel,
+          r: 0.003 + Math.random() * (n > 5 ? 0.007 : 0.004), life: 1.6, foam: foam ? Math.random() < 0.7 : Math.random() < 0.2 });
       }
     }
     _confetti(n) {
-      for (let k = 0; k < n && this.confList.length < 320; k++) {
+      for (let k = 0; k < n && this.confList.length < 360; k++) {
         this.confList.push({ p: new THREE.Vector3((Math.random() - 0.5) * 4.5, 3.3 + Math.random() * 1.5, -1.6 + Math.random() * 3.6), vy: -0.4 - Math.random() * 0.5,
           rx: Math.random() * 6, ry: Math.random() * 6, vr: (Math.random() - 0.5) * 12, ph: Math.random() * 6, c: (Math.random() * this.confCols.length) | 0 });
       }
     }
     _updateParticles(dt) {
       const m = this._m4, q = this._q, e = this._e, s = this._s;
-      let n = 0;
       for (const d of this.dropList) {
         d.life -= dt;
         d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt);
-        const floor = (Math.abs(d.p.x) < 0.42 && Math.abs(d.p.z) < 0.42) ? this.pub.tableY : 0.002;
-        if (d.p.y < floor) { d.p.y = floor; d.v.set(0, 0, 0); d.flat = true; }
+        const floor = (Math.hypot(d.p.x, d.p.z) < 0.42) ? this.pub.tableY : 0.002;
+        if (d.p.y < floor && d.v.y < 0) { d.p.y = floor; d.v.set(0, 0, 0); d.flat = true; }
       }
       this.dropList = this.dropList.filter((d) => d.life > 0);
+      let n = 0, nf = 0;
       for (const d of this.dropList) {
         const k = d.flat ? Math.min(1, d.life * 2) : 1;
         s.set(d.r * (d.flat ? 2.2 : 1) * k, d.r * (d.flat ? 0.25 : 1.3) * k, d.r * (d.flat ? 2.2 : 1) * k);
-        m.compose(d.p, q.identity(), s); this.drops.setMatrixAt(n++, m);
+        m.compose(d.p, q.identity(), s);
+        if (d.foam) this.foams.setMatrixAt(nf++, m); else this.drops.setMatrixAt(n++, m);
       }
       this.drops.count = n; this.drops.instanceMatrix.needsUpdate = true;
+      this.foams.count = nf; this.foams.instanceMatrix.needsUpdate = true;
       n = 0;
       for (const c of this.confList) {
         c.p.y += c.vy * dt; c.p.x += Math.sin(this.time * 2 + c.ph) * 0.2 * dt;
@@ -1703,132 +2294,46 @@
       this.conf.count = n; this.conf.instanceMatrix.needsUpdate = true; if (this.conf.instanceColor) this.conf.instanceColor.needsUpdate = true;
     }
 
-    // ---------------------------------------------------------------- HUD helpers
-    _big(text, dur, cls) { this.bigT = { text, t: 0, dur, cls: cls || '' }; }
-    _bubble(i, text, cls) { this.bub = this.bub || [null, null]; this.bub[i] = { text, t: 0, cls }; }
-    _showPanel(kind) {
-      const el = this.el.panel;
-      if (!kind) { el.classList.add('hidden'); this.panelKind = null; this.hud.classList.remove('panel-open'); return; }
-      this.panelKind = kind;
-      const n = this.names, esc = (s) => String(s).replace(/[&<>"]/g, '');
-      const duo = this.mode === 'duo';
-      let html = '';
-      if (kind === 'intro') {
-        html = `<div class="pg-kicker">${duo ? 'Duel à deux' : 'Défi au comptoir · ' + (DIFF_FR[this.difficulty] || 'NORMAL').toLowerCase()}</div>
-          <h2>3ÈME MI-TEMPS</h2>
-          <p class="pg-lead">${duo ? 'Deux joueurs, une seule pinte d\'honneur.' : `${esc(n[1])}, le pilier du club, te défie au bar.`} Au meilleur des <b>3 manches</b> : le demi, la pinte, puis la belle.</p>
-          <ul class="pg-rules">
-            <li><i class="r1"></i><span><b>Tape en rythme</b> : l'aiguille dans la <b class="gold">zone dorée</b> = tu bois le plus vite. Trop vite → <b class="red">hoquet</b>.</span></li>
-            <li><i class="r2"></i><span><b>Souffle</b> : boire vide tes poumons. <b>Lâche la touche</b> un instant pour respirer, sinon tu t'étouffes.</span></li>
-            <li><i class="r3"></i><span><b>Cul sec !</b> Dans les 20 % finaux, chaque gorgée en rythme compte <b>double</b>.</span></li>
-          </ul>
-          <div class="pg-keys">${duo ? '<span><kbd>ESPACE</kbd> J1 (ou touche à gauche)</span><span><kbd>ENTRÉE</kbd> J2 (ou touche à droite)</span>' : '<span><kbd>ESPACE</kbd> ou touche l\'écran pour boire</span>'}</div>
-          <div class="pg-go">Appuie pour commencer</div>`;
-      } else {
-        const w = this.lastWinner, sc = this.match.score, res = this.match.results;
-        const final = kind === 'matchEnd';
-        const mw = this.match.winner;
-        let title, cls = '';
-        if (final) {
-          if (duo) title = esc(n[mw]).toUpperCase() + ' GAGNE !';
-          else { title = mw === 0 ? 'VICTOIRE !' : 'DÉFAITE…'; cls = mw === 0 ? 'win' : 'lose'; }
-        } else title = !duo && w === 0 ? 'TU REMPORTES LA MANCHE !' : esc(n[w]).toUpperCase() + ' REMPORTE LA MANCHE';
-        const rows = res.map((r) => {
-          const d = ROUNDS[r.round];
-          return `<tr><td>${d.name} <small>${d.vol}</small></td>${[0, 1].map((k) => `<td class="${r.winner === k ? 'w' : ''}">${r.times[k] != null ? r.times[k].toFixed(2) + ' s' : (r.left ? 'reste ' + Math.max(1, Math.round(r.left[k] * 100)) + ' %' : '—')}</td>`).join('')}</tr>`;
-        }).join('');
-        const next = !final ? ROUNDS[this.match.round + 1] : null;
-        html = `<div class="pg-kicker">${final ? 'Fin du duel' : 'Manche ' + (this.match.round + 1) + ' / 3'}</div>
-          <h2 class="${cls}">${title}</h2>
-          <div class="pg-final"><span>${esc(n[0])}</span><b>${sc[0]}</b><i>–</i><b>${sc[1]}</b><span>${esc(n[1])}</span></div>
-          <table class="pg-table"><tr><th></th><th>${esc(n[0])}</th><th>${esc(n[1])}</th></tr>${rows}</table>
-          ${final ? (!duo ? `<div class="pg-reward">${mw === 0 ? '+15 crédits' : '+5 crédits pour l\'effort'}</div>` : '') : `<div class="pg-next">Prochaine manche : <b>${next.name}</b> · ${next.vol}${next.key === 'belle' ? ' — la décisive !' : ''}</div>`}
-          <div class="pg-go">${final ? 'Espace : revanche · Échap : quitter' : 'Appuie pour continuer'}</div>`;
-      }
-      el.innerHTML = html;
-      el.classList.toggle('pg-low', kind !== 'intro');
-      el.classList.remove('hidden');
-      this.hud.classList.toggle('panel-open', true);
-    }
+    // ---------------------------------------------------------------- HUD
     _updateHUD(dt) {
-      const sim = this.sim, ph = this.phase, el = this.el, G = this.GMAX;
-      for (let i = 0; i < 2; i++) {
-        const p = sim.p[i], c = el.cards[i];
-        const lvl = ph === 'intro' ? 1 : p.level;
-        c.beer.style.transform = `scaleX(${lvl.toFixed(3)})`;
-        c.beerv.textContent = Math.round(lvl * 100) + '%';
-        const r = Math.min(G, p.rate);
-        c.needle.style.left = (r / G * 100).toFixed(2) + '%';
-        const inBand = r >= TUNE.band[0] && r <= TUNE.band[1], fast = r > TUNE.band[1];
-        let txt = '—', st = '';
-        if (p.choke > 0) { txt = 'ÉTOUFFÉ'; st = 'bad'; }
-        else if (p.hic > 0) { txt = 'HOQUET'; st = 'bad'; }
-        else if (r > 0.5) { txt = inBand ? 'PARFAIT' : fast ? 'TROP VITE' : 'TROP LENT'; st = inBand ? 'good' : fast ? 'bad' : 'meh'; }
-        if (c.rt.textContent !== txt) c.rt.textContent = txt;
-        c.c.dataset.st = st;
-        c.bloat.style.width = (p.bloat * (1 - TUNE.bloatOver / G) * 100).toFixed(1) + '%';
-        c.breath.style.transform = `scaleX(${p.breath.toFixed(3)})`;
-        const low = p.breath < 0.25 && ph === 'drinking';
-        c.c.classList.toggle('low', low);
-        c.brv.textContent = p.choke > 0 ? 'KOF !' : low ? 'RESPIRE !' : (sim.t - p.lastT > 0.3 && p.breath < 0.98 && ph === 'drinking' && p.lastT > 0 ? 'inspire…' : '');
-        c.c.classList.toggle('cul', !!p.cul && ph === 'drinking');
-        c.c.classList.toggle('won', (ph === 'roundEnd' || ph === 'matchEnd') && sim.winner === i);
-        for (let k = 0; k < 2; k++) c.pips[k].classList.toggle('on', this.match.score[i] > k);
-      }
-      const d = this.match.def;
-      el.round.textContent = `MANCHE ${this.match.round + 1} · ${d.name.toUpperCase()}`;
-      el.sub.textContent = d.vol;
-      el.s0.textContent = this.match.score[0]; el.s1.textContent = this.match.score[1];
-      // countdown / big words
-      let big = '', bigCls = '', bigScale = 1, bigOp = 0;
-      if (ph === 'countdown') {
-        const n = Math.floor(this.phaseT / 0.75), f = (this.phaseT % 0.75) / 0.75;
-        big = ['3', '2', '1'][n] || ''; bigScale = 1.35 - 0.35 * smooth(f * 2); bigOp = 1 - smooth((f - 0.75) * 4);
-      } else if (ph === 'drinking' && this.phaseT < 0.8) {
-        big = 'BOIS !'; bigCls = 'gold'; bigScale = 0.8 + 0.3 * smooth(this.phaseT * 5); bigOp = 1 - smooth((this.phaseT - 0.55) * 4);
-      } else if (this.bigT && this.bigT.t < this.bigT.dur) {
-        this.bigT.t += dt; const f = this.bigT.t / this.bigT.dur;
-        big = this.bigT.text; bigCls = this.bigT.cls; bigScale = 0.7 + 0.35 * smooth(f * 6); bigOp = 1 - smooth((f - 0.7) * 3.3);
-      }
-      if (el.big.textContent !== big) el.big.textContent = big;
-      el.big.className = 'pg-big ' + bigCls;
-      el.big.style.opacity = bigOp.toFixed(3);
-      el.big.style.transform = `translate(-50%,-50%) scale(${bigScale.toFixed(3)})`;
-      // chant
-      const ch = this.chant && ph === 'drinking';
-      el.chant.style.opacity = ch ? '1' : '0';
-      el.chant.style.transform = `translateX(-50%) scale(${ch ? (1 + 0.08 * Math.max(0, Math.sin(this.time * Math.PI * 4))).toFixed(3) : 1})`;
-      // speech bubbles near heads
-      this.bub = this.bub || [null, null];
-      for (let i = 0; i < 2; i++) {
-        const b = this.bub[i], bel = el.bubbles[i];
-        if (!b || b.t > 1.1) { bel.style.opacity = '0'; continue; }
-        b.t += dt;
-        const hp = this.drinkers[i].head.getWorldPosition(this.tmp.v1); hp.y += 0.08; hp.x += (i ? 0.3 : -0.3);
-        this.camera.updateMatrixWorld(); hp.project(this.camera);
-        const x = (hp.x * 0.5 + 0.5) * this.cw, y = (-hp.y * 0.5 + 0.5) * this.ch;
-        if (bel.textContent !== b.text) bel.textContent = b.text;
-        bel.className = 'pg-bubble ' + b.cls;
-        bel.style.opacity = (1 - smooth((b.t - 0.8) * 3.3)).toFixed(3);
-        bel.style.transform = `translate(${x.toFixed(1)}px,${(y - b.t * 30).toFixed(1)}px) translate(-50%,-100%) scale(${(0.6 + 0.4 * smooth(b.t * 8)).toFixed(3)})`;
-      }
-      // panels
-      if (this._panelPending != null) { this._panelPending -= dt; if (this._panelPending <= 0) { this._panelPending = null; this._showPanel(this.phase === 'matchEnd' ? 'matchEnd' : 'roundEnd'); } }
-      const go = el.panel.querySelector('.pg-go');
-      if (go) go.style.opacity = (this.phase === 'intro' || this.phaseT > 1.4) ? (0.65 + 0.35 * Math.sin(this.time * 4)).toFixed(2) : '0.25';
+      const sim = this.sim, ph = this.phase, shots = this.sim.drink.kind === 'shots', T = this.PINT.TUNE;
+      const players = [0, 1].map((i) => {
+        const p = sim.p[i];
+        const won = (ph === 'finish' || ph === 'roundEnd' || ph === 'matchEnd') && sim.winner === i;
+        const breathing = ph === 'drinking' && p.started && !p.done && sim.t - p.lastT > 0.3 && p.breath < p.lungs * 0.99 && p.choke <= 0;
+        const lockKind = p.choke > 0 ? 'choke' : p.hic > 0 ? 'hic' : p.lock > 0 ? p.lockKind : '';
+        return { level: ph === 'lobby' || ph === 'versus' || ph === 'ready' ? 1 : p.level, rate: p.rate, breath: p.breath, lungs: p.lungs, combo: p.combo, cul: p.cul, won, lock: p.lock > 0,
+          lockKind, breathing, choke: p.choke > 0, shot: p.shot, marker: shots ? sim.shotPos(p, Math.max(0, sim.t)) : 0, done: p.done || p.doneAt != null };
+      });
+      // speech bubbles follow the heads
+      const heads = [0, 1].map((i) => {
+        const hp = this.drinkers[i].head.getWorldPosition(this.tmp.v1); hp.y += 0.2;
+        hp.project(this.camera);
+        if (hp.z > 1) return null;
+        return [(hp.x * 0.5 + 0.5) * this.cw, (-hp.y * 0.5 + 0.5) * this.ch];
+      });
+      const vm = { phase: ph, players, heads, score: this.match.score, shots: shots ? { count: 5, list: sim.shots } : null,
+        countdown: ph === 'countdown' ? sim.t + CD : null, clock: ph === 'drinking' || ph === 'finish' ? Math.max(0, sim.t).toFixed(2) + ' s' : '' };
+      this.hud.update(dt, vm);
       // hint line
       let hint = '';
       if (ph === 'drinking') {
         const p = sim.p[0];
-        if (p.choke > 0) hint = 'Tu t\'étouffes ! Respire entre les gorgées.';
+        if (this.duo) hint = this.touch ? 'J1 : touche à gauche · J2 : à droite' : 'J1 : ESPACE · J2 : ENTRÉE';
+        else if (shots) hint = p.lock > 0 ? '' : 'Appuie quand le curseur passe dans la zone';
+        else if (p.choke > 0) hint = 'Tu t\'étouffes ! Respire entre les gorgées.';
+        else if (p.lock > 0 && p.lockKind === 'false') hint = 'Faux départ : attends « BOIS ! » la prochaine fois.';
+        else if (p.lock > 0 && p.lockKind === 'glouglou') hint = 'Glouglou ! Lâche quand le verre gronde.';
+        else if (p.bubble && sim.t < p.bubble.close) hint = 'Une bulle remonte : arrête de boire !';
         else if (p.hic > 0) hint = 'Hoquet ! Tu tapais trop vite.';
-        else if (p.breath < 0.25) hint = 'Plus de souffle : lâche la touche une seconde !';
-        else if (p.cul) hint = 'CUL SEC : reste dans la zone dorée, chaque gorgée compte double !';
-        else if (p.rate > TUNE.band[1]) hint = 'Trop vite : ralentis jusqu\'à la zone dorée.';
-        else if (p.rate > 0.5 && p.rate < TUNE.band[0]) hint = 'Plus vite : vise la zone dorée.';
-        else hint = this.touch ? (this.mode === 'duo' ? 'J1 : touche à gauche · J2 : à droite' : 'Tape l\'écran en rythme') : this.mode === 'duo' ? 'J1 : ESPACE · J2 : ENTRÉE' : 'Tape ESPACE en rythme';
-      } else if (ph === 'countdown') hint = 'Prêts…';
-      if (el.hint.textContent !== hint) el.hint.textContent = hint;
+        else if (p.breath / p.lungs < 0.25) hint = 'Plus de souffle : lâche la touche une seconde !';
+        else if (players[0].breathing) hint = 'Reprends quand le souffle est dans la zone dorée !';
+        else if (p.cul) hint = 'CUL SEC : reste en rythme, chaque gorgée compte double !';
+        else if (p.rate > T.band[1]) hint = 'Trop vite : ralentis jusqu\'à la zone dorée.';
+        else if (p.rate > 0.5 && p.rate < T.band[0]) hint = 'Plus vite : vise la zone dorée.';
+        else hint = this.touch ? 'Tape l\'écran en rythme' : 'Tape ESPACE en rythme';
+      } else if (ph === 'countdown') hint = 'Attends « BOIS ! »… pas avant !';
+      this.hud.hint(hint);
     }
 
     // ---------------------------------------------------------------- camera + render
@@ -1838,41 +2343,80 @@
       if (w === this.cw && h === this.ch) return;
       this.cw = w; this.ch = h;
       this.gl.setSize(w, h, false);
+      if (this.post) {
+        const pr = this.gl.getPixelRatio();
+        this.post.comp.setPixelRatio(pr); this.post.comp.setSize(w, h);
+        this.post.bloom.setSize(Math.round(w * pr / 2), Math.round(h * pr / 2));
+        this.post.grade.uniforms.uRes.value.set(w * pr, h * pr);
+      }
       this.camera.aspect = w / h;
-      // keep both drinkers in frame on narrow screens
-      this.camera.fov = w / h < 1 ? 50 : w / h < 1.4 ? 38 : 30;
+      this.baseFov = w / h < 1 ? 50 : w / h < 1.4 ? 38 : 30;
+      this.camera.fov = this.baseFov;
       this.camera.updateProjectionMatrix();
     }
     _camera(dt) {
       const ph = this.phase, t = this.time, cam = this.camera;
-      const portrait = this.cw / this.ch < 1;
-      let pos, look;
-      const base = new THREE.Vector3(0, 1.52, portrait ? 4.6 : 3.25), baseLook = new THREE.Vector3(0, 1.36, -0.5);
-      if (ph === 'intro') {
-        const k = smooth(this.phaseT / 4);
-        pos = new THREE.Vector3(Math.sin(t * 0.15) * 0.9, lerp(2.3, 1.7, k), lerp(7.6, 4.8, k));
-        look = baseLook.clone();
+      const aspect = this.cw / this.ch, portrait = aspect < 1, wideUI = aspect > 1.2;
+      const V = (x, y, z) => new THREE.Vector3(x, y, z);
+      let pos, look, fov = 1, focus = 0;
+      const base = V(0, 1.56, portrait ? 4.4 : 3.0), baseLook = V(0, 1.42, -0.5);
+      const head = (i) => this.drinkers[i].head.getWorldPosition(new THREE.Vector3());
+      if (ph === 'lobby') {
+        // the selected regular, framed on the right of the panel; a slow drift
+        const h = head(1), ry = this.drinkers[1].root.rotation.y;
+        const f = V(Math.sin(ry), 0, Math.cos(ry)), rt = V(Math.cos(ry), 0, -Math.sin(ry));
+        pos = h.clone().addScaledVector(f, wideUI ? 2.5 : 3.2).addScaledVector(rt, 0.15 + Math.sin(t * 0.2) * 0.12).add(V(0, -0.08, 0));
+        look = h.clone().addScaledVector(rt, wideUI ? -0.62 : 0).add(V(0, wideUI ? -0.3 : -0.55, 0));
+        focus = 0.6;
+      } else if (ph === 'versus') {
+        // face to face with the regular: in front of him, slightly off-axis
+        const h = head(1), ry = this.drinkers[1].root.rotation.y, k = smooth(this.phaseT / 1.4);
+        const f = V(Math.sin(ry), 0, Math.cos(ry)), rt = V(Math.cos(ry), 0, -Math.sin(ry));
+        const dist = lerp(2.3, portrait ? 1.9 : 1.45, k);
+        pos = h.clone().addScaledVector(f, dist).addScaledVector(rt, 0.28).add(V(0, 0.02, 0));
+        look = h.clone().addScaledVector(rt, -0.08).add(V(0, -0.2, 0));
+        focus = 0.8;
+      } else if (ph === 'ready') {
+        const k = smooth(this.phaseT / 1.5);
+        pos = V(lerp(-0.6, 0, k), lerp(1.75, base.y + 0.1, k), lerp(2.6, base.z, k));
+        look = V(0, lerp(1.2, baseLook.y, k), baseLook.z);
       } else if (ph === 'countdown') {
-        const k = smooth(this.phaseT / 2.25);
-        pos = new THREE.Vector3(lerp(0.4, 0, k), lerp(1.7, base.y, k), lerp(4.8, base.z, k));
-        look = baseLook;
+        const k = smooth((this.sim.t + CD) / CD);
+        pos = V(0, base.y + 0.1 - 0.1 * k, base.z - 0.25 * k); look = baseLook.clone();
+        fov = 1 - 0.04 * k;
       } else if (ph === 'drinking') {
-        const cul = this.chant ? 1 : 0;
+        const cul = this.chant && this.chant.startsWith('CUL') ? 1 : 0;
         this._cul = damp(this._cul || 0, cul, 1.5, dt);
-        pos = base.clone().add(new THREE.Vector3(0, -0.03 * this._cul, -0.15 * smooth(this.phaseT / 10) - 0.3 * this._cul));
-        look = baseLook.clone().add(new THREE.Vector3(0, 0.05 * this._cul, 0));
+        // drift towards whoever leads
+        const p = this.sim.p, lead = clamp((p[1].level - p[0].level) * 3, -1, 1);
+        this._lead = damp(this._lead || 0, lead, 1, dt);
+        pos = base.clone().add(V(-this._lead * 0.18, -0.03 * this._cul, -0.25 - 0.35 * this._cul));
+        look = baseLook.clone().add(V(-this._lead * 0.12, 0.05 * this._cul, 0));
+        fov = 1 - 0.06 * this._cul;
+        focus = 0.3 * this._cul;
       } else {
-        // push in on the winner
+        // push in on the winner (slow motion), then a hero shot
         const w = this.sim.winner, d = this.drinkers[w];
-        const hp = d.head.getWorldPosition(new THREE.Vector3());
-        const k = smooth((this.phaseT - 0.3) / 1.6);
-        const target = new THREE.Vector3(hp.x * 0.5 + (w ? -0.35 : 0.35), hp.y - 0.05, 2.45);
+        // follow the body, not the head (he may dance)
+        const hp = d.root.position.clone().add(V(0, 1.58, 0));
+        const k = ph === 'finish' ? smooth(this.phaseT / 1.1) : 1;
+        const ry = d.root.rotation.y, f = V(Math.sin(ry), 0, Math.cos(ry)), rt = V(Math.cos(ry), 0, -Math.sin(ry));
+        const fin = ph === 'matchEnd' || ph === 'roundEnd';
+        const orbit = fin ? Math.sin(this.phaseT * 0.3) * 0.25 : 0;
+        // the result panel sits on the other side of the frame
+        const panelSide = ph === 'matchEnd' && wideUI ? (w === 0 ? 1 : -1) : 0;
+        const target = hp.clone().addScaledVector(f, fin ? 2.3 : 2.0).addScaledVector(rt, orbit - panelSide * 0.15).add(V(0, ph === 'roundEnd' ? 0.05 : -0.02, 0));
         pos = base.clone().lerp(target, k);
-        look = baseLook.clone().lerp(new THREE.Vector3(hp.x * 0.8, hp.y - 0.02, hp.z), k);
+        look = baseLook.clone().lerp(hp.clone().addScaledVector(rt, panelSide * 0.55).add(V(0, ph === 'roundEnd' ? -0.32 : -0.12, 0)), k);
+        fov = ph === 'finish' ? 1 - 0.1 * k : 1;
+        focus = 0.5 * k;
       }
-      if (!this.camPos.isInit) { this.camPos.copy(pos); this.camLook.copy(look); this.camPos.isInit = true; }
-      this.camPos.x = damp(this.camPos.x, pos.x, 3, dt); this.camPos.y = damp(this.camPos.y, pos.y, 3, dt); this.camPos.z = damp(this.camPos.z, pos.z, 3, dt);
-      this.camLook.x = damp(this.camLook.x, look.x, 3, dt); this.camLook.y = damp(this.camLook.y, look.y, 3, dt); this.camLook.z = damp(this.camLook.z, look.z, 3, dt);
+      if (!this.camInit) { this.camPos.copy(pos); this.camLook.copy(look); this.camInit = true; }
+      const rate = ph === 'finish' ? 6 : ph === 'lobby' ? 2.2 : 3;
+      for (const a of ['x', 'y', 'z']) { this.camPos[a] = damp(this.camPos[a], pos[a], rate, dt); this.camLook[a] = damp(this.camLook[a], look[a], rate, dt); }
+      this.fovK = damp(this.fovK, fov, 3, dt);
+      this.focus = damp(this.focus || 0, focus, 2, dt);
+      cam.fov = (this.baseFov || 30) * this.fovK; cam.updateProjectionMatrix();
       // handheld sway + shake
       const sw = 0.012, sh = this.shake * 0.02;
       cam.position.set(this.camPos.x + Math.sin(t * 0.7) * sw + Math.sin(t * 1.9) * sw * 0.4 + (Math.random() - 0.5) * sh,
@@ -1884,18 +2428,23 @@
       if (this.dead) return;
       this._resize();
       const dt = Math.min(0.05, Math.max(0, this.time - (this._rt || 0))); this._rt = this.time;
+      this._placeGlasses(dt);
       for (let i = 0; i < 2; i++) {
-        const v = this.vis[i], d = this.drinkers[i], g = this.glasses[i];
-        d.pose(dt, this.time, v, g, this.tableP[i], this.tmp);
-        g.update(dt, v.level, v.foam, v.agitate);
+        const v = this.vis[i], d = this.drinkers[i], g = this.held[i];
+        d.pose(dt, this.time, v, g, this.sim.drink.kind === 'shots' ? this.shotSlots[i][Math.min(4, this.sim.p[i].shot)] : this.tableP[i], this.tmp);
+        if (g) g.update(dt, this.sim.drink.kind === 'shots' ? (this.shotAnim[i] && this.shotAnim[i].t < this.shotAnim[i].cost ? clamp(1 - this.shotAnim[i].t / (this.shotAnim[i].cost * 0.7), 0, 1) : 1) : v.level, v.foam, v.agitate, v.air, v.rumble);
       }
-      this.gl.render(this.scene, this.camera);
+      if (this.post) {
+        const G = this.post.grade.uniforms;
+        G.uTime.value = this.time; G.uFlash.value = this.flash * 0.25; G.uFocus.value = this.focus || 0;
+        this.post.comp.render();
+      } else this.gl.render(this.scene, this.camera);
     }
   }
 
   // public constructor: 3D when possible, else the 2D fallback
   function PintGame(container, opts) {
-    if (webglOK()) {
+    if (webglOK() && Rugby.PintHUD) {
       try { return new PintGame3D(container, opts); } catch (e) {
         if (root.console) console.warn('3D pint game failed, using 2D', e);
         try { while (container.firstChild) container.removeChild(container.firstChild); } catch (e2) { /* ignore */ }

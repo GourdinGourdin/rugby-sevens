@@ -1,6 +1,6 @@
-// "3ème mi-temps": pint-drinking duel. PintSim / PintBot / PintMatch are DOM-free and run headless
-// in Node (tests/pint.js). PintGame2D is the Canvas 2D fallback; src/pint3d.js provides the
-// three.js PintGame. Load after src/engine.js with a plain <script> tag.
+// "3ème mi-temps": pint-drinking duel at the club bar. PintSim / PintBot / PintMatch and the ladder of
+// bar regulars (REGULARS) are DOM-free and run headless in Node (tests/pint.js). PintGame2D is the
+// Canvas 2D fallback; src/pint3d.js provides the three.js PintGame. Load after src/engine.js.
 (function (root) {
   'use strict';
   const Rugby = root.Rugby = root.Rugby || {};
@@ -8,34 +8,137 @@
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const lerp = (a, b, t) => a + (b - a) * t;
 
-  // ---------------------------------------------------------------- simulation
-  // Best of three "manches": a demi, a pinte, then "la belle" if it's 1-1.
-  const ROUNDS = [
-    { key: 'demi', name: 'Le Demi', vol: '25 cl', size: 0.5 },
-    { key: 'pinte', name: 'La Pinte', vol: '50 cl', size: 1 },
-    { key: 'belle', name: 'La Belle', vol: 'Formidable 75 cl', size: 1.5 },
-  ];
+  // ---------------------------------------------------------------- drinks
+  // kind 'beer': tap in rhythm, breathe, finish first. kind 'shots': a timing mini-game, one press per shot.
+  const DRINKS = {
+    demi: { key: 'demi', name: 'Le Demi', vol: '25 cl', kind: 'beer', size: 0.5,
+      tip: 'Un sprint de 25 cl : pars au quart de tour et ne lâche rien.' },
+    pinte: { key: 'pinte', name: 'La Pinte', vol: '50 cl', kind: 'beer', size: 1,
+      tip: 'Lâche pour respirer, et reprends quand le souffle passe dans la zone dorée.' },
+    girafe: { key: 'girafe', name: 'La Girafe', vol: '1 litre', kind: 'beer', size: 1.6, bubbles: 3,
+      tip: 'Quand le verre gronde « GLOUGLOU », arrête de boire : une bulle d\'air remonte !' },
+    shots: { key: 'shots', name: 'La Tournée', vol: '5 shots', kind: 'shots', count: 5,
+      tip: 'Une pression par shot, quand le curseur traverse la zone. Pile au centre : PARFAIT.' },
+  };
+  const FORMATS = {
+    classique: { key: 'classique', name: 'Classique', desc: 'Demi, pinte, puis la girafe en belle', drinks: ['demi', 'pinte', 'girafe'] },
+    apero: { key: 'apero', name: 'L\'Apéro', desc: 'Demi, tournée de shots, pinte', drinks: ['demi', 'shots', 'pinte'] },
+    shooters: { key: 'shooters', name: 'Shooters', desc: 'Trois tournées de shots, nerfs d\'acier', drinks: ['shots', 'shots', 'shots'] },
+    marathon: { key: 'marathon', name: 'Marathon', desc: 'Pinte, girafe, girafe : pour les gosiers en pente', drinks: ['pinte', 'girafe', 'girafe'] },
+  };
+  // legacy: the default best-of-three
+  const ROUNDS = FORMATS.classique.drinks.map((k) => DRINKS[k]);
+
   const TUNE = {
     sip: 1 / 50,          // fraction of a 50 cl pint per perfect gulp
     band: [5.6, 8.4],     // sweet-spot tempo (taps per second)
+    perfect: [6.3, 7.9],  // an in-band tap this close to the ideal 7/s, and steady, is PARFAIT
     slowAt: 2.5, slowEff: 0.4, // efficiency falls linearly below the band down to slowEff at slowAt
-    fastEffMin: 0.55, fastSlope: 0.075, // and above it, to fastEffMin
+    fastEffMin: 0.55, fastSlope: 0.12, missMul: 0.7, // and above it, to fastEffMin
     breathCost: 1 / 22,   // breath used per gulp
     breathRegen: 1.6,     // breath per second while not drinking...
     breathDelay: 0.16,    // ...once you've stopped for this long
     chokeTime: 1.1, chokeRefill: 0.4, // breath at 0: you choke (stuck), then partial breath
     hicTime: 0.8, bloatOver: 9.4, bloatK: 0.26, bloatDecay: 0.45, // mashing past bloatOver bloats you
     culSec: 0.2, culMul: 2, // under 20% left, in-rhythm gulps count double
+    combo: [10, 20, 30], comboMul: [1.04, 1.08, 1.12], // combo tiers and their gulp multipliers
+    inspire: [0.8, 0.95], inspireTo: 1.22, // resume drinking with breath in this window: lungs overfill
+    startPerfect: 0.15, falseWin: 0.6, falseLock: 0.75, startBreath: 1.15, startCombo: 5,
+    bubbleWarn: 0.55, bubbleOpen: 0.4, glouLock: 0.9, // girafe: warning, then the air bubble window
+    shotCost: { perfect: 0.28, good: 0.45, near: 0.95, miss: 1.6 }, // seconds lost per shot by accuracy
   };
   const HIC_TIME = TUNE.hicTime;
   // AI drinkers. tempo = mean taps/s, jitter = interval CV, breathAt = pause when breath falls under,
   // refill = breath it pauses until, careless = chance per breath cycle to forget to pause (choke),
-  // react = extra pause slack, start = reaction to "BOIS !".
+  // react = extra pause slack, start = reaction to "BOIS !" (startSd spread: can false-start),
+  // inspire = chance to time the resume into the gold window, bubbleRead = chance to dodge a girafe
+  // bubble, shotSigma = timing error on shots (s).
   const DIFF = {
-    easy:   { tempo: 5.8, jitter: 0.2, breathAt: 0.14, refill: 0.85, careless: 0.4, react: 0.3, start: 0.45, form: 0.06 },
-    normal: { tempo: 6.75, jitter: 0.13, breathAt: 0.14, refill: 0.9, careless: 0.15, react: 0.2, start: 0.32, form: 0.06 },
-    hard:   { tempo: 7.55, jitter: 0.09, breathAt: 0.12, refill: 0.92, careless: 0.05, react: 0.1, start: 0.22, form: 0.05 },
+    easy: { tempo: 5.8, jitter: 0.2, breathAt: 0.14, refill: 0.85, careless: 0.4, react: 0.3, start: 0.45, form: 0.06, inspire: 0.1, bubbleRead: 0.35, shotSigma: 0.12 },
+    normal: { tempo: 6.75, jitter: 0.095, breathAt: 0.14, refill: 0.9, careless: 0.15, react: 0.2, start: 0.32, form: 0.06, inspire: 0.35, bubbleRead: 0.6, shotSigma: 0.075 },
+    hard: { tempo: 7.55, jitter: 0.09, breathAt: 0.12, refill: 0.92, careless: 0.05, react: 0.1, start: 0.22, form: 0.05, inspire: 0.65, bubbleRead: 0.85, shotSigma: 0.05 },
   };
+  // global level chosen in the menu, applied on top of each regular's own style
+  const LEVEL_MOD = {
+    easy: { tempo: 0.95, jitter: 1.35, inspire: 0.5, bubbleRead: 0.6, shotSigma: 1.5, start: 0.07, careless: 1.5 },
+    normal: { tempo: 1, jitter: 1, inspire: 1, bubbleRead: 1, shotSigma: 1, start: 0, careless: 1 },
+    hard: { tempo: 1.035, jitter: 0.85, inspire: 1.25, bubbleRead: 1.15, shotSigma: 0.8, start: -0.03, careless: 0.6 },
+  };
+
+  // ---------------------------------------------------------------- the regulars (career ladder)
+  // look: overrides for Rugby.Athlete.lookFor; kit: jersey colours; trait: per-drinker sim modifiers
+  const REGULARS = [
+    { id: 'kevin', name: 'Kévin', nick: 'Le Bizut', role: 'Ailier des espoirs, 19 ans', stars: 1, reward: 15,
+      bio: 'Première saison chez les grands. Il boit comme il plaque : avec du cœur et n\'importe comment.',
+      style: 'Irrégulier · oublie de respirer', format: ['demi', 'demi', 'pinte'],
+      bot: { tempo: 5.85, jitter: 0.24, breathAt: 0.1, refill: 0.97, careless: 0.45, react: 0.3, start: 0.42, startSd: 0.09, inspire: 0.05, bubbleRead: 0.25, shotSigma: 0.13, form: 0.07 },
+      look: { skin: '#f0c4a2', hair: '#c9a46a', style: 'medium', beard: 'clean', heavy: 0.05, height: 0.97, iris: '#4f78a8', face: 0.2 },
+      kit: { main: '#8E1F2F', hoop: '#E8B64C', trim: '#E8B64C', pattern: 'band' }, num: 14,
+      taunt: 'Euh… on a le droit de respirer ?', win: 'J\'ai gagné ?! Je l\'écris à ma mère !', lose: 'Vous m\'aviez dit que c\'était du sirop…' },
+    { id: 'titi', name: 'Titi', nick: 'Le Tonneau', role: 'Intendant du club depuis 1994', stars: 2, reward: 20,
+      bio: 'Il lave les maillots, il tient la buvette, il ne se presse jamais. Mais il ne s\'étouffe jamais non plus.',
+      style: 'Lent et régulier · ne s\'étouffe jamais', format: ['demi', 'pinte', 'pinte'],
+      bot: { tempo: 6.6, jitter: 0.08, breathAt: 0.2, refill: 1.0, careless: 0.0, react: 0.15, start: 0.4, startSd: 0.05, inspire: 0.15, bubbleRead: 0.7, shotSigma: 0.09, form: 0.04 },
+      trait: { chokeTime: 0.6, lungs: 1.05 }, traitName: 'Coffre de tonneau',
+      look: { skin: '#e2a888', hair: '#7a7068', style: 'bald', beard: 'full', heavy: 1, height: 0.95, iris: '#5b3a20', face: 0.8 },
+      kit: { main: '#2E7D4F', hoop: '#F4EFE6', trim: '#F4EFE6', pattern: 'hoops' }, num: 0,
+      taunt: 'Doucement, petit. La bière, ça se respecte.', win: 'Trente ans de buvette, ça ne s\'invente pas.', lose: 'Bon. Tu laveras les maillots demain.' },
+    { id: 'seb', name: 'Seb', nick: 'La Tornade', role: 'Demi de mêlée, hyperactif', stars: 3, reward: 25,
+      bio: 'Le plus rapide du club, sur le terrain comme au comptoir. Il part avant le coup de sifflet… et le paie parfois.',
+      style: 'Très rapide · hoquets · faux départs', format: ['demi', 'shots', 'pinte'],
+      bot: { tempo: 8.3, jitter: 0.12, breathAt: 0.13, refill: 0.88, careless: 0.25, react: 0.12, start: 0.04, startSd: 0.11, inspire: 0.35, bubbleRead: 0.5, shotSigma: 0.055, form: 0.05 },
+      look: { skin: '#c98b62', hair: '#1a120c', style: 'buzz', beard: 'stubble', heavy: 0.1, height: 0.94, iris: '#3a2616', face: 0.4 },
+      kit: { main: '#E8B64C', hoop: '#0A0E1A', trim: '#0A0E1A', pattern: 'band' }, num: 9,
+      taunt: 'Allez allez allez, on y va, on y va !', win: 'Trop lent, trop lent, trop lent !', lose: 'Hic ! … Revanche. Hic !' },
+    { id: 'doc', name: 'Doc Marchal', nick: 'Le Métronome', role: 'Médecin du club', stars: 4, reward: 35,
+      bio: 'Il a calculé le débit optimal d\'une gorge humaine. Sept gorgées par seconde, pas une de plus.',
+      style: 'Métronome · respiration parfaite', format: ['pinte', 'shots', 'girafe'],
+      bot: { tempo: 6.3, jitter: 0.05, breathAt: 0.15, refill: 0.88, careless: 0.03, react: 0.08, start: 0.28, startSd: 0.04, inspire: 0.6, bubbleRead: 0.8, shotSigma: 0.05, form: 0.03 },
+      look: { skin: '#ecbc9c', hair: '#bdb6ac', style: 'short', beard: 'clean', heavy: 0.2, height: 1.0, iris: '#4a6a5a', face: 0.6 },
+      kit: { main: '#F4EFE6', hoop: '#3B6CFF', trim: '#0A0E1A', pattern: 'hoops' }, num: 23,
+      taunt: 'Pouls à 62. Le tien a l\'air un peu élevé.', win: 'Diagnostic : défaite. Repos et hydratation.', lose: 'Intéressant. Je n\'avais pas prévu ça.' },
+    { id: 'bernard', name: 'Bernard', nick: 'L\'Apnéiste', role: 'Ancien 2e ligne, 2,03 m', stars: 4, reward: 45,
+      bio: 'Des poumons comme des soufflets de forge. Il peut finir une pinte sans reprendre son souffle.',
+      style: 'Énormes poumons · ne s\'arrête jamais', format: ['pinte', 'girafe', 'girafe'],
+      bot: { tempo: 6.47, jitter: 0.08, breathAt: 0.07, refill: 0.92, careless: 0.08, react: 0.15, start: 0.3, startSd: 0.05, inspire: 0.45, bubbleRead: 0.7, shotSigma: 0.07, form: 0.04 },
+      trait: { lungs: 1.35 }, traitName: 'Poumons XXL',
+      look: { skin: '#e6b294', hair: '#3a2a1e', style: 'short', beard: 'full', heavy: 0.55, height: 1.06, iris: '#5b3a20', face: 0.5 },
+      kit: { main: '#0A0E1A', hoop: '#E5484D', trim: '#E5484D', pattern: 'hoops' }, num: 5,
+      taunt: 'Respirer ? C\'est pour les trois-quarts.', win: 'Même pas essoufflé.', lose: 'Tu as du coffre, petit.' },
+    { id: 'jeanmi', name: 'Jean-Mi', nick: 'Le Pilier', role: 'Pilier, capitaine, légende du comptoir', stars: 5, reward: 60, boss: true,
+      bio: 'Vingt saisons en première ligne, invaincu au comptoir depuis 2009. Il t\'attend, la moustache pleine de mousse.',
+      style: 'Rapide, précis, départs canon', format: ['pinte', 'shots', 'girafe'],
+      bot: { tempo: 6.75, jitter: 0.09, breathAt: 0.12, refill: 0.88, careless: 0.04, react: 0.08, start: 0.12, startSd: 0.04, inspire: 0.8, bubbleRead: 0.85, shotSigma: 0.042, form: 0.04 },
+      trait: { gulp: 1.02 }, traitName: 'Gosier en pente',
+      look: { skin: '#d9a07e', hair: '#8a4f2c', style: 'bald', beard: 'full', heavy: 1, height: 0.98, iris: '#5b3a20', face: 0.9, nose: 0.8 },
+      kit: { main: '#E5484D', hoop: '#0A0E1A', trim: '#F4EFE6', pattern: 'hoops' }, num: 3,
+      taunt: 'Petit, j\'ai bu ma première pinte avant ta naissance.', win: 'Reviens quand tu auras de la moustache.', lose: 'Tu… tu m\'as battu. Paye ta tournée, champion !' },
+  ];
+  const regular = (id) => REGULARS.find((r) => r.id === id) || REGULARS[REGULARS.length - 1];
+  // bot parameters for a regular at a menu level
+  function regularBot(reg, level) {
+    const m = LEVEL_MOD[level] || LEVEL_MOD.normal, b = Object.assign({}, reg.bot);
+    // a fast drinker gets wilder on easy and more controlled on hard; the others just speed up or slow down
+    if (b.tempo > 8) b.tempo += m.tempo < 1 ? 0.45 : m.tempo > 1 ? -0.4 : 0; else b.tempo *= m.tempo;
+    b.jitter *= m.jitter; b.inspire = clamp(b.inspire * m.inspire, 0, 1);
+    b.bubbleRead = clamp(b.bubbleRead * m.bubbleRead, 0, 1); b.shotSigma *= m.shotSigma; b.start += m.start;
+    b.careless = clamp(b.careless * m.careless, 0, 1);
+    return b;
+  }
+
+  // achievements: checked by the game after each duel (see pint3d.js), credited once
+  const ACHIEVEMENTS = [
+    { id: 'first', name: 'Première tournée', desc: 'Gagne ton premier duel', reward: 10 },
+    { id: 'combo', name: 'Métronome', desc: 'Atteins un combo de 30 gorgées', reward: 15 },
+    { id: 'inspire', name: 'Grande inspiration', desc: '4 inspirations parfaites dans un duel', reward: 15 },
+    { id: 'canon', name: 'Départ canon', desc: '2 départs parfaits dans un duel', reward: 15 },
+    { id: 'girafe', name: 'Cou de girafe', desc: 'Gagne une girafe sans un seul glouglou', reward: 20 },
+    { id: 'shots', name: 'Tournée parfaite', desc: '5 shots sans rater, dont 3 parfaits', reward: 20 },
+    { id: 'clean', name: 'Sans bavure', desc: 'Gagne un duel sans hoquet, étouffement ni glouglou', reward: 25 },
+    { id: 'blank', name: 'Fanny', desc: 'Gagne un duel 2-0 contre un habitué', reward: 15 },
+    { id: 'boss', name: 'Patron du comptoir', desc: 'Bats Jean-Mi, le pilier', reward: 50 },
+    { id: 'legend', name: 'Légende du club', desc: 'Bats tous les habitués en Difficile', reward: 100 },
+  ];
 
   function effOf(tempo) {
     const T = TUNE;
@@ -43,6 +146,8 @@
     if (tempo > T.band[1]) return Math.max(T.fastEffMin, 1 - (tempo - T.band[1]) * T.fastSlope);
     return 1;
   }
+  const comboMul = (c) => { const T = TUNE; let m = 1; for (let k = 0; k < T.combo.length; k++) if (c >= T.combo[k]) m = T.comboMul[k]; return m; };
+  const comboTier = (c) => { let n = 0; for (const x of TUNE.combo) if (c >= x) n++; return n; };
 
   // mulberry32 + gaussian, shared by the sim and the bots
   function mkRand(seed) {
@@ -57,70 +162,148 @@
     return r;
   }
 
+  // shots: the marker bounces 0→1→0 with period P; returns its position at time u since the shot began
+  const tri = (u, P) => { const f = ((u / P) % 1 + 1) % 1; return f < 0.5 ? f * 2 : 2 - f * 2; };
+
   // A scripted drinker: decides its next tap after each one, looking at its own breath like a player
   // watching the gauge would. Used for the AI opponent and by tests/pint.js for "human" strategies.
   class PintBot {
     constructor(prm, rand) {
-      this.prm = Object.assign({ tempo: 7, jitter: 0.1, breathAt: 0.15, refill: 0.9, careless: 0, react: 0.2, start: 0.3 }, prm);
+      this.prm = Object.assign({ tempo: 7, jitter: 0.1, breathAt: 0.15, refill: 0.9, careless: 0, react: 0.2, start: 0.3, startSd: 0.05,
+        inspire: 0, bubbleRead: 0, shotSigma: 0.08 }, prm);
       this.rand = rand;
-      this.next = this.prm.start * (0.8 + 0.4 * rand());
+      this.next = this.prm.start + rand.gauss() * this.prm.startSd;
       this.forget = false;
       // day-to-day form: nobody drinks at exactly the same pace every round
       this.form = 1 + clamp(rand.gauss() * (this.prm.form == null ? 0.05 : this.prm.form), -0.12, 0.12);
     }
     // called right after this bot's press at time t has been applied to player state p
-    advance(t, p) {
+    advance(t, p, sim) {
       const q = this.prm, r = this.rand;
+      if (sim && sim.drink.kind === 'shots') { this.next = sim.botShotTime(p, q, r); return; }
       if (p.breath <= 0.02 || p.choke > 0) this.forget = false; // choked: it'll remember next time
       if (!this.forget && q.breathAt > 0 && p.breath < q.breathAt) {
-        // pause: wait for breath to come back up to `refill`
-        const need = Math.max(0, q.refill - p.breath) / TUNE.breathRegen;
-        this.next = t + TUNE.breathDelay + need + q.react * (0.5 + r());
+        // pause until the breath comes back: either aiming for the gold "inspiration" window, or by feel
+        const aim = r() < q.inspire, L = p.lungs || 1;
+        const target = (aim ? 0.875 + r.gauss() * 0.035 : q.refill + q.react * (0.5 + r()) * TUNE.breathRegen) * L;
+        const need = Math.max(0, target - Math.max(0, p.breath)) / (TUNE.breathRegen * L);
+        this.next = t + TUNE.breathDelay + need + (p.choke > 0 ? p.choke : 0) + (aim ? 0 : 0.02);
         this.forget = r() < q.careless;
         return;
       }
       let iv = (1 / (q.tempo * this.form)) * Math.max(0.45, 1 + r.gauss() * q.jitter);
       if (p.cul && q.culTempo) iv *= q.tempo / q.culTempo;
       this.next = t + iv;
+      if (p.lock > 0) this.next = Math.max(this.next, t + p.lock + q.react * 0.5);
+    }
+    // a girafe bubble is coming: maybe hold off until it has passed
+    bubble(t, p, b) {
+      const q = this.prm, r = this.rand;
+      if (r() < q.bubbleRead) this.next = Math.max(this.next, b.close + 0.03 + q.react * r() * 0.6);
     }
   }
 
   class PintSim {
-    // opts: { mode: 'cpu'|'duo', difficulty, seed, size (1 = 50 cl), bots: [prm|null, prm|null] }
+    // opts: { mode: 'cpu'|'duo', difficulty, seed, drink (key or def), size (legacy: 1 = 50 cl beer),
+    //         countdown (s of "3-2-1" simulated before BOIS; presses in its last falseWin s are false starts),
+    //         bots: [prm|null, prm|null], traits: [obj|null, obj|null] }
     constructor(opts) {
       opts = opts || {};
       this.mode = opts.mode === 'duo' ? 'duo' : 'cpu';
       this.difficulty = DIFF[opts.difficulty] ? opts.difficulty : 'normal';
-      this.size = opts.size || 1;
+      this.drink = typeof opts.drink === 'string' ? DRINKS[opts.drink] : opts.drink || null;
+      if (!this.drink) this.drink = Object.assign({}, DRINKS.pinte, { size: opts.size || 1 });
+      this.size = this.drink.size || 1;
+      this.countdown = opts.countdown || 0;
       const def = [null, this.mode === 'cpu' ? DIFF[this.difficulty] : null];
       this.botPrm = def.map((d, i) => opts.bots && opts.bots[i] !== undefined ? opts.bots[i] : d);
+      this.traits = (opts.traits || [null, null]).map((t) => Object.assign({ lungs: 1, chokeTime: TUNE.chokeTime, gulp: 1 }, t || {}));
       this.seed = (opts.seed == null ? (Math.random() * 4294967296) : opts.seed) >>> 0;
       this.reset();
     }
-    reset(size) {
-      if (size) this.size = size;
+    reset(drink) {
+      if (drink) { this.drink = typeof drink === 'string' ? DRINKS[drink] : drink; this.size = this.drink.size || 1; }
       this.seed = (this.seed + 0x9e3779b9) >>> 0;
       this.rand = mkRand(this.seed);
-      this.t = 0; this.over = false; this.winner = -1;
+      this.t = -this.countdown; this.over = false; this.winner = -1;
       this.events = [];
-      this.p = [this._mk(), this._mk()];
+      this.p = [this._mk(0), this._mk(1)];
+      // the same course for both drinkers: girafe bubble levels, shot zones
+      const r = this.rand, d = this.drink;
+      this.bubbleAt = [];
+      for (let k = 0; k < (d.bubbles || 0); k++) this.bubbleAt.push(clamp(1 - (k + 1) / (d.bubbles + 1) + (r() - 0.5) * 0.08, 0.1, 0.92));
+      this.shots = [];
+      if (d.kind === 'shots') for (let k = 0; k < d.count; k++) {
+        const f = k / Math.max(1, d.count - 1);
+        this.shots.push({ c: 0.3 + r() * 0.5, w: lerp(0.34, 0.2, f), P: lerp(1.4, 0.95, f) });
+      }
       this.bots = this.botPrm.map((b) => b ? new PintBot(b, this.rand) : null);
+      if (d.kind === 'shots') this.bots.forEach((b, i) => { if (b) b.next = Math.max(b.next, this.botShotTime(this.p[i], b.prm, this.rand)); });
       this.cpu = this.bots[1]; // legacy alias
     }
-    _mk() {
-      return { level: 1, bloat: 0, hic: 0, choke: 0, breath: 1, tempo: 0, rate: 0, eff: 0, inBand: false,
-        lastT: -9, lastInt: 9, steady: 0, sips: 0, presses: 0, wasted: 0, foam: 0.25, time: null, done: false,
-        hiccups: 0, chokes: 0, cul: false, culT: 0 };
+    _mk(i) {
+      const tr = this.traits[i];
+      return { level: 1, bloat: 0, hic: 0, choke: 0, lock: 0, lockKind: '', breath: 1, lungs: tr.lungs, tempo: 0, rate: 0, eff: 0, inBand: false,
+        lastT: -9, lastInt: 9, steady: 0, sips: 0, presses: 0, wasted: 0, foam: 0.25, time: null, done: false, started: false,
+        hiccups: 0, chokes: 0, cul: false, culT: 0, combo: 0, maxCombo: 0, judge: '', judgeT: -9,
+        perfects: 0, goods: 0, misses: 0, inspires: 0, pauses: 0, falseStart: false, perfectStart: false,
+        bubble: null, bubbleIdx: 0, glouglous: 0, dodges: 0,
+        shot: 0, shotT0: 0, shotJudges: [], doneAt: null };
     }
     gauss() { return this.rand.gauss(); }
+    shotPos(p, t) { const s = this.shots[Math.min(p.shot, this.shots.length - 1)]; return t < p.shotT0 ? 0 : tri(t - p.shotT0, s.P); }
+    // when a bot will press for its current shot: the first pass of the marker over the zone centre
+    botShotTime(p, q, r) {
+      if (p.shot >= this.shots.length) return Infinity;
+      const s = this.shots[p.shot], t0 = Math.max(p.shotT0, 0) + 0.18;
+      let best = Infinity;
+      for (let n = 0; n < 4 && best === Infinity; n++) for (const u of [s.P * s.c / 2, s.P * (1 - s.c / 2)]) {
+        const tt = p.shotT0 + u + n * s.P; if (tt >= t0 && tt < best) best = tt;
+      }
+      return best + r.gauss() * q.shotSigma;
+    }
 
     press(i, tp) {
-      const p = this.p[i], T = TUNE;
-      if (this.over || p.done) return;
+      const p = this.p[i], T = TUNE, d = this.drink;
+      if (this.over || p.done || p.doneAt != null) return;
+      // before "BOIS !": a press in the last moments is a false start, earlier ones are ignored
+      if (tp < 0) {
+        if (tp >= -T.falseWin && !p.falseStart) {
+          p.falseStart = true; p.lock = T.falseLock - tp; p.lockKind = 'false';
+          this.events.push({ type: 'falsestart', p: i });
+        }
+        return;
+      }
       p.presses++;
-      if (p.hic > 0 || p.choke > 0) { p.wasted++; return; } // stuck: hiccup or choking
+      if (d.kind === 'shots') return this._shot(i, tp);
+      if (p.hic > 0 || p.choke > 0 || p.lock > 0) { p.wasted++; return; } // stuck: hiccup, choking, false start, glouglou
       const iv = tp - p.lastT;
       if (iv < 0.03) return;                     // ignore double-fired inputs
+      // girafe: drinking while the air bubble passes = GLOUGLOU (beer up the nose, stuck a moment)
+      if (p.bubble && tp >= p.bubble.open && tp <= p.bubble.close) {
+        p.bubble = null; p.glouglous++; p.lock = T.glouLock; p.lockKind = 'glouglou'; p.combo = 0; p.steady = 0;
+        p.lastT = tp;
+        this.events.push({ type: 'glouglou', p: i });
+        return;
+      }
+      let judge;
+      const first = !p.started;
+      if (first) {
+        p.started = true;
+        if (tp <= T.startPerfect && !p.falseStart) {
+          p.perfectStart = true; p.breath = Math.max(p.breath, T.startBreath * p.lungs); p.combo = T.startCombo;
+          this.events.push({ type: 'perfectstart', p: i });
+        }
+        judge = 'start';
+      } else if (iv >= 0.35) {
+        // back from a breath: resuming with the gauge in the gold window fills the lungs past full
+        judge = 'resume'; p.pauses++;
+        const lo = T.inspire[0] * p.lungs, hi = T.inspire[1] * p.lungs;
+        if (p.breath >= lo && p.breath <= hi) {
+          p.breath = T.inspireTo * p.lungs; p.inspires++;
+          this.events.push({ type: 'inspire', p: i });
+        }
+      }
       // tempo: an EMA of tap intervals. One long gap (a breath) keeps your rhythm; two in a row
       // means you really are tapping slowly.
       if (iv < 0.4 || (p.lastInt >= 0.4 && iv < 1.2)) {
@@ -129,17 +312,32 @@
         if (p.lastInt < 0.6 && Math.abs(iv - p.lastInt) < 0.25 * p.lastInt) p.steady = Math.min(8, p.steady + 1);
         else p.steady = Math.max(0, p.steady - 2);
       }
+      if (!judge) {
+        const inst = 1 / iv;
+        if (inst < T.band[0] || inst > T.band[1]) judge = 'miss';
+        else if (inst >= T.perfect[0] && inst <= T.perfect[1] && (p.lastInt >= 0.35 || Math.abs(iv - p.lastInt) < 0.22 * p.lastInt)) judge = 'perfect';
+        else judge = 'good';
+      }
+      const tier0 = comboTier(p.combo);
+      if (judge === 'perfect') { p.perfects++; p.combo++; }
+      else if (judge === 'good') { p.goods++; p.combo++; }
+      else if (judge === 'miss') { p.misses++; p.combo = 0; }
+      p.maxCombo = Math.max(p.maxCombo, p.combo);
+      p.judge = judge; p.judgeT = tp;
+      const tier = comboTier(p.combo);
+      if (tier > tier0) this.events.push({ type: 'combo', p: i, tier, combo: p.combo });
       p.lastInt = iv; p.lastT = tp;
       p.rate = p.tempo;
       const eff = effOf(p.tempo);
       p.eff = eff;
       p.inBand = p.tempo >= T.band[0] && p.tempo <= T.band[1];
-      const mul = p.cul && p.inBand ? T.culMul : 1;
+      const cm = comboMul(p.combo);
+      const mul = (p.cul && p.inBand ? T.culMul : 1) * cm * this.traits[i].gulp * (judge === 'miss' ? T.missMul : 1);
       const sip = T.sip / this.size * eff * mul;
       p.level -= sip; p.sips++;
       p.foam = Math.min(1, p.foam + 0.1);
       p.breath -= T.breathCost;
-      this.events.push({ type: 'sip', p: i, sip, eff, rate: p.tempo, inBand: p.inBand, steady: p.steady, double: mul > 1 });
+      this.events.push({ type: 'sip', p: i, sip, eff, rate: p.tempo, inBand: p.inBand, steady: p.steady, double: p.cul && p.inBand, judge, combo: p.combo, mul: cm });
       if (p.level <= 0) {
         p.level = 0; p.done = true; p.time = tp;
         this.over = true; this.winner = i;
@@ -147,10 +345,32 @@
         return;
       }
       if (!p.cul && p.level <= T.culSec) { p.cul = true; p.culT = tp; this.events.push({ type: 'culsec', p: i }); }
+      // girafe: the next air bubble starts rumbling when the level passes its mark
+      if (p.bubbleIdx < this.bubbleAt.length && p.level <= this.bubbleAt[p.bubbleIdx]) {
+        p.bubbleIdx++;
+        const b = p.bubble = { warn: tp, open: tp + T.bubbleWarn, close: tp + T.bubbleWarn + T.bubbleOpen };
+        this.events.push({ type: 'bubblewarn', p: i, open: b.open, close: b.close });
+        if (this.bots[i]) this.bots[i].bubble(tp, p, b);
+      }
       if (p.breath <= 0) {
-        p.breath = 0; p.choke = T.chokeTime; p.chokes++; p.steady = 0; p.bloat = Math.max(0, p.bloat - 0.3);
+        p.breath = 0; p.choke = this.traits[i].chokeTime; p.chokes++; p.steady = 0; p.combo = 0; p.bloat = Math.max(0, p.bloat - 0.3);
         this.events.push({ type: 'choke', p: i });
       }
+    }
+    _shot(i, tp) {
+      const p = this.p[i], T = TUNE;
+      if (p.lock > 0 || tp < p.shotT0) { p.wasted++; return; }
+      const s = this.shots[p.shot], pos = this.shotPos(p, tp), dd = Math.abs(pos - s.c);
+      const judge = dd <= s.w * 0.2 ? 'perfect' : dd <= s.w / 2 ? 'good' : dd <= s.w / 2 + 0.09 ? 'near' : 'miss';
+      const cost = T.shotCost[judge];
+      p.shotJudges.push(judge);
+      if (judge === 'perfect') { p.perfects++; p.combo++; } else if (judge === 'good') { p.goods++; p.combo++; } else { p.misses++; p.combo = 0; }
+      p.maxCombo = Math.max(p.maxCombo, p.combo);
+      p.judge = judge; p.judgeT = tp; p.started = true;
+      p.shot++; p.level = 1 - p.shot / this.shots.length;
+      p.lock = cost; p.lockKind = 'shot'; p.shotT0 = tp + cost; p.lastT = tp;
+      this.events.push({ type: 'shot', p: i, judge, idx: p.shot - 1, pos, cost });
+      if (p.shot >= this.shots.length) p.doneAt = tp + cost * 0.5;
     }
 
     // presses: [n0, n1] counts of key presses during this dt (human players), spread evenly.
@@ -172,28 +392,47 @@
           if (ht <= bt) { this.press(list[h + 1], ht); h += 2; } else {
             const tp = Math.max(t0, bt);
             this.press(bi, tp);
-            this.bots[bi].advance(tp, this.p[bi]);
+            const b = this.bots[bi];
+            if (b.next === bt) b.advance(tp, this.p[bi], this);
           }
           if (this.over) break;
         }
+        // shots: the last one has to go down before you've finished
+        if (!this.over) {
+          let wi = -1, wt = Infinity;
+          for (let i = 0; i < 2; i++) { const p = this.p[i]; if (p.doneAt != null && p.doneAt <= t1 && p.doneAt < wt) { wt = p.doneAt; wi = i; } }
+          if (wi >= 0) {
+            const p = this.p[wi];
+            p.done = true; p.time = wt; this.over = true; this.winner = wi;
+            this.events.push({ type: 'finish', p: wi, time: wt });
+          }
+        }
       }
       this.t = t1;
+      const live = this.t > 0;
       for (let i = 0; i < 2; i++) {
         const p = this.p[i];
         const active = this.t - p.lastT < 0.4;
         if (p.hic > 0) { p.hic = Math.max(0, p.hic - dt); }
         if (p.choke > 0) { p.choke = Math.max(0, p.choke - dt); if (p.choke === 0) p.breath = T.chokeRefill; }
+        if (p.lock > 0) { p.lock = Math.max(0, p.lock - dt); if (p.lock === 0) p.lockKind = ''; }
+        if (p.bubble && this.t > p.bubble.close) {
+          // the bubble passed while you held off
+          p.bubble = null; p.dodges++;
+          this.events.push({ type: 'bubbledodge', p: i });
+        }
+        if (this.drink.kind === 'shots') { p.rate = 0; continue; }
         // gauge needle: shows tempo while drinking, sinks when idle
         p.rate = active && p.hic <= 0 && p.choke <= 0 ? p.tempo : p.rate * Math.exp(-6 * dt);
         if (p.rate < 0.3) p.rate = 0;
         if (this.t - p.lastT > 0.6) p.steady = 0;
-        if (!p.done && p.choke <= 0 && this.t - p.lastT > T.breathDelay) p.breath = Math.min(1, p.breath + T.breathRegen * dt);
-        if (!p.done && p.hic <= 0) {
+        if (live && !p.done && p.choke <= 0 && this.t - p.lastT > T.breathDelay && p.breath < p.lungs) p.breath = Math.min(p.lungs, p.breath + T.breathRegen * p.lungs * dt);
+        if (live && !p.done && p.hic <= 0) {
           if (active && p.tempo > T.bloatOver) p.bloat += (p.tempo - T.bloatOver) * T.bloatK * dt;
           else p.bloat -= T.bloatDecay * dt;
           p.bloat = clamp(p.bloat, 0, 1);
           if (p.bloat >= 1) {
-            p.hic = T.hicTime; p.bloat = 0.35; p.steady = 0; p.hiccups++;
+            p.hic = T.hicTime; p.bloat = 0.35; p.steady = 0; p.hiccups++; p.combo = 0;
             this.events.push({ type: 'hiccup', p: i });
           }
         } else if (p.hic > 0) {
@@ -205,18 +444,37 @@
     drainEvents() { const e = this.events; this.events = []; return e; }
   }
 
-  // Best-of-three bookkeeping (no timing): which round, who has won what.
+  // Best-of-three bookkeeping (no timing): which round, who has won what. format: drink keys per manche.
   class PintMatch {
-    constructor() { this.reset(); }
+    constructor(format) { this.format = (format || FORMATS.classique.drinks).slice(0, 3); this.reset(); }
     reset() { this.round = 0; this.score = [0, 0]; this.results = []; }
-    get def() { return ROUNDS[this.round]; }
-    record(winner, times) {
+    get def() { return DRINKS[this.format[this.round]] || DRINKS.pinte; }
+    record(winner, times, extra) {
       this.score[winner]++;
-      this.results.push({ round: this.round, winner, times: times.slice() });
+      this.results.push(Object.assign({ round: this.round, drink: this.def.key, winner, times: times.slice() }, extra || {}));
     }
     get over() { return this.score[0] >= 2 || this.score[1] >= 2; }
     get winner() { return this.score[0] >= 2 ? 0 : this.score[1] >= 2 ? 1 : -1; }
-    nextRound() { this.round = Math.min(ROUNDS.length - 1, this.round + 1); }
+    nextRound() { this.round = Math.min(this.format.length - 1, this.round + 1); }
+  }
+
+  // which achievements a finished duel unlocks (stats: per-round player-0 stats from the game)
+  function checkAchievements(ctx) {
+    // ctx: { won, score, rounds: [{drink, winner, stats}], opponent, level, progress }
+    const got = [];
+    const r = ctx.rounds || [], me = r.map((x) => x.stats || {});
+    const sum = (k) => me.reduce((a, s) => a + (s[k] || 0), 0);
+    if (ctx.won) got.push('first');
+    if (me.some((s) => s.maxCombo >= 30)) got.push('combo');
+    if (sum('inspires') >= 4) got.push('inspire');
+    if (sum('perfectStarts') >= 2) got.push('canon');
+    if (r.some((x, i) => x.drink === 'girafe' && x.winner === 0 && !me[i].glouglous)) got.push('girafe');
+    if (me.some((s) => s.shotJudges && s.shotJudges.length === 5 && s.shotJudges.every((j) => j === 'perfect' || j === 'good') && s.shotJudges.filter((j) => j === 'perfect').length >= 3)) got.push('shots');
+    if (ctx.won && sum('hiccups') + sum('chokes') + sum('glouglous') === 0) got.push('clean');
+    if (ctx.won && ctx.opponent && ctx.score && ctx.score[1] === 0) got.push('blank');
+    if (ctx.won && ctx.opponent === 'jeanmi') got.push('boss');
+    if (ctx.progress && REGULARS.every((g) => ctx.progress[g.id] && ctx.progress[g.id].hard)) got.push('legend');
+    return got;
   }
 
 
@@ -934,7 +1192,7 @@
   Rugby.PintSim = PintSim;
   Rugby.PintBot = PintBot;
   Rugby.PintMatch = PintMatch;
-  Rugby.PINT = { ROUNDS, TUNE, DIFF, effOf, mkRand };
+  Rugby.PINT = { ROUNDS, DRINKS, FORMATS, REGULARS, ACHIEVEMENTS, TUNE, DIFF, LEVEL_MOD, effOf, comboMul, comboTier, mkRand, regular, regularBot, checkAchievements, tri };
   if (PintGame) { Rugby.PintGame2D = PintGame; Rugby.PintGame = PintGame; } // pint3d.js upgrades PintGame
-  if (typeof module !== 'undefined' && module.exports) module.exports = { PintSim, PintBot, PintMatch, ROUNDS, TUNE, DIFF, effOf, mkRand, PintGame };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { PintSim, PintBot, PintMatch, ROUNDS, DRINKS, FORMATS, REGULARS, ACHIEVEMENTS, TUNE, DIFF, LEVEL_MOD, effOf, comboMul, comboTier, mkRand, regular, regularBot, checkAchievements, PintGame };
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

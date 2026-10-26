@@ -3,7 +3,7 @@
   'use strict';
   const KEY = 'rugby7.save.v1';
   // player-facing settings (kept when progress is reset); sound defaults to OFF
-  const SETTINGS = () => ({ musicVol: 0.5, sfxMuted: true, difficulty: 'normal', halfLength: 180, timeScale: 0.75, replays: true, commentary: true, camera: 'broadcast', quality: 'high' });
+  const SETTINGS = () => ({ musicVol: 0.5, sfxMuted: true, difficulty: 'normal', halfLength: 180, timeScale: 0.75, replays: true, commentary: true, camera: 'broadcast', quality: 'high', weather: 'auto' });
   const fresh = () => Object.assign({
     credits: 100, cards: {}, played: 0, won: 0, drawn: 0, packsOpened: 0, tutorialDone: false, myTeam: null,
     cup: null,                      // Sevens Cup run in progress (see cup.js), or null

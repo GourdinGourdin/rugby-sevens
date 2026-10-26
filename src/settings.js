@@ -17,7 +17,13 @@
     ['Pass up / down the screen', kb('J') + ' ' + kb('K'), 'LB / RB'],
     ['Sidestep', kb('E'), 'B'],
     ['Hand-off', kb('F'), 'Y'],
-    ['Kick (hold, release) / dive tackle', kb('L'), 'X'],
+    ['Kick: hold for a punt, tap for a chip / dive tackle', kb('L'), 'X'],
+    ['Cross-field kick (while holding kick)', kb('J') + ' ' + kb('K'), 'LB / RB'],
+    ['Grubber kick', kb('G'), 'L3'],
+    ['Offload in the tackle', kb('Space'), 'A'],
+    ['Ruck: jackal / counter-ruck (defence)', kb('E') + ' ' + kb('F'), 'B / Y'],
+    ['Ruck: quick ball / secure (attack)', kb('Space') + ' ' + kb('F'), 'A / Y'],
+    ['Penalty: quick tap / kick to touch', kb('Space') + ' ' + kb('L'), 'A / X'],
     ['Pause', kb('P') + ' / ' + kb('Esc'), 'Start'],
     ['Mute sound', kb('M'), ''],
   ];
@@ -39,6 +45,7 @@
         <section class="cp-panel"><h3>CAMERA &amp; GRAPHICS</h3>
           ${rowHTML('Camera', 'Close follows the action, High shows more pitch', segHTML('camera', [['broadcast', 'Broadcast'], ['close', 'Close'], ['high', 'High']]))}
           ${rowHTML('Graphics', 'Choose Low on slower devices', segHTML('quality', [['high', 'High'], ['low', 'Low']]))}
+          ${rowHTML('Weather', 'Auto brings the odd wet night match', segHTML('weather', [['auto', 'Auto'], ['clear', 'Clear'], ['rain', 'Rain']]))}
         </section>
         <section class="cp-panel"><h3>DATA</h3>
           ${rowHTML('Reset progress', 'Erases credits, your club, record, cup run and training. Settings are kept.', '<div id="stReset"></div>')}

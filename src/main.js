@@ -130,7 +130,7 @@
     audio.init();
     lastMatch = { teamA, teamB, s, autopilot, onEnd: s.onEnd };
     practice = s.practice != null; endInfo = null;
-    game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot, knockout: !!s.knockout });
+    game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot, knockout: !!s.knockout, weather: autopilot ? 'clear' : s.weather || Save.data.weather || 'auto' });
     mode = 'game'; paused = false; endShown = false; prevState = '';
     UI.hideAll();
     for (const id of ['pause', 'end']) $(id).classList.add('hidden');
@@ -274,10 +274,11 @@
     pint = new R.PintGame(stage, {
       mode: pmode, difficulty: pdiff || 'normal', audio,
       names: pmode === 'cpu' ? ['Toi', 'Jean-Mi'] : ['Joueur 1', 'Joueur 2'],
-      colors: ['#2f6fe0', '#d8343a'],
+      colors: ['#3B6CFF', '#E5484D'],
       onFinish(res) {
         if (pmode !== 'cpu') return;
-        const won = res.winner === 0, gain = won ? 15 : 5;
+        // the bar ladder pays per regular (first wins x2, achievements on top); 15/5 for the old 2D game
+        const won = res.winner === 0, gain = res.reward != null ? res.reward : (won ? 15 : 5);
         Save.addCredits(gain);
         UI.toast(won ? `Santé ! +${gain} crédits` : `Perdu… +${gain} crédits pour l'effort`);
         audio.play('coin');

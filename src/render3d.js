@@ -504,7 +504,7 @@
       this.buildPost();
       // phones / small screens start on the light settings (see setOptions)
       this.autoLow = isPhoneClass();
-      if (this.autoLow) this.setOptions({ quality: 'low' });
+      if (this.autoLow) this.applyQuality('low');
       this.resize();
       this.setTimeOfDay('day');
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { this.fontGen++; this.pitchKey = ''; this.drawAds(); this.screenKey = ''; });
@@ -890,13 +890,20 @@
       }, true);
       det.wrapS = det.wrapT = THREE.RepeatWrapping; det.anisotropy = this.maxAniso;
       this.pitchU = { uDetail: { value: det }, uMow: { value: 0.16 }, uWet: { value: 0 }, uGrass: { value: new THREE.Vector3(1, 1, 1) }, uLamp: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uLampK: { value: 0 } };
+      // match wear: ruck stains and dive marks accumulate here over the game (a small overlay texture, so a
+      // stamp costs a tiny upload, never a full pitch redraw)
+      this.wearCanvas = makeCanvas(512, 320);
+      this.wearTex = new THREE.CanvasTexture(this.wearCanvas);
+      this.wearTex.anisotropy = 4;
+      this.pitchU.uWear = { value: this.wearTex };
+      this.wearStamps = 0;
       const pm = std({ map: this.pitchTex, roughness: 0.88 });
       pm.userData.envK = 0.6; pm.userData.wetEnv = 1.6;
       pm.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.pitchU);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;\nuniform sampler2D uDetail;\nuniform float uMow, uWet, uLampK; uniform vec3 uLamp[4]; uniform vec3 uGrass;')
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;\nuniform sampler2D uDetail;\nuniform sampler2D uWear;\nuniform float uMow, uWet, uLampK; uniform vec3 uLamp[4]; uniform vec3 uGrass;')
           .replace('#include <map_fragment>', [
             'vec4 texelColor = mapTexelToLinear(texture2D(map, vUv));',
             'float lineK = smoothstep(0.35, 0.7, min(texelColor.r, min(texelColor.g, texelColor.b)));',
@@ -912,6 +919,9 @@
             'float clump = 0.93 + 0.14 * dA.b;',
             'vec3 grass = texelColor.rgb * grain * patchK * mow * clump * uGrass;',
             'grass *= mix(vec3(1.0), vec3(1.06, 1.03, 0.85), smoothstep(0.55, 0.85, dB.b) * 0.5);',
+            // scuffed turf where the match has been played (paint stays white; grass goes bare and muddy)
+            'float wear = texture2D(uWear, vUv).r;',
+            'grass = mix(grass, grass * vec3(0.72, 0.6, 0.42), min(wear, 0.85) * (1.0 - lineK * 0.8));',
             'diffuseColor.rgb *= mix(grass, texelColor.rgb * (0.9 + 0.1 * dA.r), lineK);',
             // rain: darker, glossier turf with standing water in the low patches
             'float puddle = uWet * smoothstep(0.62, 0.86, dB.g) * (1.0 - lineK * 0.6);',
@@ -962,6 +972,39 @@
       const pc = this.paint.getContext('2d');
       pc.fillStyle = 'rgb(246,248,244)'; pc.fillRect(0, 0, 256, 256);
       for (let i = 0; i < 2600; i++) { pc.fillStyle = `rgba(60,110,50,${0.15 + r2() * 0.35})`; pc.fillRect(r2() * 256, r2() * 256, 1 + r2() * 2, 1 + r2() * 2); }
+    }
+
+    // pitch wear over the match: every breakdown leaves a scuffed, muddy patch; tries get dive marks.
+    // A tiny overlay canvas (512x320, R = wear) so a stamp is a cheap texture upload, not a pitch redraw.
+    clearWear() {
+      if (!this.wearCanvas) return;
+      this.wearCanvas.getContext('2d').clearRect(0, 0, 512, 320);
+      this.wearTex.needsUpdate = true;
+      this.wearRuck = null; this.wearTry = 0; this.wearStamps = 0;
+    }
+    stampWear(x, y, a) {
+      if (!this.wearCanvas) return;
+      const ctx = this.wearCanvas.getContext('2d');
+      const sx = 512 / (this.PX1 - this.PX0), sy = 320 / (this.PY1 - this.PY0);
+      const rand = rng((Math.round(x * 7.3) ^ Math.round(y * 11.1)) + this.wearStamps * 97);
+      const blot = (bx, by, r, k) => {
+        const gr = ctx.createRadialGradient(bx, by, 0, bx, by, r);
+        gr.addColorStop(0, `rgba(255,255,255,${k})`); gr.addColorStop(0.55, `rgba(255,255,255,${k * 0.5})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
+      };
+      const cx = (x - this.PX0) * sx, cy = (y - this.PY0) * sy;
+      blot(cx, cy, (1.4 + rand() * 0.8) * sx, a);
+      for (let i = 0; i < 5; i++) blot(cx + (rand() - 0.5) * 3.4 * sx, cy + (rand() - 0.5) * 3.4 * sy, (0.3 + rand() * 0.5) * sx, a * (0.4 + rand() * 0.4));
+      this.wearStamps++;
+      this.wearTex.needsUpdate = true;
+    }
+    trackWear(g) {
+      if (!this.wearCanvas) return;
+      if (g.state === 'ruck' && g.ruck) this.wearRuck = { x: g.ruck.x, y: g.ruck.y };
+      else if (this.wearRuck) { this.stampWear(this.wearRuck.x, this.wearRuck.y, 0.16); this.wearRuck = null; }
+      if (g.state === 'try' && g.tryInfo) {
+        if (!this.wearTry) { this.wearTry = 1; this.stampWear(g.tryInfo.scorer.x, g.tryInfo.scorer.y, 0.3); }
+      } else this.wearTry = 0;
     }
 
     drawPitch(g) {
@@ -1083,12 +1126,37 @@
         this.scene.add(grp);
         this.posts.push({ x, padMat, padCanvas, padTex });
       }
+      // corner flags at the four corners of the field of play (dead-ball line meets touchline)
+      {
+        const poleM = new THREE.MeshStandardMaterial({ color: lin('#e8e8ec'), roughness: 0.4, metalness: 0.3 });
+        poleM.userData.envK = 0.9;
+        const flagM = new THREE.MeshStandardMaterial({ color: lin('#E5484D'), side: THREE.DoubleSide, roughness: 0.8 });
+        flagM.userData.envK = 0.6;
+        const poleG = new THREE.CylinderGeometry(0.016, 0.02, 1.5, 8);
+        const flagG = new THREE.PlaneGeometry(0.34, 0.22).translate(0.19, 0, 0);
+        for (const [cx, cy] of [[0, 0], [0, F.W], [F.L, 0], [F.L, F.W]]) {
+          const grp = new THREE.Group();
+          const pl = new THREE.Mesh(poleG, poleM); pl.position.y = 0.75; pl.castShadow = true; grp.add(pl);
+          const fl = new THREE.Mesh(flagG, flagM); fl.position.y = 1.32; grp.add(fl);
+          grp.position.set(cx, 0, cy);
+          grp.rotation.y = Math.atan2(60 - cx, 35 - cy) + Math.PI * 0.5 + 0.6;
+          this.scene.add(grp);
+        }
+      }
     }
 
     drawPad(post, kit) {
       const ctx = post.padCanvas.getContext('2d'), w = 256, h = 128;
       ctx.fillStyle = kit.main; ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = kit.stripe; ctx.fillRect(0, 8, w, 6); ctx.fillRect(0, h - 14, w, 6);
+      // padded straps with buckles, the way post pads are laced on
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      for (const y of [h * 0.3, h * 0.62]) {
+        ctx.fillRect(0, y, w, 5);
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(0, y, w, 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      }
       ctx.fillStyle = luminance(kit.main) > 0.62 ? '#10141f' : '#ffffff';
       ctx.font = `400 64px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       for (const cx of [w * 0.25, w * 0.75]) { ctx.save(); ctx.translate(cx, h / 2 + 3); ctx.scale(0.5, 1); ctx.fillText('RUGBY 7s', 0, 0); ctx.restore(); }
@@ -2195,34 +2263,72 @@
       const scale = PS * ((a.look && a.look.height) || 1);
       const speed = r.vis / scale;
       // full-body state
+      const ct = g.contact;
       const inRuck = g.state === 'ruck' && g.ruck && p.down <= 0 && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
       const scrum = p.bind === 'scrum' && g.state === 'restart', lineout = p.bind === 'lineout' && g.state === 'restart';
       const celebrate = g.state === 'try' && g.tryInfo && p.team === g.tryInfo.team && p.down <= 0 && Math.hypot(p.x - g.tryInfo.scorer.x, p.y - g.tryInfo.scorer.y) < 5;
-      const ct = g.contact;
       const jackal = g.state === 'ruck' && g.ruck && g.ruck.def === 'jackal' && g.ruck.jackal === p && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 1.8;
+      const carrying = b.carrier === p;
+      // a dive that has just become a tackle reads as a dive tackle: latch it briefly after the feet leave
+      if (p.dive > 0) r.diveLatch = 0.55; else if (r.diveLatch > 0) r.diveLatch -= dt;
+      // the lineout jumper is whoever the throw is to; the men either side of him lift
+      const loThrow = lineout && b.state === 'air' && !b.kicked && b.target && b.target.team === p.team;
       let mode = '';
-      if (p.held) mode = ct && ct.c === p ? 'drive' : 'wrap';
-      else if (p.down > 0) mode = p.fallFwd === false ? 'down' : 'fallF';
+      if (p.held) {
+        if (ct && ct.c === p) mode = 'drive';                                    // the carrier grinding in the tackle
+        else if (ct && r.diveLatch > 0 && ct.tk[0] === p) mode = 'dwrap';        // dove in: wrapping at leg height
+        else mode = 'wrap';
+      }
+      else if (p.down > 0) {
+        // fell with the momentum (forward) or was shoved / planted on the back
+        const shove = b.carrier && b.carrier !== p && b.carrier.fend > 0 && Math.hypot(b.carrier.x - p.x, b.carrier.y - p.y) < 2.6;
+        mode = p.fallFwd === false ? (shove ? 'stumble' : 'down') : 'fallF';
+      }
       else if (p.dive > 0) mode = 'dive';
       else if (jackal) mode = 'jackal';
-      else if (inRuck || scrum) mode = 'push';
-      else if (lineout) mode = 'lineout';
+      else if (inRuck) mode = Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 1.7 ? 'pushLow' : 'push';
+      else if (scrum) mode = 'pushLow';
+      else if (lineout) mode = loThrow && b.target === p ? 'loJump' : (loThrow && Math.hypot(p.x - b.target.x, p.y - b.target.y) < 2.35 ? 'loLift' : 'loReady');
       else if (celebrate) mode = p === g.tryInfo.scorer ? 'score' : 'cheer';
       if (mode !== r.mode) {
-        if (mode === 'down') a.play('Death01', { fade: 0.12, speed: 1.6 });
-        // forward fall: blend from the run into the prone dive pose, so the body pitches forward over the legs
-        else if (mode === 'fallF') a.play('Swim_Fwd_Loop', { fade: r.mode === 'dive' ? 0.1 : 0.32, loop: true, at: 0.2, speed: 0.12 });
-        else if (mode === 'drive' || mode === 'wrap') a.play('Push_Loop', { fade: 0.1, loop: true, at: (p.id * 0.29) % 1.5, speed: mode === 'drive' ? 1.5 : 1.1 });
-        else if (mode === 'jackal') a.play('Crouch_Idle_Loop', { fade: 0.2, loop: true });
+        if (mode === 'down') a.play('Death01', { fade: 0.14, speed: 1.8 });
+        else if (mode === 'stumble') { r.stagger = Math.max(r.stagger || 0, 0.9); a.play('Death01', { fade: 0.09, speed: 2.3 }); }
+        // forward fall: blend from the run into the prone pose, so the body pitches forward over the legs;
+        // the Swim clip holds the body ~0.8 model units up (it is a swimming clip) — the prone offset drops it to the turf
+        else if (mode === 'fallF') a.play('Swim_Fwd_Loop', { fade: r.mode === 'dive' ? 0.08 : 0.22, loop: true, at: 0.2, speed: 0.12 });
         else if (mode === 'dive') a.play('Swim_Fwd_Loop', { fade: 0.12, loop: true, at: 0.2, speed: 0.5 });
+        else if (mode === 'drive') {
+          // a dominant hit knocks the carrier back a beat before the wrestle
+          if (ct && ct.dominant) r.stagger = Math.max(r.stagger || 0, 1.15);
+          a.play('Push_Loop', { fade: 0.08, loop: true, at: (p.id * 0.29) % 1.5, speed: ct && ct.dominant ? 0.8 : 1.5 });
+        }
+        else if (mode === 'wrap') a.play('Push_Loop', { fade: 0.1, loop: true, at: (p.id * 0.37) % 2, speed: ct && ct.gang ? 1.25 : 1.05 });
+        else if (mode === 'dwrap') a.play('Swim_Fwd_Loop', { fade: 0.1, loop: true, at: 0.25, speed: 0.4 });
+        else if (mode === 'jackal') a.play('Fixing_Kneeling', { fade: 0.25, loop: true, at: 0.85, speed: 0.55 });
+        else if (mode === 'pushLow') a.play('Crouch_Fwd_Loop', { fade: 0.25, loop: true, at: (p.id * 0.41) % 2, speed: 0.85 });
         else if (mode === 'push') a.play('Push_Loop', { fade: 0.25, loop: true, at: (p.id * 0.37) % 2 });
-        else if (mode === 'lineout') a.play('Jump_Loop', { fade: 0.3, loop: true });
+        else if (mode === 'loReady') a.play('Crouch_Idle_Loop', { fade: 0.3, loop: true, at: (p.id * 0.31) % 2.9 });
+        else if (mode === 'loJump') a.play('Jump_Loop', { fade: 0.16, loop: true });
+        else if (mode === 'loLift') a.play('Jump_Start', { fade: 0.2, loop: true, at: 0.32, speed: 0.0001 });
         else if (mode === 'score') a.play('Jump_Loop', { fade: 0.25, loop: true });
         else if (mode === 'cheer') a.play('Dance_Loop', { fade: 0.3, loop: true, at: p.id * 0.13 });
-        else a.stop(r.mode === 'down' ? 0.45 : 0.25);
+        else {
+          a.stop(r.mode === 'down' ? 0.45 : 0.25);
+          // getting up: from the back, roll over onto the front; from the front, push up through a crouch
+          if (r.mode === 'down' || r.mode === 'stumble') { a.play('Roll', { fade: 0.12, loop: true, at: 0.5, speed: 1.35 }); r.getup = 0.55; }
+          else if (r.mode === 'fallF' || r.mode === 'dwrap') { a.play('Crouch_Idle_Loop', { fade: 0.14, loop: true, at: 0.4, speed: 1.3 }); r.getup = 0.3; }
+        }
         // faces: roar after a try, grimace on the ground, effort when sprinting
-        a.express(mode === 'score' ? { open: 0.75, smile: 0.7, blink: 0 } : mode === 'cheer' ? { open: 0.45, smile: 0.8, blink: 0 } : mode === 'down' || mode === 'fallF' ? { open: 0.35, smile: 0, blink: 0.6 } : mode === 'drive' || mode === 'wrap' ? { open: 0.5, smile: 0, blink: 0.3 } : { open: 0, smile: 0, blink: 0 });
+        a.express(mode === 'score' ? { open: 0.75, smile: 0.7, blink: 0 } : mode === 'cheer' ? { open: 0.45, smile: 0.8, blink: 0 } : mode === 'down' || mode === 'fallF' || mode === 'stumble' || mode === 'dwrap' ? { open: 0.35, smile: 0, blink: 0.6 } : mode === 'drive' || mode === 'wrap' ? { open: 0.5, smile: 0, blink: 0.3 } : { open: 0, smile: 0, blink: 0 });
         r.mode = mode;
+      }
+      if (r.getup > 0) {
+        r.getup -= dt;
+        if (r.getup <= 0) {
+          // only fade the get-up itself out (a mode change may have replaced the clip meanwhile)
+          if (!mode && a.over && (a.over.name === 'Roll' || a.over.name === 'Crouch_Idle_Loop')) a.stop(0.3);
+          r.getup = 0;
+        }
       }
       if (!mode) {
         // idle life: a quick blink every few seconds (offset per player) and the resting smile
@@ -2231,7 +2337,6 @@
       }
       a.locomote(mode ? 0 : speed, dt, { sprint: p.sprint });
       // upper-body layer
-      const carrying = b.carrier === p;
       const receiving = b.state === 'air' && !b.kicked && b.target === p && Math.hypot(b.x - p.x, b.y - p.y) < 7;
       const catching = b.state === 'air' && b.kicked && Math.hypot(b.tx - p.x, b.ty - p.y) < 2.5 && b.z > 1.2 && b.vz < 0;
       let up = '';
@@ -2240,14 +2345,23 @@
         else if (p.passAnim > 0) up = 'pass';
         else if (carrying) up = 'carry';
         else if (receiving || catching) up = 'catch';
-      }
+      } else if (mode === 'dive' && carrying) up = 'reach'; // arms locked out to ground the ball
       if (up !== r.upperMode) {
         if (up === 'fend') a.layer('Spell_Simple_Shoot', 1, { at: 0.18, speed: 0.0001 });
+        else if (up === 'reach') a.layer('Reach', 1);
         else if (up === 'pass' || up === 'catch') a.layer('Pistol_Aim_Neutral', 1);
         else if (up === 'carry') a.layer('Pistol_Idle_Loop', 0.9);
         else a.layer(null);
         r.upperMode = up;
       }
+      // the carry: two hands in traffic, the ball tucked one-handed at the hip in open field
+      if (up === 'carry') {
+        let near = 99;
+        for (const o of g.players) { if (o.team === p.team || o.down > 0) continue; const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < near) near = d; }
+        const tuck = p.sprint && r.vis > 5 && near > 3.2 ? 1 : 0;
+        r.tuckK = (r.tuckK || 0) + (tuck - (r.tuckK || 0)) * Math.min(1, dt * 5);
+        if (r.tuckK > 0.5) a.layer('Tuck_R', 1); else a.layer('Pistol_Idle_Loop', 0.9);
+      } else if (r.tuckK) r.tuckK = (r.tuckK || 0) * Math.max(0, 1 - dt * 6);
       a.update(dt);
       // procedural touches on top of the mocap
       // kick: swing the right leg (charge = wind back, negative = follow-through)
@@ -2265,6 +2379,20 @@
       if (p.passAnim > 0) { const u = 1 - p.passAnim / 0.35; twist = (p.passSide || 1) * -0.75 * Math.sin(u * Math.PI); }
       r.twist += (twist - r.twist) * Math.min(1, dt * 16);
       if (Math.abs(r.twist) > 0.01) { a.turn('spine_002', Y, r.twist * 0.5); a.turn('spine_003', Y, r.twist * 0.5); }
+      // the offload: the ball visibly leaves the hand as the carrier goes to ground
+      if (p.passAnim > 0 && (mode === 'fallF' || mode === 'down' || mode === 'stumble' || mode === 'dwrap')) {
+        const u = 1 - p.passAnim / 0.35, sw = Math.sin(u * Math.PI);
+        a.turn((p.passSide || 1) > 0 ? 'upper_arm_R' : 'upper_arm_L', X, -sw * 0.9);
+      }
+      // loose ball at boot height: everyone near it stoops for the pick-up
+      if (!mode && !carrying && b.state === 'loose' && b.z < 0.45) {
+        const bd = Math.hypot(b.x - p.x, b.y - p.y);
+        r.bendK = (r.bendK || 0) + ((bd < 1.5 ? 1 - bd / 1.5 : 0) - (r.bendK || 0)) * Math.min(1, dt * 8);
+        if (r.bendK > 0.03) {
+          a.turn('spine_002', X, r.bendK * 0.5); a.turn('spine_003', X, r.bendK * 0.4);
+          a.turn('neck', X, r.bendK * 0.25);
+        }
+      } else r.bendK = (r.bendK || 0) * Math.max(0, 1 - dt * 8);
       // head tracks the ball
       if (!mode && !carrying) {
         const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
@@ -2272,11 +2400,30 @@
         r.look += (clamp(toBall, -1.1, 1.1) * 0.8 - r.look) * Math.min(1, dt * 6);
         a.turn('head', Y, r.look * 0.7); a.turn('neck', Y, r.look * 0.3);
       }
-      // lean into turns
+      // lean into turns; sprint lean and the lean-back on a hard stop (model forward = root-local +x, so pitch is rotation.z)
       const lat = (-p.fy * p.vx + p.fx * p.vy) / 8;
       r.lean += (clamp(lat, -0.4, 0.4) * (p.step > 0 ? 1.2 : 0.5) * (mode ? 0 : 1) - r.lean) * Math.min(1, dt * 10);
+      if (r.stagger > 0) r.stagger = Math.max(0, r.stagger - dt * 2.4);
+      const acc = dt > 0 ? (speed - (r.prevSpeed || 0)) / dt : 0;
+      r.prevSpeed = speed;
+      r.brake = (r.brake || 0) + (clamp(-acc / 16, 0, 1) * (mode ? 0 : 1) - (r.brake || 0)) * Math.min(1, dt * 6);
+      const pitch = (mode ? 0 : -clamp((speed - 4.5) / 5, 0, 1) * 0.11) + r.brake * 0.16 + (r.stagger || 0) * 0.3;
+      r.pitch = (r.pitch || 0) + (pitch - (r.pitch || 0)) * Math.min(1, dt * 9);
+      r.tilt.rotation.z = r.pitch;
       r.tilt.rotation.x = r.lean;
       r.fall += ((p.down > 0 || p.dive > 0 ? 1 : 0) - r.fall) * Math.min(1, dt * 10);
+      // ---- ground contact and flight ----
+      // the prone clips (Swim) hold the body ~0.8 model units above the turf: drop the mesh so the fall, the dive tackle
+      // and the score dive actually land on the grass instead of floating
+      r.prone = (r.prone || 0) + ((mode === 'fallF' || mode === 'dwrap' ? 1 : 0) - (r.prone || 0)) * Math.min(1, dt * (mode === 'fallF' || mode === 'dwrap' ? 7 : 11));
+      let y = -r.prone * 0.8 * scale;
+      if (mode === 'dive') {
+        // the dive leaves the feet: an airborne arc, then the landing blends into the prone offset
+        const u = 1 - clamp(p.dive / 0.38, 0, 1);
+        y += Math.sin(clamp(u, 0, 1) * Math.PI) * 0.3 * scale - 0.22 * scale;
+      }
+      if (mode === 'loJump') y = clamp(b.z - 2.0, 0, 1.4) * 0.5 * scale; // the lineout lift, following the ball
+      r.root.position.y = y;
     }
 
     // jersey texture per player. Torso: u wraps the body (front u=0.25, back u=0.75), v 0.25..1 hem..collar.
@@ -2474,6 +2621,19 @@
       this.scene.add(this.ballBlob);
       this.ballQ = new THREE.Quaternion();
       this.ballE = new THREE.Euler(0, 0, 0, 'YZX');
+      // the kicking tee: a low ink plastic stand with two prongs that hold the ball upright
+      {
+        const tm = new THREE.MeshStandardMaterial({ color: lin('#0A0E1A'), roughness: 0.4, metalness: 0.1 });
+        tm.userData.envK = 0.8;
+        const grp = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.035, 16), tm);
+        base.position.y = 0.018; base.castShadow = true; grp.add(base);
+        const prongG = new THREE.CylinderGeometry(0.014, 0.02, 0.09, 8);
+        for (const s of [-1, 1]) { const pg = new THREE.Mesh(prongG, tm); pg.position.set(s * 0.055, 0.08, 0); pg.rotation.z = -s * 0.35; pg.castShadow = true; grp.add(pg); }
+        grp.visible = false;
+        this.scene.add(grp);
+        this.tee = grp;
+      }
     }
 
     // ---------- markers (control ring, pass target, kick arc, offside, try zone) ----------
@@ -2817,6 +2977,7 @@
       const base = g.__base || g;
       if (base !== this.game) {
         this.game = base; this.applyKits(g); this.snap = true; this.pitchKey = '';
+        this.clearWear();
         // each fixture gets its own light: day, dusk or floodlit night (stable for a pairing)
         const h = hashStr(`${g.teamDefs[0].id}|${g.teamDefs[1].id}`);
         this.setTimeOfDay(this.menuMode ? 'dusk' : this.forceTod || ['day', 'dusk', 'night'][h % 3]);
@@ -2826,6 +2987,7 @@
       }
       const key = `${g.teamDefs[0].id}|${g.teamDefs[1].id}|${g.teams[0].dir}|${kitOf(g, 0).main}|${kitOf(g, 1).main}|${this.fontGen}`;
       if (key !== this.pitchKey) { this.pitchKey = key; this.drawPitch(g); this.applyKits(g); }
+      this.trackWear(g);
       if (!(this.walk && this.updateWalk(g, dt))) {
         this.updateCamera(g, dt);
         this.updatePlayers(g, dt);
@@ -3512,15 +3674,30 @@
       const b = g.ball, m = this.ballMesh;
       this.ballGhost.visible = false;
       if (b.state === 'carried' && b.carrier) {
-        const r = this.rigs[b.carrier.id];
+        const r = this.rigs[b.carrier.id], p = b.carrier;
         r.root.updateMatrixWorld(true);
         if (r.ath) {
-          // between the hands, pushed a little forward of the palms
-          r.ath.bone.hand_L.getWorldPosition(m.position); r.ath.bone.hand_R.getWorldPosition(this._v2);
-          m.position.add(this._v2).multiplyScalar(0.5);
-          m.position.x += Math.cos(r.heading) * 0.12; m.position.z -= Math.sin(r.heading) * 0.12;
-        } else r.anchor.getWorldPosition(m.position);
-        m.rotation.set(0, r.heading, 0.5);
+          const tuck = (r.tuckK || 0) > 0.6;
+          if (p.fend > 0 || tuck) {
+            // one hand: the fend pushes with the left arm, the ball stays in the right hand; the open-field tuck
+            // pins it at the hip (the Tuck_R arm layer holds it there). Anchored at the hip rather than the hand:
+            // the layer blends against the pumping arms, and the ball must not wobble with them.
+            const sc = PS * ((r.ath.look && r.ath.look.height) || 1);
+            const fwd = this._v3.set(Math.cos(r.heading), 0, -Math.sin(r.heading));
+            const right = this._v2.set(Math.sin(r.heading), 0, Math.cos(r.heading));
+            const f = p.fend > 0 ? 0.42 : 0.16, s = p.fend > 0 ? 0.28 : 0.34, h = p.fend > 0 ? 0.98 : 0.62;
+            m.position.copy(r.root.position)
+              .addScaledVector(fwd, f * sc)
+              .addScaledVector(right, s * sc);
+            m.position.y += h * sc;
+          } else {
+            // two hands in traffic: between the palms, pushed a little forward of the chest
+            r.ath.bone.hand_L.getWorldPosition(m.position); r.ath.bone.hand_R.getWorldPosition(this._v2);
+            m.position.add(this._v2).multiplyScalar(0.5);
+            m.position.x += Math.cos(r.heading) * 0.12; m.position.z -= Math.sin(r.heading) * 0.12;
+          }
+          m.rotation.set(0, r.heading, tuck && !(p.fend > 0) ? 0.3 : 0.45);
+        } else { r.anchor.getWorldPosition(m.position); m.rotation.set(0, r.heading, 0.5); }
         this.ballBlob.visible = false;
         this.updateTrail(g, m.position);
         return;
@@ -3529,20 +3706,34 @@
       const z = Math.max(0, b.z);
       const bl = b.state === 'air' || b.state === 'loose' ? this.lead : 0;
       m.position.set(b.x + b.vx * bl, z + (b.vz || 0) * bl + 0.095 * BS, b.y + b.vy * bl);
+      const hs = Math.hypot(b.vx || 0, b.vy || 0) || 1;
       let hd = Math.atan2(-(b.vy || 0), b.vx || 0.0001);
       if (b.state === 'anim' && g.conv) hd = Math.atan2(-(g.conv.gy - g.conv.sy), g.conv.gx - g.conv.sx);
       if ((b.state === 'air' && b.kicked) || b.state === 'anim') {
-        // end over end
-        m.rotation.set(0, hd, -b.spin * 0.9, 'YZX');
+        if (b.kickType === 'grubber') {
+          // grubber: hammered into the turf, nose down, tumbling fast
+          m.rotation.set(0, hd, -0.32 - b.spin * 1.15, 'YZX');
+        } else {
+          // punt / drop / kickoff: end over end about the axis across the flight path
+          m.rotation.set(0, hd, -b.spin * 0.85, 'YZX');
+        }
       } else if (b.state === 'air') {
-        // spiral pass: spin around the long axis, nose slightly up
-        m.rotation.set(b.spin * 1.6, hd, 0.12, 'YZX');
+        // spiral pass: the spin is about the long axis (innermost euler), the nose follows the flight path
+        const pitch = clamp((b.vz || 0) / hs * 0.55, -0.3, 0.55) + 0.1;
+        m.rotation.set(b.spin * 2.4, hd, pitch, 'YZX');
       } else if (b.state === 'loose') {
-        m.rotation.set(b.spin * 0.7, hd + b.spin * 0.3, Math.sin(b.spin) * 0.4, 'YZX');
+        // a loose ball rolls end-over-end along its travel, with a wobble as it slows
+        m.rotation.set(0, hd, -b.spin * 1.35 + Math.sin(b.spin * 0.5) * 0.12, 'YZX');
       } else {
-        // dead ball resting (ruck / restart / tee)
-        m.rotation.set(0, 0, g.state === 'conversion' ? 1.2 : 0, 'YZX');
-        m.position.y = g.state === 'conversion' ? 0.12 * BS + 0.05 : 0.095 * BS;
+        // dead ball resting (ruck / restart), or stood up on the kicking tee
+        const onTee = g.state === 'conversion';
+        m.rotation.set(0, 0, onTee ? 1.42 : 0, 'YZX');
+        m.position.y = onTee ? 0.12 * BS + 0.05 : 0.095 * BS;
+      }
+      if (this.tee) {
+        const on = g.state === 'conversion' && b.state !== 'carried';
+        this.tee.visible = on;
+        if (on) this.tee.position.set(m.position.x, 0, m.position.z);
       }
       // motion blur ghost for fast flight
       const v = Math.hypot(b.vx || 0, b.vy || 0, b.vz || 0);

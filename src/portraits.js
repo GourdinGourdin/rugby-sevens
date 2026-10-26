@@ -102,6 +102,55 @@
     return url;
   }
 
+  // full-body hero render for menus: { pose, t, kit:{main,stripe,shorts,socks}, name, nat, pos, w, h, yaw, ball, num }
+  const heroCache = new Map();
+  function hero(o = {}) {
+    const key = JSON.stringify(o);
+    if (heroCache.has(key)) return heroCache.get(key);
+    if (!supported() || !R.Athlete.isReady()) return null;
+    if (!ctx) ctx = setup();
+    const { gl, canvas, scene, cam, rig } = ctx;
+    const w = o.w || 600, h = o.h || 800;
+    gl.setSize(w, h, false); cam.aspect = w / h;
+    const kit = Object.assign({ main: '#0A0D14', stripe: '#C8FF2E', shorts: '#0A0D14', socks: '#0A0D14' }, o.kit || {});
+    const sc = rig.shirtCanvas.getContext('2d');
+    R.Kit.drawShirt(sc, Object.assign({ text: '#fff' }, kit), o.pattern || 'band', { name: o.name || 'Sevens', num: o.num || 7 }, { short: o.crest || '7S' });
+    rig.shirtTex.needsUpdate = true;
+    rig.setKit({ shorts: kit.shorts, socks: kit.socks, stripe: kit.stripe, boot: o.boot || '#C8FF2E', sole: '#0A0D14' });
+    const look = R.Athlete.lookFor({ name: o.name || 'Sevens Hero', nat: o.nat || 'FRA', pos: o.pos || 'CE' });
+    look.height = 1; if (o.style) look.style = o.style; if (o.beard) look.beard = o.beard; look.smile = o.smile || 0;
+    rig.setLook(look);
+    rig.play(o.pose || 'Sprint_Loop', { loop: true, fade: 0.0001, at: o.t || 0 });
+    for (let k = 0; k < 3; k++) { rig.locomote(0, 0.05); rig.update(0.05); }
+    rig.over.a.time = o.t || 0; rig.update(0);
+    rig.group.rotation.y = o.yaw == null ? -0.6 : o.yaw;
+    rig.group.updateMatrixWorld(true);
+    let ball = null;
+    if (o.ball) {
+      if (!ctx.ball) {
+        const g = new THREE.SphereGeometry(0.075, 24, 16); g.scale(1, 1, 1.55);
+        ctx.ball = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: 0.6 }));
+      }
+      ball = ctx.ball; rig.bone.hand_R.add(ball); ball.position.set(0.0, 0.09, 0.07); ball.rotation.set(0.5, 0, 0.4);
+    }
+    // frame the whole body
+    rig.mesh.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(rig.mesh);
+    const hp = new THREE.Vector3(); rig.bone.head.getWorldPosition(hp);
+    const top = hp.y + 0.3, bottom = -0.05, cy = (top + bottom) / 2;
+    const dist = ((top - bottom) / 2) / Math.tan((cam.fov / 2) * Math.PI / 180) * (o.zoom || 1.08);
+    cam.position.set(0.15, cy + 0.15, dist); cam.lookAt(0, cy, 0); cam.updateProjectionMatrix();
+    ctx.rimR.color.setHex(0xC8FF2E);
+    gl.clear(); gl.render(scene, cam);
+    let url = null;
+    try { url = canvas.toDataURL('image/webp', 0.9); if (!url.startsWith('data:image/webp')) url = canvas.toDataURL('image/png'); } catch (e) { /* ignore */ }
+    if (ball) rig.bone.hand_R.remove(ball);
+    rig.group.rotation.y = 0;
+    gl.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix();
+    heroCache.set(key, url);
+    return url;
+  }
+
   function pump() {
     if (busy) return;
     busy = true;
@@ -166,5 +215,5 @@
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
   }
 
-  R.Portraits = { hydrate, urlFor, supported, cache, _ctx: () => ctx || (ctx = setup()), _render: (c) => render(c) };
+  R.Portraits = { hydrate, urlFor, hero, supported, cache, _ctx: () => ctx || (ctx = setup()), _render: (c) => render(c) };
 })(typeof window !== 'undefined' ? window : globalThis);

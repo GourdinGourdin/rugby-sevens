@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>Logo lab</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800;900&family=Inter:wght@500;700;900&family=Barlow+Condensed:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0a0d14;color:#f4f1ea;font-family:Inter;display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+.cell{height:420px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;border:1px solid #161b26}
+.cell.light{background:#f4f1ea;color:#0a0d14}
+.word{font-family:Unbounded;font-weight:900;font-size:56px;letter-spacing:-.02em;transform:skewX(-8deg)}
+.sub{font-family:Inter;font-weight:700;font-size:12px;letter-spacing:.42em;text-transform:uppercase;opacity:.7}
+</style>
+<body>
+<script>
+const VOLT='#C8FF2E', CORAL='#FF5A3C', INK='#0A0D14', PAPER='#F4F1EA';
+// A: volt rugby ball (vesica) with a knocked-out italic 7
+const A=(bg=INK,fg=VOLT)=>`<svg viewBox="0 0 100 100" width="150"><defs><clipPath id="ba${bg}"><path transform="rotate(-38 50 50)" d="M2 50Q50 -6 98 50Q50 106 2 50Z"/></clipPath></defs>
+<path transform="rotate(-38 50 50)" d="M2 50Q50 -6 98 50Q50 106 2 50Z" fill="${fg}"/>
+<g clip-path="url(#ba${bg})" fill="${bg}"><path d="M22 27H82L76 39H34Z"/><path d="M68 39H82L52 92H38Z"/></g>
+<g clip-path="url(#ba${bg})" stroke="${bg}" stroke-width="3" stroke-linecap="round"><path d="M27 72L33 66M33 80L39 74"/></g></svg>`;
+// B: 7 that becomes rugby posts (H) — two uprights, crossbar = top of the 7, with a ball
+const B=(bg=INK,fg=VOLT)=>`<svg viewBox="0 0 100 100" width="150"><path d="M16 22H84L80 34H46L30 90H16L33 34H20Z" fill="${fg}"/><path d="M58 40H72L58 90H44Z" fill="${fg}"/><ellipse cx="66" cy="20" rx="13" ry="8" transform="rotate(-30 66 20)" fill="${CORAL}"/></svg>`;
+// C: monogram badge: italic 7 in a speed-cut hexagon ring
+const C=(bg=INK,fg=VOLT)=>`<svg viewBox="0 0 100 100" width="150"><path d="M30 6H86L70 94H14Z" fill="${fg}"/><path d="M36 26H70L66 36H52L40 76H28L40 36H32Z" fill="${bg}"/><path d="M58 50l14 0M54 62l14 0" stroke="${bg}" stroke-width="4"/></svg>`;
+const BALL='M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z';
+const A1=(bg=INK,fg=VOLT,ang=-36)=>`<svg viewBox="0 0 100 100" width="170"><defs><clipPath id="c1${bg}${ang}"><path transform="rotate(${ang} 50 50)" d="${BALL}"/></clipPath></defs>
+<path transform="rotate(${ang} 50 50)" d="${BALL}" fill="${fg}"/>
+<g clip-path="url(#c1${bg}${ang})" fill="${bg}"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g></svg>`;
+const A2=(bg=INK,fg=VOLT)=>`<svg viewBox="0 0 100 100" width="170"><defs><clipPath id="c2${bg}"><path transform="rotate(-36 50 50)" d="${BALL}"/></clipPath></defs>
+<path transform="rotate(-36 50 50)" d="${BALL}" fill="${fg}"/>
+<g clip-path="url(#c2${bg})" fill="${bg}"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g>
+<g clip-path="url(#c2${bg})" stroke="${bg}" stroke-width="2.6" stroke-linecap="round"><path d="M19 76L26 69M25 82L32 75M31 88L38 81"/></g></svg>`;
+const A3=(bg=INK,fg=VOLT)=>`<svg viewBox="0 0 100 100" width="170"><defs><clipPath id="c3${bg}"><path transform="rotate(-36 50 50)" d="${BALL}"/></clipPath></defs>
+<path transform="rotate(-36 50 50)" d="${BALL}" fill="${fg}"/>
+<g clip-path="url(#c3${bg})" fill="${bg}"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g>
+<path d="M4 64L22 64" stroke="${CORAL}" stroke-width="5" stroke-linecap="round"/><path d="M0 74L14 74" stroke="${CORAL}" stroke-width="5" stroke-linecap="round"/></svg>`;
+const lock=(m,light)=>`<div style="display:flex;align-items:center;gap:14px">${m}<div><div class="word" style="font-size:46px;${light?'color:#0a0d14':''}">SEVENS</div><div class="sub" style="margin-top:6px">Rugby · Top 14 · Nations</div></div></div>`;
+const cells=[['A1',A1()],['A2',A2()],['A3',A3()],['lock',lock(A1())],['lock light',lock(A1(PAPER,INK),1)],['app icon',`<div style="width:180px;height:180px;border-radius:40px;background:linear-gradient(160deg,#141a28,#05070c);display:grid;place-items:center;box-shadow:0 20px 40px rgba(0,0,0,.5)">${A1()}</div>`]];
+document.body.innerHTML=cells.map(([n,s],i)=>`<div class="cell ${i==4?'light':''}">${s}</div>`).join('');
+setTimeout(()=>window.done=true,1500);
+</script>

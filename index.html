@@ -3,71 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rugby Sevens</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 120 120%22%3E%3Cpath d=%22M60 4L108 18V58C108 88 86 106 60 116C34 106 12 88 12 58V18Z%22 fill=%22%231e5bff%22 stroke=%22%23f5c542%22 stroke-width=%228%22/%3E%3Cellipse cx=%2260%22 cy=%2256%22 rx=%2228%22 ry=%2216%22 transform=%22rotate(-28 60 56)%22 fill=%22%23f5c542%22/%3E%3C/svg%3E">
+<title>SEVENS — Rugby Sevens</title>
+<meta name="description" content="SEVENS: a fast, realistic rugby sevens game in your browser. Top 14 clubs, the top 10 nations, legends, packs and a pint duel at the bar.">
+<meta name="theme-color" content="#0A0D14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%230A0D14%22/%3E%3Cg transform=%22translate(9 9) scale(.82)%22%3E%3CclipPath id=%22f%22%3E%3Cpath transform=%22rotate(-36 50 50)%22 d=%22M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z%22/%3E%3C/clipPath%3E%3Cpath transform=%22rotate(-36 50 50)%22 d=%22M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z%22 fill=%22%23C8FF2E%22/%3E%3Cg clip-path=%22url(%23f)%22 fill=%22%230A0D14%22%3E%3Cpath d=%22M14 25H84L77 38H32Z%22/%3E%3Cpath d=%22M67 38H81L50 96H35Z%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800;900&family=Unbounded:wght@600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="src/style.css">
 <link rel="stylesheet" href="src/cards.css">
+<link rel="stylesheet" href="src/theme.css">
 </head>
 <body>
+<div class="boot" id="boot" aria-hidden="true"><div class="boot-in"><svg class="sv-mark" viewBox="0 0 100 100"><clipPath id="bootc"><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z"/></clipPath><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z" fill="#C8FF2E"/><g clip-path="url(#bootc)" fill="#0A0D14"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g></svg><div class="boot-bar"><i></i></div><div class="boot-tip">Warming up…</div></div></div>
 <canvas id="game"></canvas>
 
 <!-- ============ HUB ============ -->
 <section id="hub" class="screen">
   <div class="hub-bg" aria-hidden="true"><i></i><i></i><i></i></div>
-  <header class="topbar">
-    <div class="brand-wrap"><svg class="logo" viewBox="0 0 120 120" aria-label="Rugby Sevens logo">
-        <defs><linearGradient id="lg-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#f5c542"/><stop offset="1" stop-color="#b8860b"/></linearGradient>
-        <linearGradient id="lg-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e5bff"/><stop offset="1" stop-color="#0a1d55"/></linearGradient></defs>
-        <path d="M60 4L108 18V58C108 88 86 106 60 116C34 106 12 88 12 58V18Z" fill="url(#lg-b)" stroke="url(#lg-g)" stroke-width="5"/>
-        <path d="M38 26V92M82 26V92M38 62H82" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9"/>
-        <g class="logo-ball"><ellipse cx="60" cy="50" rx="27" ry="15" transform="rotate(-28 60 50)" fill="url(#lg-g)" stroke="#2a1c02" stroke-width="2.5"/>
-        <path d="M47 57L73 43M53 56l-3-4M58 53l-3-4M63 50l-3-4M68 47l-3-4" stroke="#2a1c02" stroke-width="2" stroke-linecap="round"/></g>
-        <text x="60" y="104" text-anchor="middle" font-family="'Bebas Neue',Impact,sans-serif" font-size="22" fill="url(#lg-g)" letter-spacing="2">VII</text>
-      </svg><div class="brand">RUGBY <span>SEVENS</span><small>Top 14 · Nations · Legends</small></div></div>
+  <header class="topbar hub-top">
+    <div class="brand-wrap" data-brand></div>
     <div class="top-chips">
       <button class="chip trophy-chip" data-go="cup" title="Trophy cabinet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 01-10 0V3zM7 5H3v2a4 4 0 004 4M17 5h4v2a4 4 0 01-4 4M12 13v4M8 21h8M9 17h6v4H9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><b data-trophies>0</b></button>
       <div class="credits" title="Credits"><i class="coin"></i><b data-credits>100</b></div>
+      <button class="icon-btn" data-go="settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
     </div>
   </header>
   <div class="hub-grid">
     <button class="tile tile-play" data-go="teams">
-      <svg class="tile-art" viewBox="0 0 200 140"><path d="M20 120H180M100 20V120M40 20V120M160 20V120" stroke="rgba(255,255,255,.18)" stroke-width="2"/><g class="ta-ball"><ellipse cx="100" cy="60" rx="38" ry="22" fill="#fff" opacity=".95"/><path d="M78 60H122M88 54v12M96 54v12M104 54v12M112 54v12" stroke="#1e5bff" stroke-width="3"/></g></svg>
-      <span class="tile-kicker">Match</span>
-      <span class="tile-title">PLAY</span>
-      <span class="tile-sub">Top 14 clubs · top 10 nations · your club</span>
-    </button>
-    <button class="tile tile-cup" data-go="cup">
-      <svg class="tile-art" viewBox="0 0 200 140"><g class="ta-trophy"><path d="M70 22h60v34a30 30 0 01-60 0V22z" fill="#fff3b0"/><path d="M70 30H48v10a22 22 0 0022 22M130 30h22v10a22 22 0 01-22 22" fill="none" stroke="#fff3b0" stroke-width="7"/><rect x="94" y="84" width="12" height="22" fill="#fff3b0"/><rect x="74" y="106" width="52" height="12" rx="3" fill="#fff3b0"/><path d="M85 36l15 10 15-10" fill="none" stroke="#7a4d00" stroke-width="4" opacity=".5"/></g></svg>
-      <span class="tile-kicker">Tournament</span>
-      <span class="tile-title">SEVENS CUP</span>
-      <span class="tile-sub" data-cup-sub>8 teams · pools · knockouts</span>
+      <img class="tile-hero" data-hero="play" alt="" aria-hidden="true">
+      <span class="tile-kicker">Quick match</span>
+      <span class="tile-title">Play</span>
+      <span class="tile-sub">Top 14 clubs, the world's top 10 nations or the club you build. Sevens: fast, open, brutal.</span>
+      <span class="tile-cta">Kick off <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
     </button>
     <button class="tile tile-packs" data-go="packs">
+      <div class="pack-fan" data-fan aria-hidden="true"></div>
       <svg class="tile-art" viewBox="0 0 200 140"><g class="ta-c ta-c1"><rect x="70" y="20" width="60" height="88" rx="8" fill="#fff" opacity=".55"/></g><g class="ta-c ta-c2"><rect x="70" y="20" width="60" height="88" rx="8" fill="#fff" opacity=".75"/></g><g class="ta-c ta-c3"><rect x="70" y="20" width="60" height="88" rx="8" fill="#1a1205"/><text x="100" y="72" text-anchor="middle" font-family="Bebas Neue,Impact" font-size="30" fill="#f5c542">90</text></g></svg>
-      <span class="tile-kicker">Collect</span>
-      <span class="tile-title">PACKS</span>
-      <span class="tile-sub">Open packs with the credits you win</span>
+      <span class="tile-kicker">Store</span>
+      <span class="tile-title">Packs</span>
+      <span class="tile-sub">Open packs, one at a time. Walkouts for the best.</span>
+    </button>
+    <button class="tile tile-cup" data-go="cup">
+      <svg class="tile-art" viewBox="0 0 200 140"><g class="ta-trophy"><path d="M70 22h60v34a30 30 0 01-60 0V22z" fill="#d9ccff"/><path d="M70 30H48v10a22 22 0 0022 22M130 30h22v10a22 22 0 01-22 22" fill="none" stroke="#d9ccff" stroke-width="7"/><rect x="94" y="84" width="12" height="22" fill="#d9ccff"/><rect x="74" y="106" width="52" height="12" rx="3" fill="#d9ccff"/><path d="M85 36l15 10 15-10" fill="none" stroke="#5b3fb0" stroke-width="4" opacity=".6"/></g></svg>
+      <span class="tile-kicker">Tournament</span>
+      <span class="tile-title">Sevens Cup</span>
+      <span class="tile-sub" data-cup-sub>8 teams · pools · knockouts</span>
     </button>
     <button class="tile tile-club" data-go="club">
-      <svg class="tile-art" viewBox="0 0 200 140"><path class="ta-shirt" d="M76 24L56 34L46 58L62 64L64 56V118H136V56L138 64L154 58L144 34L124 24Q114 34 100 34Q86 34 76 24Z" fill="#fff" opacity=".9"/><text class="ta-shirt" x="100" y="96" text-anchor="middle" font-family="Bebas Neue,Impact" font-size="40" fill="#0d4a33">7</text></svg>
+      <img class="tile-hero" data-hero="club" alt="" aria-hidden="true" style="height:118%;max-width:48%">
       <span class="tile-kicker">Collection</span>
-      <span class="tile-title">MY CLUB</span>
+      <span class="tile-title">My Club</span>
       <span class="tile-sub" data-club-count>0 players</span>
     </button>
     <button class="tile tile-train" data-go="training">
       <svg class="tile-art" viewBox="0 0 200 140"><path d="M20 118H180" stroke="rgba(255,255,255,.3)" stroke-width="2"/><g class="ta-cone"><path d="M60 118L76 50h8l16 68z" fill="#ff8a3d"/><path d="M66 90h28M70 74h20" stroke="#fff" stroke-width="5"/></g><g class="ta-cone2"><path d="M120 118l12-38h6l12 38z" fill="#ff8a3d"/><path d="M125 100h20" stroke="#fff" stroke-width="4"/></g></svg>
       <span class="tile-kicker">Learn</span>
-      <span class="tile-title">TRAINING</span>
+      <span class="tile-title">Training</span>
       <span class="tile-sub" data-train-sub>6 guided drills · +100 credits</span>
     </button>
     <button class="tile tile-pint" data-go="pint">
       <svg class="tile-art" viewBox="0 0 200 140"><path d="M74 26H126L120 124H80Z" fill="rgba(255,255,255,.25)" stroke="#fff" stroke-width="3"/><path class="ta-beer" d="M77 46H123L119 121H81Z" fill="#f5b028"/><g class="ta-foam"><circle cx="84" cy="34" r="10" fill="#fff"/><circle cx="100" cy="30" r="12" fill="#fff"/><circle cx="116" cy="34" r="10" fill="#fff"/><rect x="76" y="34" width="48" height="12" fill="#fff"/></g></svg>
       <span class="tile-kicker">Mini-game</span>
-      <span class="tile-title">3ÈME MI‑TEMPS</span>
-      <span class="tile-sub">Pint duel · tap in rhythm</span>
+      <span class="tile-title">3ème Mi-temps</span>
+      <span class="tile-sub">Pint duel at the club bar</span>
     </button>
   </div>
   <footer class="hub-foot">
@@ -75,7 +74,7 @@
     <span class="sep">·</span>
     <button class="link" id="howto">How to play</button>
     <span class="sep">·</span>
-    <button class="link" data-go="settings">Settings</button>
+    <a class="link" href="site/index.html">About the game</a>
     <span class="record" data-record></span>
   </footer>
 </section>
@@ -244,6 +243,7 @@
 
 <div id="toast" class="toast hidden"></div>
 
+<script src="src/brand.js"></script>
 <script src="src/engine.js"></script>
 <script src="src/data/teams_top14.js"></script>
 <script src="src/data/teams_intl.js"></script>

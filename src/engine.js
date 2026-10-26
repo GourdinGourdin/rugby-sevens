@@ -1063,6 +1063,6 @@
   }
 
   const api = { Game, F, SLOT_Y, DIFF, TUNE, buildLineup, DEFAULT_TEAMS };
-  root.Rugby = api;
+  root.Rugby = Object.assign(root.Rugby || {}, api);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

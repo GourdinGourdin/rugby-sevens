@@ -17,19 +17,48 @@
     if (typeof document !== 'undefined') document.documentElement.style.setProperty('--crimp', `polygon(${pts.join(',')})`);
   })();
 
-  const LOGO = `<svg class="pk-logo" viewBox="0 0 120 120"><path d="M60 4L108 18V58C108 88 86 106 60 116C34 106 12 88 12 58V18Z" fill="rgba(0,0,0,.55)" stroke="rgba(255,255,255,.85)" stroke-width="5"/>
-    <path d="M38 26V92M82 26V92M38 62H82" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9"/><ellipse cx="60" cy="50" rx="27" ry="15" transform="rotate(-28 60 50)" fill="#f5c542" stroke="#2a1c02" stroke-width="2.5"/>
-    <text x="60" y="104" text-anchor="middle" font-family="'Bebas Neue',Impact,sans-serif" font-size="22" fill="#fff" letter-spacing="2">VII</text></svg>`;
   const RIBBON = { bronze: '3 players', silver: '1 silver guaranteed', gold: '1 gold guaranteed', icon: '1 legend guaranteed' };
-  function packArt(p) {
+  // the star printed on each pack: the best card of that tier
+  const FEATURE = { bronze: (c) => c.rarity === 'bronze', silver: (c) => c.rarity === 'silver', gold: (c) => c.rarity === 'gold', icon: (c) => c.rarity === 'icon' };
+  function featured(p) {
+    const f = FEATURE[p.id];
+    return f ? R.CARD_POOL.filter(f).sort((a, b) => b.ovr - a.ovr)[0] : null;
+  }
+  function packArt(p, o = {}) {
     const sparks = p.id === 'gold' || p.id === 'icon' ? [[18, 22], [78, 34], [30, 80], [70, 70]].map(([x, y], i) => `<i class="pk-spark" style="left:${x}%;top:${y}%;animation-delay:${i * 0.7}s"></i>`).join('') : '';
-    return `<div class="pk pk-${p.id}"><div class="pk-foil"></div><div class="pk-frame"></div><div class="pk-crimp top"></div><div class="pk-crimp bot"></div>
-      <div class="pk-body">${LOGO}<div class="pk-name">${esc(p.name.replace(' Pack', '').toUpperCase())}</div><div class="pk-sub">${p.cards} players</div></div>
+    const star = o.star === false ? null : featured(p);
+    const mk = R.Brand ? R.Brand.mark({ cls: 'pk-mark', fg: p.id === 'icon' ? '#f5d77a' : '#0A0D14', bg: p.id === 'icon' ? '#120d03' : 'var(--c1)' }) : '';
+    return `<div class="pk pk-${p.id}"><div class="pk-foil"></div><div class="pk-holo"></div><div class="pk-frame"></div><div class="pk-crimp top"></div><div class="pk-crimp bot"></div>
+      <div class="pk-head">${mk}<span class="pk-brand">SEVENS</span><span class="pk-count">${p.cards}</span></div>
+      ${star ? `<div class="pk-star"><img class="rc-photo pk-photo" data-pid="${esc(star.id)}" alt="" draggable="false"></div>` : ''}
+      <div class="pk-body"><div class="pk-name">${esc(p.name.replace(' Pack', '').toUpperCase())}</div><div class="pk-sub">${p.cards} players</div></div>
       <div class="pk-ribbon">${esc(RIBBON[p.id] || '')}</div>${sparks}</div>`;
   }
-  function shelfHTML(credits) {
-    return R.PACKS.map((p) => `<div class="pk-item ${credits < p.price ? 'locked' : ''}" data-buy="${p.id}" tabindex="0" role="button" aria-label="Open ${esc(p.name)} for ${p.price} credits">
-      ${packArt(p)}<div class="pk-meta"><h4>${esc(p.name)}</h4><p>${esc(p.blurb)}</p><span class="pk-price"><i class="coin"></i>${p.price}</span></div></div>`).join('');
+  // store: one pack at a time, big, with its odds and the open button
+  let storeIdx = 2;
+  const ODDS_LABEL = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', icon: 'Icon' };
+  function shelfHTML(credits, idx) {
+    if (typeof idx === 'number') storeIdx = (idx + R.PACKS.length) % R.PACKS.length;
+    const p = R.PACKS[storeIdx], can = credits >= p.price;
+    const odds = Object.entries(p.odds).filter(([, v]) => v > 0);
+    return `<div class="ps pk-tone-${p.id}" style="--n:${storeIdx}">
+      <div class="ps-stage">
+        <button class="ps-nav prev" data-nav="-1" aria-label="Previous pack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="ps-pack pk-item ${can ? '' : 'locked'}" data-buy="${p.id}" tabindex="0" role="button" aria-label="Open ${esc(p.name)} for ${p.price} credits">${packArt(p)}</div>
+        <button class="ps-nav next" data-nav="1" aria-label="Next pack"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="ps-floor"></div>
+      </div>
+      <aside class="ps-info">
+        <div class="ps-kicker">Pack ${storeIdx + 1} / ${R.PACKS.length}</div>
+        <h2 class="ps-title">${esc(p.name)}</h2>
+        <p class="ps-blurb">${esc(p.blurb)}</p>
+        <ul class="ps-odds">${odds.map(([r, v]) => `<li class="o-${r}"><span>${ODDS_LABEL[r]}</span><i><u style="--v:${v}"></u></i><b>${Math.round(v * 100)}%</b></li>`).join('')}${p.guarantee === 'icon' ? `<li class="o-icon"><span>Icon</span><i><u style="--v:1"></u></i><b>×1</b></li>` : ''}</ul>
+        ${p.guarantee ? `<p class="ps-guar">Guaranteed: at least one ${ODDS_LABEL[p.guarantee].toLowerCase()}${p.guarantee === 'icon' ? ' legend' : ''} or better.</p>` : ''}
+        <button class="btn ps-buy" data-buy="${p.id}" ${can ? '' : 'data-poor="1"'}>Open pack <span class="ps-price"><i class="coin"></i>${p.price}</span></button>
+        <p class="ps-note">${can ? 'Duplicates are converted back into credits.' : `You need ${p.price - credits} more credits. Win matches to earn them.`}</p>
+      </aside>
+      <div class="ps-thumbs">${R.PACKS.map((q, i) => `<button class="ps-thumb ${i === storeIdx ? 'on' : ''}" data-idx="${i}" aria-label="${esc(q.name)}"><span class="ps-dot pk-${q.id}"></span>${esc(q.name.replace(' Pack', ''))}</button>`).join('')}</div>
+    </div>`;
   }
   // packs lean toward the cursor
   if (typeof document !== 'undefined') {
@@ -244,5 +273,5 @@
     }
   }
 
-  R.Packs = { shelfHTML, packArt, open, confetti, intensityOf };
+  R.Packs = { shelfHTML, packArt, open, confetti, intensityOf, get index() { return storeIdx; } };
 })(globalThis);

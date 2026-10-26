@@ -100,14 +100,16 @@
   function syncLeagueTabs() { for (const x of $('leagueTabs').children) x.classList.toggle('on', x.dataset.league === pick.league); }
 
   // ---------- packs ----------
-  function renderPacks() {
-    $('packShelf').innerHTML = R.Packs.shelfHTML(R.Save.credits);
+  function renderPacks(idx, dir) {
+    const el = $('packShelf');
+    el.innerHTML = R.Packs.shelfHTML(R.Save.credits, idx);
+    if (dir) { const pk = el.querySelector('.ps-pack'); pk.classList.add(dir > 0 ? 'from-right' : 'from-left'); }
   }
   function buy(id) {
     const pack = R.PACKS.find((p) => p.id === id);
     if (!R.Save.spend(pack.price)) {
       ctx.audio.play('error'); toast('Not enough credits — win matches to earn more');
-      const it = document.querySelector(`.pk-item[data-buy="${id}"]`);
+      const it = document.querySelector(`.ps-pack[data-buy="${id}"], .pk-item[data-buy="${id}"]`);
       if (it) { it.classList.remove('shake'); void it.offsetWidth; it.classList.add('shake'); }
       return;
     }
@@ -145,6 +147,43 @@
     $('clubCount').textContent = `${owned.length} / ${R.CARD_POOL.length} collected`;
     $('cardGrid').innerHTML = list.length ? list.map((c) => { const q = R.Save.data.cards[c.id]; return R.Cards.html(c, q > 1 ? `<span class="qty">×${q}</span>` : '', { flippable: true }); }).join('')
       : `<div class="empty">No players here yet. Open packs in the store!</div>`;
+  }
+
+  // ---------- hub dressing: brand lockup, 3D hero renders, a fan of cards on the packs tile; loading screen ----------
+  function dressHub() {
+    const b = document.querySelector('[data-brand]');
+    if (b && R.Brand) b.innerHTML = R.Brand.lockup();
+    const fan = document.querySelector('[data-fan]');
+    if (fan) {
+      const owned = R.Save.owned().map((id) => R.cardById(id)).filter(Boolean).sort((a, b) => b.ovr - a.ovr);
+      const pool = R.CARD_POOL;
+      const pickR = (r) => pool.filter((c) => c.rarity === r).sort((a, b) => b.ovr - a.ovr)[0];
+      const three = owned.length >= 3 ? [owned[1], owned[0], owned[2]] : [pickR('silver'), pickR('icon'), pickR('gold')];
+      fan.innerHTML = three.filter(Boolean).map((c) => R.Cards.html(c, '', {})).join('');
+      fan.closest('.tile').classList.add('has-fan');
+    }
+    const boot = $('boot');
+    const finish = () => { if (boot) boot.classList.add('done'); };
+    const heroes = () => {
+      if (!R.Portraits || !R.Portraits.hero) return;
+      const set = (sel, o) => {
+        const img = document.querySelector(sel);
+        if (!img || img.classList.contains('ready')) return;
+        const url = R.Portraits.hero(o);
+        if (url) { img.onload = () => img.classList.add('ready'); img.src = url; img.closest('.tile').classList.add('has-hero'); }
+      };
+      set('[data-hero="play"]', { pose: 'Sprint_Loop', t: 0.18, yaw: -0.75, ball: true, name: 'Hero Sprint', nat: 'FIJ', pos: 'WG', style: 'short', w: 640, h: 820, num: 7 });
+      setTimeout(() => {
+        const best = R.Save.owned().map((id) => R.cardById(id)).filter(Boolean).sort((a, b) => b.ovr - a.ovr)[0];
+        const t = best && best.teamId && R.teamById(best.teamId);
+        set('[data-hero="club"]', { pose: 'Idle_Loop', t: 0.6, yaw: -0.25, name: best ? best.name : 'Club Captain', nat: best ? best.nat : 'FRA', pos: best ? best.pos : 'FL', w: 420, h: 640, zoom: 1.02,
+          kit: t ? { main: t.colors.primary, stripe: t.colors.secondary || '#fff', shorts: t.colors.shorts || '#1c1c22', socks: t.colors.socks || t.colors.primary } : null });
+      }, 60);
+    };
+    if (R.Athlete && R.Athlete.ready) {
+      R.Athlete.ready().then(() => { requestAnimationFrame(() => { heroes(); setTimeout(finish, 120); }); }, finish);
+      setTimeout(finish, 6000);
+    } else finish();
   }
 
   // ---------- wiring ----------
@@ -191,7 +230,17 @@
         ctx.startMatch(teamFor(pick.A), teamFor(pick.B), settings);
       };
       syncMatchSettings();
-      $('packShelf').addEventListener('click', (e) => { const b = e.target.closest('[data-buy]'); if (b) buy(b.dataset.buy); });
+      $('packShelf').addEventListener('click', (e) => {
+        const nav = e.target.closest('[data-nav]'), th = e.target.closest('[data-idx]'), b = e.target.closest('[data-buy]');
+        if (nav) { ctx.audio.play('menu'); renderPacks(R.Packs.index + +nav.dataset.nav, +nav.dataset.nav); return; }
+        if (th) { const i = +th.dataset.idx; ctx.audio.play('menu'); renderPacks(i, i > R.Packs.index ? 1 : -1); return; }
+        if (b) buy(b.dataset.buy);
+      });
+      // arrows / swipe change the pack on show
+      addEventListener('keydown', (e) => { if (current !== 'packs' || !$('opening').classList.contains('hidden') || document.querySelector('.po')) return; if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') { const d = e.code === 'ArrowLeft' ? -1 : 1; renderPacks(R.Packs.index + d, d); } });
+      let sx = null;
+      $('packShelf').addEventListener('pointerdown', (e) => { sx = e.clientX; });
+      $('packShelf').addEventListener('pointerup', (e) => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 60 && e.pointerType !== 'mouse') { const d = dx < 0 ? 1 : -1; renderPacks(R.Packs.index + d, d); } });
       $('packShelf').addEventListener('keydown', (e) => { const b = e.target.closest('[data-buy]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); buy(b.dataset.buy); } });
       $('clubFilters').addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
@@ -209,6 +258,7 @@
       $('pintDuo').onclick = () => ctx.startPint('duo');
       for (const f of inits) f(ctx);
       R.Save.onChange(refresh);
+      dressHub();
       // Escape steps back out of a sub-screen (matches handle Escape themselves)
       addEventListener('keydown', (e) => {
         if (e.code !== 'Escape' || e.repeat || current === 'hub' || $(current).classList.contains('hidden') || !$('opening').classList.contains('hidden') || document.querySelector('.walkout')) return;

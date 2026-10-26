@@ -9,7 +9,8 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - `src/render.js` — draws the field, players, ball, HUD, overlays from a `Game` instance. Reads state only.
 - `src/audio.js` — WebAudio synth sounds (no audio files).
 - `src/main.js` — input (keyboard + gamepad), menu, fixed-step loop, wiring events → sounds/popups/commentary, replays, slow-mo on big hits.
-- `src/render3d.js` — three.js renderer (default; `?2d` forces render.js). `setOptions({camera:'broadcast'|'close'|'high', quality:'high'|'low'})`, `setTimeOfDay('day'|'dusk'|'night')` (picked per fixture), `replayCam`, `commentary(text)`. Player looks (skin/hair/cap) are seeded from the player name.
+- `src/render3d.js` — three.js renderer (default; `?2d` forces render.js). `setOptions({camera:'broadcast'|'close'|'high', quality:'high'|'low'})`, `setTimeOfDay('day'|'dusk'|'night')` (picked per fixture; `renderer.forceTod` overrides on the next fixture), `replayCam`, `commentary(text)`. Player looks (skin/hair/cap) are seeded from the player name.
+  Match graphics (merged 2026-10-26): rain streaks/ripples/spray and wet pitch+kits scaled by `game.wetK`, overcast sky and mist, stadium rework (aisles, vomitories, roof trusses, lattice pylons, players' tunnel, TV cameras, dugouts, palette ads), baked pitch-side people in 4 cullable chunks (`this.people`, shadows off at low quality), pyro jets at the tunnel, kit mud/dirt when going to ground, **tunnel walk-out cinematic** (`renderer.walkout(game, done)` / `renderer.walkoutEnd()`; main.js gates pause+input during `walkout`, any key/click skips), athlete LOD for phones (`src/data/athlete_lod.js`, built by `tools/athlete/lod_build.py`, fetched on demand when `quality:'low'`). Lab page: `tools/lab/match.html?a=&b=&q=&tod=&rain=0..1`.
 - `src/broadcast.js` — `Rugby.Broadcast`: `Replay` (rolling snapshot buffer → proxy Game objects with `__base`, played back after each try), `Commentary` lines from engine events, pre-match line-up card, player of the match.
 - `tests/human.js` — scripted dumb-human strategies (straight sprint, zig-zag, idle, passer) v CPU; catches exploits. A dumb strategy should score ≲1 try/match.
 - `tests/sim.js` — headless AI-vs-AI simulation: `node tests/sim.js [matches]`. Checks for NaN, stuck states, and prints balance stats. Run it after every engine change.
@@ -20,7 +21,8 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - `src/data.js` merges them into `Rugby.ALL_TEAMS`, `Rugby.CARD_POOL` (rarity by ovr: ≥86 gold, ≥77 silver, else bronze; icons separate), pack defs/odds (`Rugby.PACKS`, `openPack`), duplicate refunds and `matchReward`.
 - `src/save.js` — `Rugby.Save` in localStorage (`rugby7.save.v1`): credits (start 100), cards owned, record, settings.
 - Engine takes `teams: [teamDef, teamDef]`; `buildLineup` picks 7 from a squad (slots: 0/6 wings, 1 SH, 2–4 forwards, 5 FH/CE) and ratings map to speed/strength/tackling/handling/kicking. `timeScale` (Slow 0.6 / Normal 0.75 / Fast 1) slows physics without changing the match clock or balance.
-- `src/pint.js` — 3ème mi-temps sim: `PintSim` (rhythm band, breath/choke, hiccup, cul-sec ×2), `PintBot` (AI + test drinkers), `PintMatch` (best of 3: demi, pinte, belle), plus the 2D fallback `PintGame2D`.
+- `src/pint.js` — 3ème mi-temps sim: `PintSim` (rhythm band, breath/choke, hiccup, cul-sec ×2), `PintBot` (AI + test drinkers), `PintMatch` (best of 3: demi, pinte, belle), plus the 2D fallback `PintGame2D`. Merged 2026-10-26: the bar ladder of regulars (`R.PINT` — 6 named drinkers + Jean-Mi boss, `regular(id)`, `FORMATS` tournées, `ACHIEVEMENTS`, per-regular rewards with first-win ×2), `rewardFor`, career progress in `Save.data.pint`.
+- `src/pintui.js` + `src/pint.css` — the `#pint` pub screen (replaced the old buttons in ui.js): ladder of regulars with lazy 3D portraits (`R.Portraits.hero` with `look` override), mode tabs (ladder / duel), selected-challenger panel, formats unlocked by beating a regular. Started through `startPint(mode, level, {opponent, format})` (third arg new).
 - `src/pint3d.js` — three.js pub scene, procedural drinkers and DOM HUD; `Rugby.PintGame` picks 3D or 2D. Debug: `__pint.step(sec, [n0, n1])` (freezes the live loop), `__pint.cam(...)`.
 - `tests/pint.js` — pint balance v easy/normal/hard: `node tests/pint.js [matches]`.
 - `src/audio.js` — procedural music (`music(track)`, `stinger()`) + effects. The user asked for sound OFF during development: the save has `sfxMuted: true`; keep it muted when testing.
@@ -109,7 +111,7 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
 - `src/progress.js`: manager level/XP, 3 daily objectives, milestones (`Save.data.progress`). Wraps `R.matchReward` and reads `__rugby.game`; XP box on the full-time screen.
 - `src/squad.js`: My Club starting seven (`Save.data.squad`, card ids by engine slot) + chemistry; `R.myClubTeam` sets `team.lineup`, which the engine uses as a fixed line-up.
 - `src/pint-hud.js`: DOM HUD of the pub game (load before pint3d.js use).
-- Marketing site: `site/index.html` + `site/site.css`, images in `assets/site/` captured by `tools/site/capture.js`.
+- Marketing site: `site/index.html` + `site/site.css`, images in `assets/site/` captured by `tools/site/capture.js` (env `SHOTS=a.jpg,b.jpg` filter, `ONLY_MATCH=1` matches only; also captures `pub.jpg`, the pub ladder screen). `assets/site/og.jpg` (1200×630) is the og:image — rebuild it after recapturing.
 - PWA: `manifest.webmanifest`, `sw.js` (network-first; run `python3 tools/build_sw.py` after changing files), icons via `tools/site/icons.js`.
 
 ## Cards & packs

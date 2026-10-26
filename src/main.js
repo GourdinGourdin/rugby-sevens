@@ -263,24 +263,28 @@
   };
 
   // ---------- 3ème mi-temps ----------
-  function startPint(pmode, pdiff) {
+  // pmode 'cpu' (v a bar regular) or 'duo'; o: { opponent: regular id, format: FORMATS key } from the pub screen (src/pintui.js)
+  function startPint(pmode, pdiff, o) {
+    o = o || {};
     audio.init();
     if (!R.PintGame) { UI.toast('Mini-game not available'); return; }
+    if (pint) { pint.destroy(); pint = null; }
     mode = 'pint';
     UI.hideAll();
     const stage = $('pintStage');
     stage.classList.remove('hidden');
     music('pint');
+    const reg = pmode === 'cpu' && R.PINT ? R.PINT.regular(o.opponent || '') : null;
     pint = new R.PintGame(stage, {
-      mode: pmode, difficulty: pdiff || 'normal', audio,
-      names: pmode === 'cpu' ? ['Toi', 'Jean-Mi'] : ['Joueur 1', 'Joueur 2'],
+      mode: pmode, difficulty: pdiff || 'normal', audio, external: !!o.opponent || pmode === 'duo' && !!o.format,
+      opponent: o.opponent, format: o.format,
+      names: pmode === 'cpu' ? ['Toi', reg ? reg.name : 'Jean-Mi'] : ['Joueur 1', 'Joueur 2'],
       colors: ['#3B6CFF', '#E5484D'],
       onFinish(res) {
         if (pmode !== 'cpu') return;
         // the bar ladder pays per regular (first wins x2, achievements on top); 15/5 for the old 2D game
         const won = res.winner === 0, gain = res.reward != null ? res.reward : (won ? 15 : 5);
         Save.addCredits(gain);
-        UI.toast(won ? `Santé ! +${gain} crédits` : `Perdu… +${gain} crédits pour l'effort`);
         audio.play('coin');
       },
       onQuit() { toMenu('pint'); },

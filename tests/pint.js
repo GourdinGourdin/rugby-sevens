@@ -113,4 +113,20 @@ check(T('steady:titi', 'demi') > 2.5 && T('steady:titi', 'demi') < 5.5, 'a demi 
 check(T('steady:titi', 'pinte') > 6 && T('steady:titi', 'pinte') < 11, 'a pinte lasts 6-11 s');
 check(T('steady:bernard', 'girafe') > 9 && T('steady:bernard', 'girafe') < 17, 'a girafe lasts 9-17 s');
 check(T('steady:shots', 'shots') > 2.5 && T('steady:shots', 'shots') < 7, 'a shot round lasts 3-7 s');
+// career bookkeeping (Save.data.pint): unlocks, first-win bonus, loss consolation, achievements credited once
+{
+  const prog = P.loadProg(null), K = REGULARS[0], Ti = REGULARS[1];
+  check(P.isUnlocked(prog, 0) && !P.isUnlocked(prog, 1) && P.currentIdx(prog) === 0, 'a fresh career starts at the first regular, the rest locked');
+  const lost = P.settleDuel(prog, { regIdx: 0, level: 'normal', won: false, score: [1, 2], rounds: [] });
+  check(lost.reward === P.LOSS_REWARD && !P.isUnlocked(prog, 1), 'a defeat pays the consolation and unlocks nothing');
+  const won = P.settleDuel(prog, { regIdx: 0, level: 'hard', won: true, score: [2, 0], rounds: [] });
+  const base = P.rewardFor(K, 'hard', true);
+  check(won.first && won.unlocked === Ti && P.isUnlocked(prog, 1) && P.currentIdx(prog) === 1, 'a first win unlocks the next regular');
+  check(base === Math.round(K.reward * 1.5 * 2) && won.reward === base + won.achs.reduce((a, x) => a + x.reward, 0), 'first win x2, level multiplier, achievements on top');
+  const again = P.settleDuel(prog, { regIdx: 0, level: 'hard', won: true, score: [2, 0], rounds: [] });
+  check(!again.first && again.achs.length === 0 && again.reward === P.rewardFor(K, 'hard', false), 'later wins pay the base reward, achievements only once');
+  check(prog.duels === 3 && prog.wins === 2 && prog.beaten.kevin.hard === 2, 'duels and wins are counted');
+  const done = P.loadProg({ beaten: Object.fromEntries(REGULARS.map((r) => [r.id, { normal: 1 }])) });
+  check(P.currentIdx(done) === REGULARS.length - 1, 'with everyone beaten the boss stays the current challenger');
+}
 process.exit(fail ? 1 : 0);

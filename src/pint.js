@@ -93,14 +93,14 @@
     { id: 'doc', name: 'Doc Marchal', nick: 'Le Métronome', role: 'Médecin du club', stars: 4, reward: 35,
       bio: 'Il a calculé le débit optimal d\'une gorge humaine. Sept gorgées par seconde, pas une de plus.',
       style: 'Métronome · respiration parfaite', format: ['pinte', 'shots', 'girafe'],
-      bot: { tempo: 6.3, jitter: 0.05, breathAt: 0.15, refill: 0.88, careless: 0.03, react: 0.08, start: 0.28, startSd: 0.04, inspire: 0.6, bubbleRead: 0.8, shotSigma: 0.05, form: 0.03 },
+      bot: { tempo: 6.5, jitter: 0.05, breathAt: 0.15, refill: 0.88, careless: 0.03, react: 0.08, start: 0.28, startSd: 0.04, inspire: 0.6, bubbleRead: 0.8, shotSigma: 0.05, form: 0.03 },
       look: { skin: '#ecbc9c', hair: '#bdb6ac', style: 'short', beard: 'clean', heavy: 0.2, height: 1.0, iris: '#4a6a5a', face: 0.6 },
       kit: { main: '#F4EFE6', hoop: '#3B6CFF', trim: '#0A0E1A', pattern: 'hoops' }, num: 23,
       taunt: 'Pouls à 62. Le tien a l\'air un peu élevé.', win: 'Diagnostic : défaite. Repos et hydratation.', lose: 'Intéressant. Je n\'avais pas prévu ça.' },
     { id: 'bernard', name: 'Bernard', nick: 'L\'Apnéiste', role: 'Ancien 2e ligne, 2,03 m', stars: 4, reward: 45,
       bio: 'Des poumons comme des soufflets de forge. Il peut finir une pinte sans reprendre son souffle.',
       style: 'Énormes poumons · ne s\'arrête jamais', format: ['pinte', 'girafe', 'girafe'],
-      bot: { tempo: 6.47, jitter: 0.08, breathAt: 0.07, refill: 0.92, careless: 0.08, react: 0.15, start: 0.3, startSd: 0.05, inspire: 0.45, bubbleRead: 0.7, shotSigma: 0.07, form: 0.04 },
+      bot: { tempo: 6.56, jitter: 0.08, breathAt: 0.07, refill: 0.92, careless: 0.08, react: 0.15, start: 0.3, startSd: 0.05, inspire: 0.45, bubbleRead: 0.7, shotSigma: 0.07, form: 0.04 },
       trait: { lungs: 1.35 }, traitName: 'Poumons XXL',
       look: { skin: '#e6b294', hair: '#3a2a1e', style: 'short', beard: 'full', heavy: 0.55, height: 1.06, iris: '#5b3a20', face: 0.5 },
       kit: { main: '#0A0E1A', hoop: '#E5484D', trim: '#E5484D', pattern: 'hoops' }, num: 5,
@@ -108,7 +108,7 @@
     { id: 'jeanmi', name: 'Jean-Mi', nick: 'Le Pilier', role: 'Pilier, capitaine, légende du comptoir', stars: 5, reward: 60, boss: true,
       bio: 'Vingt saisons en première ligne, invaincu au comptoir depuis 2009. Il t\'attend, la moustache pleine de mousse.',
       style: 'Rapide, précis, départs canon', format: ['pinte', 'shots', 'girafe'],
-      bot: { tempo: 6.75, jitter: 0.09, breathAt: 0.12, refill: 0.88, careless: 0.04, react: 0.08, start: 0.12, startSd: 0.04, inspire: 0.8, bubbleRead: 0.85, shotSigma: 0.042, form: 0.04 },
+      bot: { tempo: 6.75, jitter: 0.09, breathAt: 0.12, refill: 0.88, careless: 0.04, react: 0.08, start: 0.12, startSd: 0.04, inspire: 0.92, bubbleRead: 0.92, shotSigma: 0.036, form: 0.04 },
       trait: { gulp: 1.02 }, traitName: 'Gosier en pente',
       look: { skin: '#d9a07e', hair: '#8a4f2c', style: 'bald', beard: 'full', heavy: 1, height: 0.98, iris: '#5b3a20', face: 0.9, nose: 0.8 },
       kit: { main: '#E5484D', hoop: '#0A0E1A', trim: '#F4EFE6', pattern: 'hoops' }, num: 3,
@@ -478,6 +478,38 @@
   }
 
 
+  // ---------------------------------------------------------------- career progress (Save.data.pint)
+  const LEVEL_FR = { easy: 'Facile', normal: 'Normal', hard: 'Difficile' };
+  const LEVEL_REWARD = { easy: 0.7, normal: 1, hard: 1.5 };
+  const LOSS_REWARD = 5;
+  const freshProg = () => ({ beaten: {}, ach: {}, duels: 0, wins: 0, best: {}, tut: false });
+  function loadProg(data) { return Object.assign(freshProg(), data ? JSON.parse(JSON.stringify(data)) : {}); }
+  const isBeaten = (prog, id) => { const b = prog && prog.beaten && prog.beaten[id]; return !!(b && (b.easy || b.normal || b.hard)); };
+  const isUnlocked = (prog, i) => i <= 0 || isBeaten(prog, REGULARS[i - 1].id);
+  // the next regular to beat (or the boss once everyone is beaten)
+  const currentIdx = (prog) => { const k = REGULARS.findIndex((r, i) => isUnlocked(prog, i) && !isBeaten(prog, r.id)); return k >= 0 ? k : REGULARS.length - 1; };
+  // credits for beating a regular at a level; the first win against him counts double
+  const rewardFor = (reg, level, first) => Math.round(reg.reward * (LEVEL_REWARD[level] || 1) * (first ? 2 : 1));
+  // book a finished duel against a regular into prog (mutated): returns { reward, first, unlocked, achs }
+  function settleDuel(prog, ctx) {
+    // ctx: { regIdx, level, won, score, rounds: [{drink, winner, stats}] }
+    const r = REGULARS[ctx.regIdx], won = !!ctx.won;
+    const res = { reward: 0, achs: [], first: false, unlocked: null };
+    prog.duels++; if (won) prog.wins++;
+    const rec = prog.beaten[r.id] || (prog.beaten[r.id] = {});
+    res.first = won && !(rec.easy || rec.normal || rec.hard);
+    if (won) rec[ctx.level] = (rec[ctx.level] || 0) + 1;
+    res.reward = won ? rewardFor(r, ctx.level, res.first) : LOSS_REWARD;
+    if (res.first && ctx.regIdx + 1 < REGULARS.length) res.unlocked = REGULARS[ctx.regIdx + 1];
+    const got = checkAchievements({ won, score: ctx.score, rounds: ctx.rounds || [], opponent: r.id, level: ctx.level, progress: prog.beaten });
+    for (const id of got) {
+      if (prog.ach[id]) continue;
+      const a = ACHIEVEMENTS.find((x) => x.id === id);
+      prog.ach[id] = Date.now(); res.achs.push(a); res.reward += a.reward;
+    }
+    return res;
+  }
+
   // ---------------------------------------------------------------- rendering
   let PintGame;
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -652,7 +684,7 @@
             if (this.time - this.sndT[ev.p] >= 1 / 12) { this.sndT[ev.p] = this.time; this._snd('gulp'); }
             this._spray(ev.p, 1);
             if (ev.steady >= 6 && v.steadyFlash <= 0 && this.sim.p[ev.p].sips % 10 === 0) {
-              v.steadyFlash = 1; this._popup(ev.p, 'RYTHME !', '#9cff7a', 210);
+              v.steadyFlash = 1; this._popup(ev.p, 'RYTHME !', '#F5D58A', 210);
             }
           } else if (ev.type === 'hiccup') {
             this._spray(ev.p, 14); this.shake = Math.max(this.shake, 9);
@@ -707,7 +739,7 @@
       }
       _popup(i, text, col, y) { this.texts.push({ x: this._charX(i) + (i ? -30 : 30), y, vy: -60, life: 1.1, age: 0, text, col }); }
       _confetti(n) {
-        const cols = ['#ffd23f', '#ffffff', this.colors[0], this.colors[1], '#47d17a', '#ff7ab8'];
+        const cols = ['#E8B64C', '#F4EFE6', this.colors[0], this.colors[1], '#F5D58A', '#E8B64C'];
         for (let k = 0; k < n; k++) this.parts.push({ x: Math.random() * W, y: -20 - Math.random() * 200, vx: (Math.random() - 0.5) * 160, vy: 80 + Math.random() * 200,
           life: 3.5 + Math.random() * 1.5, age: 0, r: 5 + Math.random() * 6, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10,
           col: cols[(Math.random() * cols.length) | 0], kind: 'conf' });
@@ -764,7 +796,7 @@
         const X0 = -3000, X1 = 4600;
         // wallpaper
         let g = ctx.createLinearGradient(0, 0, 0, 440);
-        g.addColorStop(0, '#1f3d31'); g.addColorStop(1, '#2d5646');
+        g.addColorStop(0, '#3a1a1e'); g.addColorStop(1, '#4a2226');
         ctx.fillStyle = g; ctx.fillRect(X0, -2000, X1 - X0, 2440);
         ctx.fillStyle = 'rgba(255,255,255,0.045)';
         for (let x = -3000; x < 4600; x += 80) for (let y = 20; y < 440; y += 80) {
@@ -792,7 +824,7 @@
         });
 
         // bunting
-        const cols = [this.colors[0], '#ffffff', this.colors[1], '#ffd23f'];
+        const cols = [this.colors[0], '#ffffff', this.colors[1], '#E8B64C'];
         ctx.strokeStyle = '#d9c9a3'; ctx.lineWidth = 3; ctx.beginPath();
         for (let u = 0; u <= 1.001; u += 0.02) { const x = u * W, y = 20 + 62 * (1 - Math.pow(2 * u - 1, 2)); u ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
         ctx.stroke();
@@ -808,7 +840,7 @@
         // lamps + glow
         for (const lx of [210, 1390]) {
           ctx.strokeStyle = '#222'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, 108); ctx.stroke();
-          ctx.fillStyle = '#17382a'; ctx.beginPath(); ctx.moveTo(lx - 16, 108); ctx.lineTo(lx + 16, 108); ctx.lineTo(lx + 46, 150); ctx.lineTo(lx - 46, 150); ctx.fill();
+          ctx.fillStyle = '#111A2E'; ctx.beginPath(); ctx.moveTo(lx - 16, 108); ctx.lineTo(lx + 16, 108); ctx.lineTo(lx + 46, 150); ctx.lineTo(lx - 46, 150); ctx.fill();
           ctx.fillStyle = '#ffe9a6'; ctx.beginPath(); ctx.ellipse(lx, 151, 30, 7, 0, 0, 6.3); ctx.fill();
         }
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -824,13 +856,13 @@
       _frame(ctx, x, y, w, h, draw) {
         ctx.fillStyle = '#2c1b10'; rr(ctx, x - 6, y - 6, w + 12, h + 12, 6); ctx.fill();
         ctx.fillStyle = '#e8dcc0'; rr(ctx, x, y, w, h, 3); ctx.fill();
-        ctx.fillStyle = '#244a3a'; ctx.fillRect(x + 12, y + 12, w - 24, h - 24);
+        ctx.fillStyle = '#111A2E'; ctx.fillRect(x + 12, y + 12, w - 24, h - 24);
         ctx.save(); ctx.translate(x + w / 2, y + h / 2); draw(ctx); ctx.restore();
       }
       _chalkboard(ctx) {
         const x = 560, y = 112, w = 480, h = 168;
         ctx.fillStyle = '#4b2e1b'; rr(ctx, x - 12, y - 12, w + 24, h + 24, 10); ctx.fill();
-        ctx.fillStyle = '#1d2b27'; rr(ctx, x, y, w, h, 6); ctx.fill();
+        ctx.fillStyle = '#16202a'; rr(ctx, x, y, w, h, 6); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x + 30, y + h - 20); ctx.lineTo(x + 200, y + h - 28); ctx.stroke();
         const chalk = '#f1efe4';
         this._text(ctx, '3ÈME MI-TEMPS', 800, y + 42, 46, chalk);
@@ -887,10 +919,10 @@
         const maxR = 15;
         // zones
         ctx.save(); rr(ctx, bx, y + 46, bw, 24, 12); ctx.clip();
-        ctx.fillStyle = 'rgba(80,220,110,0.28)'; ctx.fillRect(bx + bw * 6.5 / maxR, y + 46, bw * 3.5 / maxR, 24);
+        ctx.fillStyle = 'rgba(232,182,76,0.3)'; ctx.fillRect(bx + bw * 6.5 / maxR, y + 46, bw * 3.5 / maxR, 24);
         ctx.fillStyle = 'rgba(230,70,60,0.25)'; ctx.fillRect(bx + bw * 10.5 / maxR, y + 46, bw * (maxR - 10.5) / maxR, 24);
         const rf = clamp(v.rate / maxR, 0, 1);
-        ctx.fillStyle = v.rate > 10.5 ? '#ff6a4a' : (v.rate >= 6.5 ? '#6af07f' : '#ffd25a');
+        ctx.fillStyle = v.rate > 10.5 ? '#ff6a4a' : (v.rate >= 6.5 ? '#E8B64C' : '#ffd25a');
         ctx.fillRect(bx, y + 46, bw * rf, 24);
         ctx.restore();
         this._text(ctx, 'GONFLETTE', bx, y + 98, 17, '#f3e6d0', { align: 'left' });
@@ -1143,7 +1175,7 @@
             : [['Martèle ESPACE pour boire', '#fff6e6'], ['(ou tape sur l\'écran)', '#cbb998']];
           let yy = 420;
           for (const [t, c] of lines) { this._text(ctx, t, 800, yy, t[0] === '(' ? 19 : 34, c); yy += t[0] === '(' ? 34 : 46; }
-          this._text(ctx, 'Un rythme régulier boit plus vite.', 800, 560, 22, '#9cff7a', { weight: 'normal' });
+          this._text(ctx, 'Un rythme régulier boit plus vite.', 800, 560, 22, '#F5D58A', { weight: 'normal' });
           this._text(ctx, 'Trop vite, trop longtemps : HOQUET !', 800, 592, 22, '#ffb347', { weight: 'normal' });
           const pulse = 0.65 + 0.35 * Math.sin(this.time * 4);
           ctx.globalAlpha = pulse;
@@ -1192,7 +1224,8 @@
   Rugby.PintSim = PintSim;
   Rugby.PintBot = PintBot;
   Rugby.PintMatch = PintMatch;
-  Rugby.PINT = { ROUNDS, DRINKS, FORMATS, REGULARS, ACHIEVEMENTS, TUNE, DIFF, LEVEL_MOD, effOf, comboMul, comboTier, mkRand, regular, regularBot, checkAchievements, tri };
+  const PROG = { LEVEL_FR, LEVEL_REWARD, LOSS_REWARD, freshProg, loadProg, isBeaten, isUnlocked, currentIdx, rewardFor, settleDuel };
+  Rugby.PINT = Object.assign({ ROUNDS, DRINKS, FORMATS, REGULARS, ACHIEVEMENTS, TUNE, DIFF, LEVEL_MOD, effOf, comboMul, comboTier, mkRand, regular, regularBot, checkAchievements, tri }, PROG);
   if (PintGame) { Rugby.PintGame2D = PintGame; Rugby.PintGame = PintGame; } // pint3d.js upgrades PintGame
-  if (typeof module !== 'undefined' && module.exports) module.exports = { PintSim, PintBot, PintMatch, ROUNDS, DRINKS, FORMATS, REGULARS, ACHIEVEMENTS, TUNE, DIFF, LEVEL_MOD, effOf, comboMul, comboTier, mkRand, regular, regularBot, checkAchievements, PintGame };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Object.assign({ PintSim, PintBot, PintMatch, ROUNDS, DRINKS, FORMATS, REGULARS, ACHIEVEMENTS, TUNE, DIFF, LEVEL_MOD, effOf, comboMul, comboTier, mkRand, regular, regularBot, checkAchievements, PintGame }, PROG);
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

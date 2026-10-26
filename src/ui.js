@@ -330,14 +330,7 @@
       $('lineupList').addEventListener('click', clubClick);
       $('cardGrid').addEventListener('click', placeCard, true);
       $('playClub').onclick = () => { pick.mode = 'match'; pick.A = 'myclub'; pick.side = 'B'; show('teams'); };
-      let pintDiff = 'normal';
-      $('pintDiff').addEventListener('click', (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        for (const x of $('pintDiff').querySelectorAll('button')) x.classList.toggle('on', x === b);
-        pintDiff = b.dataset.v;
-      });
-      $('pintCpu').onclick = () => ctx.startPint('cpu', pintDiff);
-      $('pintDuo').onclick = () => ctx.startPint('duo');
+      // the pub screen (#pint) is src/pintui.js
       for (const f of inits) f(ctx);
       R.Save.onChange(refresh);
       dressHub();

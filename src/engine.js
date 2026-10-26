@@ -10,7 +10,7 @@
   // jackal / blitz appetite, line speed and discipline (chance of conceding at a ruck)
   const DIFF = {
     easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55, jackal: 0.05, blitz: 0.08, lineSpeed: 0.6, offload: 0.12, kickIQ: 0.4 },
-    normal: { spd: 1.0, tackle: 0.72, intercept: 0.13, turnover: 0.035, react: 0.33, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 1.0, offload: 0.22, kickIQ: 1 },
+    normal: { spd: 1.0, tackle: 0.72, intercept: 0.13, turnover: 0.035, react: 0.40, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 0.9, offload: 0.15, kickIQ: 1 },
     hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82, jackal: 0.26, blitz: 0.5, lineSpeed: 1.45, offload: 0.32, kickIQ: 1.5 },
   };
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
@@ -30,6 +30,8 @@
     slip: 0.08,         // wet pitch: slip rate per second of hard cutting at full speed (scaled by rain intensity)
     stepSlip: 0.02,     // wet pitch: chance a sidestep goes from under the player (scaled by rain intensity)
     contactSpill: 0.025, // wet ball: chance per tackle (x handling factor) that it is jolted loose forward
+    offloadOpen: 2.8,   // an AI offload needs at least this much grass on the receiver to be worth the risk
+    popDist: 7.5,       // the defence must be at least this far away for the quick pop pass off the ruck
   };
   const BUF_KEYS = ['passSmart', 'passUp', 'passDown', 'sidestep', 'fend', 'grubber'];
 
@@ -116,6 +118,9 @@
       this.contact = null;
       this.hitStop = 0;
       this.prompts = [];
+      // play tempo: how the last ruck went (slow ball lets the defence compress; a won kick starts a counter)
+      this.tempo = { team: -1, slow: false };
+      this.counter = null;
       // physics runs at timeScale of real time; the match clock stays real-time
       this.timeScale = o.timeScale || 1;
       this.teamDefs = [o.teams && o.teams[0] || DEFAULT_TEAMS[0], o.teams && o.teams[1] || DEFAULT_TEAMS[1]];
@@ -129,7 +134,7 @@
             id: t * 7 + s, team: t, slot: s, num: s + 1, x: 0, y: 0, vx: 0, vy: 0,
             tx: 0, ty: 0, sprint: false, down: 0, cooldown: 0, dive: 0, stamina: 1,
             ...ratingsFor(lineups[t][s], s), phase: 0, fx: 1, fy: 0, decT: 0, kickCharge: 0, step: 0, stepCd: 0, juke: 0, offloadT: 0,
-            hdx: 0, hdy: 0, svx: 0, svy: 0, fend: 0, fendCd: 0, bind: null,
+            hdx: 0, hdy: 0, svx: 0, svy: 0, fend: 0, fendCd: 0, bind: null, calls: 0,
             off: 0, held: false, maxSt: 1, kickType: '', kickSide: 0,
             st: { tries: 0, tackles: 0, missed: 0, breaks: 0, metres: 0, passes: 0, offloads: 0, turnovers: 0, kicks: 0 },
           });
@@ -279,9 +284,11 @@
       if (!defHuman) {
         const jk = defTeam === 1 ? this.diff.jackal : 0.12;
         const close = this.nearest(this.teamPlayers(defTeam), r, (p) => p.down <= 0);
+        // an isolated carrier (no support in close) invites the counter-ruck
+        const iso = near(r.team, 4) <= 1;
         const u = this.rand();
         if (close && dist(close, r) < 3 && u < jk) { r.def = 'jackal'; r.jackal = close; }
-        else if (near(defTeam, 4) >= 2 && u < jk + 0.06) r.def = 'counter';
+        else if (near(defTeam, 4) >= 2 && u < jk + 0.06 + (iso ? 0.08 : 0)) r.def = 'counter';
       }
       if (!attHuman) {
         const threat = near(defTeam, 3.5) > near(r.team, 3.5);
@@ -530,7 +537,8 @@
         for (let t = 0; t < 2; t++) if ((bx - F.MID) * this.dir(t) > 0) this.stats[t].territory += realDt;
       }
       if (this.passRead) this.passRead.t -= dt;
-      for (const p of this.players) { if (p.cooldown > 0) p.cooldown -= dt; if (p.stepCd > 0) p.stepCd -= dt; if (p.juke > 0) p.juke -= dt; if (p.fend > 0) p.fend -= dt; if (p.fendCd > 0) p.fendCd -= dt; if (p.passAnim > 0) p.passAnim -= dt; if (p.kickAnim > 0) p.kickAnim -= dt; if (p.fromRuck > 0) p.fromRuck -= dt; }
+      if (this.counter && (this.counter.t -= dt) <= 0) this.counter = null;
+      for (const p of this.players) { if (p.cooldown > 0) p.cooldown -= dt; if (p.stepCd > 0) p.stepCd -= dt; if (p.juke > 0) p.juke -= dt; if (p.fend > 0) p.fend -= dt; if (p.fendCd > 0) p.fendCd -= dt; if (p.passAnim > 0) p.passAnim -= dt; if (p.kickAnim > 0) p.kickAnim -= dt; if (p.fromRuck > 0) p.fromRuck -= dt; if (p.calls > 0) p.calls -= dt; }
 
       if (s === 'kickoff') {
         this.idleTargets();
@@ -621,7 +629,9 @@
     }
 
     // attacking shape around the ball: a blind-side winger holding width, an inside support runner on the carrier's
-    // shoulder (the offload option), a flat decoy runner, then the open-side line spreading to the touchline with depth
+    // shoulder (the offload option), a flat decoy runner, then the open-side line spreading to the touchline with depth.
+    // On a clean break the shape collapses into support lines on the carrier's shoulders; a won kick (counter) fans
+    // the runners wider and deeper. The best-placed runner calls for the ball (p.calls) and passers favour him.
     supportTargets(team, c, exclude) {
       // c: {x,y} reference (ball carrier or receiver point)
       const d = this.dir(team);
@@ -630,31 +640,51 @@
       const open = c.y < 35 ? 1 : -1;               // the side with more pitch
       const blindW = open > 0 ? c.y : F.W - c.y;    // metres to the blind-side touchline
       const edge = open > 0 ? F.W - 4 : 4;
-      // order from the blind touchline across to the open one
-      mates.sort((a, b) => (a.y - b.y) * open);
-      const n = mates.length;
       const set = (p, x, y) => {
         p.tx = clamp(x, F.TRY_LO + 0.5, F.TRY_HI - 0.5);
         p.ty = clamp(y, 2.5, 67.5);
         const behind = (c.x - p.x) * d;
         p.sprint = dist(p, { x: p.tx, y: p.ty }) > 6 || behind < 1.5;
       };
+      // clean line break: two runners stay in depth on the carrier's inside and outside shoulder at angles
+      // that keep them in the play (the offload and the wide pass), the rest trail in toward the posts
+      if (c.lbDone) {
+        mates.sort((a, b) => dist(a, c) - dist(b, c));
+        if (mates[0]) set(mates[0], c.x - d * 3.0, c.y - open * 3.2);
+        if (mates[1]) set(mates[1], c.x - d * 5.0, c.y + open * 6.5);
+        for (let k = 2; k < mates.length; k++) set(mates[k], c.x - d * (8 + (k - 2) * 2.5), 35 + (c.y - 35) * 0.3 + (k % 2 ? 3 : -3));
+        for (const p of mates) p.sprint = true;
+        return mates;
+      }
+      // counter-attack off a won kick: spread wider and run onto the ball from depth
+      const ctr = this.counter && this.counter.team === team && this.counter.t > 0;
+      // order from the blind touchline across to the open one
+      mates.sort((a, b) => (a.y - b.y) * open);
+      const n = mates.length;
       let i = 0;
       // blind-side width when there is real space there
       if (blindW > 16 && n >= 5) { set(mates[0], c.x - d * 6, c.y - open * Math.min(blindW - 5, 14)); i = 1; }
       // inside support runner: the offload option, tight on the carrier's inside shoulder
-      if (i < n) { set(mates[i], c.x - d * 2.3, c.y - open * 2.4); i++; }
+      if (i < n) { set(mates[i], c.x - d * (ctr ? 3.0 : 2.3), c.y - open * 2.4); i++; }
       // decoy: a flat hard line just outside the carrier, then the rest spread wider and deeper
       const rest = n - i;
       const span = Math.max(8, Math.abs(edge - c.y) - 2);
-      const gap = clamp(span / Math.max(1, rest), 5.5, 10.5);
+      const gap = ctr ? clamp(span / Math.max(1, rest), 7, 12) : clamp(span / Math.max(1, rest), 5.5, 10.5);
       for (let k = 0; k < rest; k++) {
         const p = mates[i + k];
         const decoy = k === 0 && rest >= 3;
-        const depth = decoy ? 1.4 : 2.6 + k * 1.15;
+        const depth = decoy ? 1.4 : (ctr ? 4.0 : 2.6) + k * 1.15;
         set(p, c.x - d * depth, c.y + open * (decoy ? 4.6 : 4.6 + gap * k));
         if (decoy) p.sprint = true;
       }
+      // the runner with the most grass calls for the ball (passers favour him; the renderer can show it)
+      let caller = null, cs = -1e9;
+      for (const p of mates) {
+        const o = this.nearest(this.teamPlayers(1 - team), p, (q) => q.down <= 0);
+        const sc = (o ? dist(o, p) : 30) + (Math.abs(p.y - c.y) > 8 ? 2 : 0);
+        if (sc > cs) { cs = sc; caller = p; }
+      }
+      if (caller) caller.calls = 0.9;
       return mates;
     }
 
@@ -683,12 +713,15 @@
       const human = this.controlled && this.controlled.team === defTeam && !this.autopilot && !this.humanIdle ? this.controlled : null;
       const cand = defs.filter((p) => p !== human);
       const mult = defTeam === 1 ? this.diff.spd : 1;
+      // slow ball from the last ruck: the defence smells it, rushes up and compresses
+      const slowBall = this.tempo && this.tempo.team === attTeam && this.tempo.slow;
       // rank chasers by how fast they can reach the carrier
       const eta = new Map(cand.map((p) => [p, this.intercept(p, c, cv, SPRINT_SPEED * p.spd * mult).t + (((p.x - c.x) * d < 0) ? 0.6 : 0)]));
       cand.sort((a, b) => eta.get(a) - eta.get(b));
       const rushers = [];
       if (cand[0]) rushers.push(cand[0]);
       if (cand[1] && dist(cand[1], c) < 10 && !(human && dist(human, c) < 4)) rushers.push(cand[1]);
+      if (slowBall && cand[2] && dist(cand[2], c) < 7) rushers.push(cand[2]); // an extra man over the ball
       rushers.forEach((r, i) => {
         const dd = dist(r, c);
         if (dd < 2.5) {
@@ -703,13 +736,18 @@
         r.sprint = true;
       });
       let markers = cand.filter((p) => !rushers.includes(p));
-      // sweeper: the defender best placed to cover deep, while there is room behind the line
+      // cover: on a clean break the deepest marker tracks the carrier's run line instead of holding a static spot
       const toLine = Math.abs(this.attackLine(attTeam) - c.x);
-      if (toLine > 18 && markers.length > 2) {
-        const spot = { x: c.x + d * Math.min(14, toLine - 4), y: c.y * 0.6 + 35 * 0.4 };
+      const brk = c.lbDone === true;
+      if (markers.length > 1 && (brk || toLine > 18)) {
+        let spot;
+        if (brk) {
+          const post = 35 + (c.y - 35) * 0.35; // the run bends toward the posts
+          spot = { x: c.x + cv.x * 1.1 + d * 1.5, y: c.y + cv.y * 1.1 + (post - c.y) * 0.3 };
+        } else spot = { x: c.x + d * Math.min(14, toLine - 4), y: c.y * 0.6 + 35 * 0.4 };
         const sw = this.nearest(markers, spot);
-        sw.tx = spot.x; sw.ty = spot.y;
-        sw.sprint = dist(sw, spot) > 6;
+        sw.tx = clamp(spot.x, -2, F.L + 2); sw.ty = clamp(spot.y, 0, F.W);
+        sw.sprint = true;
         markers = markers.filter((p) => p !== sw);
       }
       const atts = this.teamPlayers(attTeam).filter((p) => p !== c && p !== this.ball.carrier && p.down <= 0);
@@ -718,7 +756,10 @@
       // drift: hold a line and slide out with the ball, showing the attack the touchline;
       // blitz: rush up flat and fast on your man to smother the play before it gets wide
       const blitz = this.defStyle[defTeam] === 'blitz';
-      const ls = (defTeam === 1 ? this.diff.lineSpeed : 1) * (blitz ? 1.9 : 1) * TUNE.lineStep;
+      const ls = (defTeam === 1 ? this.diff.lineSpeed : 1) * (blitz ? 1.9 : 1) * (slowBall ? 1.35 : 1) * TUNE.lineStep;
+      // overlap: more attackers than defenders out wide — slide, don't rush, keep the last man home
+      const overlap = atts.length > ms.length;
+      const widest = atts.length && Math.abs(atts[atts.length - 1].y - c.y) >= Math.abs(atts[0].y - c.y) ? atts[atts.length - 1] : atts[0];
       ms.forEach((m, i) => {
         const a = atts[Math.min(atts.length - 1, Math.round((i * (atts.length - 1)) / Math.max(1, ms.length - 1)))] || c;
         // hold a line just goal-side of the carrier, drifting toward the ball the closer the carrier gets
@@ -730,10 +771,13 @@
         if (ahead > 2 && (tx - m.x) * d > 0) tx = m.x - d * Math.min(ls, (ahead - 2) * 0.5);
         const lat = Math.abs(a.y - c.y);
         const pull = blitz ? 0.1 : clamp(0.32 - lat / 40, 0.08, 0.32);
+        // a decoy running a hard flat line holds his marker: no drifting off a man at full tilt
+        const hold = !blitz && a.sprint && lat > 3 ? 0.45 : 1;
         m.tx = tx;
+        if (overlap && a === widest && ms.length > 1) m.tx -= d * 2.0; // the last man slides and stays home
         // drift shades the attacker's outside shoulder
         const out = Math.sign(a.y - c.y) || 0;
-        m.ty = a.y + (c.y - a.y) * pull + (blitz ? -out * 0.4 : out * 0.7);
+        m.ty = a.y + (c.y - a.y) * pull * hold + (blitz ? -out * 0.4 : out * 0.7 * (overlap ? 1.6 : 1));
         const offside = (m.x - c.x) * d < 0; // on the wrong side of the ball
         m.sprint = offside || dist(m, { x: m.tx, y: m.ty }) > 6 || (blitz && ahead > 3 && dist(m, c) < 16);
       });
@@ -1077,6 +1121,14 @@
       p.kickCharge = 0; p.kickArmed = false; p.lbDone = false; p.kickType = ''; p.held = false;
       p.fromRuck = how === 'ruck' ? 1.2 : 0;
       if (p.team === 0) this.setControlled(p);
+      if (prevTeam !== p.team) {
+        this.tempo = { team: -1, slow: false };
+        // a won kick is a counter-attack start: the runners fan out wide and go from depth
+        if (kt && (how === 'catch' || how === 'pickup') && this.state === 'play') {
+          this.counter = { team: p.team, t: 4 };
+          this.ev('counter', { team: p.team, name: p.name });
+        }
+      }
       if (prevTeam !== p.team || how === 'kickoff') this.ev('possession', { team: p.team });
       if (how === 'intercept' || (prevTeam !== p.team && how === 'pickup')) p.st.turnovers++;
       if (how === 'intercept') { this.stats[p.team].turnovers++; this.bump(p.team, 0.2); this.ev('popup', { text: 'INTERCEPT!', team: p.team }); this.ev('cheer', { team: p.team }); this.ev('intercept', { team: p.team, name: p.name }); }
@@ -1116,8 +1168,9 @@
           lane = Math.min(lane, Math.hypot(p.x + vx * u - o.x, p.y + vy * u - o.y));
         }
         let score;
-        if (mode === 'side') score = -dd * 0.6 + Math.min(open, 6) * 0.35;
-        else score = Math.min(open, 10) - dd * 0.18 - Math.max(0, fwd) * 0.5 - (lane < 2 ? (mode === 'side' ? 3 : 12) : 0);
+        const call = t.calls > 0 ? 1.2 : 0; // a runner calling for the ball is the preferred option
+        if (mode === 'side') score = -dd * 0.6 + Math.min(open, 6) * 0.35 + call;
+        else score = Math.min(open, 10) - dd * 0.18 - Math.max(0, fwd) * 0.5 - (lane < 2 ? (mode === 'side' ? 3 : 12) : 0) + call;
         if (score > bs) { bs = score; best = t; best._open = open; best._lane = lane; }
       }
       return best;
@@ -1177,6 +1230,28 @@
       const err = (1.2 - p.kic / 100) * (type === 'grubber' ? 1.5 : 2.5) * (1 + 0.4 * this.wetK);
       k.tx += (this.rand() - 0.5) * err; k.ty += (this.rand() - 0.5) * err;
       this.kickTo(p, k.tx, k.ty, k.t, type, k.z0);
+    }
+
+    // find the landing space for an attacking kick: the grass furthest from every defender, just behind the line.
+    // Returns null when nothing clears TUNE.offloadOpen of grass — never kick into hands
+    kickSpace(c, opps, range) {
+      const d = this.dir(c.team);
+      let best = null, bs = TUNE.offloadOpen;
+      for (let k = -6; k <= 6; k++) {
+        const ty = clamp(c.y + k * 2.5, 3, 67);
+        const tx = clamp(c.x + d * range, F.TRY_LO + 2, F.TRY_HI - 2); // keep it in the field of play
+        let dm = 30;
+        for (const o of opps) dm = Math.min(dm, Math.hypot(o.x - tx, o.y - ty));
+        const s = dm - Math.abs(k) * 0.3;
+        if (s > bs) { bs = s; best = { tx, ty, open: dm }; }
+      }
+      return best;
+    }
+
+    // kick at a chosen spot of grass, with the kicker's error on top
+    kickToSpot(p, spot, type) {
+      const err = (1.2 - p.kic / 100) * (type === 'grubber' ? 1.5 : 2.5) * (1 + 0.4 * this.wetK);
+      this.kickTo(p, spot.tx + (this.rand() - 0.5) * err, spot.ty + (this.rand() - 0.5) * err, type === 'grubber' ? 0.35 : 1.05, type, type === 'grubber' ? 0.3 : 0.8);
     }
 
     kickTo(p, tx, ty, t, type, z0 = 0.8) {
@@ -1317,9 +1392,18 @@
       const aiOff = ct.aiOff >= 0 && ct.t >= ct.aiOff && !ct.gang;
       if ((humanOff || aiOff) && !ct.tried) {
         ct.tried = true;
-        const mate = this.nearest(this.teamPlayers(c.team), c, (q) => q !== c && !q.held && q.down <= 0 && dist(q, c) < 4.6 && (q.x - c.x) * d < 0.6);
+        // the genuinely better-positioned supporter: the most grass, not the nearest body
+        let mate = null, best = -1e9;
+        for (const q of this.teamPlayers(c.team)) {
+          if (q === c || q.held || q.down > 0 || dist(q, c) > 5.5 || (q.x - c.x) * d > 0.6) continue;
+          const o = this.nearest(this.teamPlayers(1 - c.team), q, (z) => z.down <= 0);
+          const sc = (o ? dist(o, q) : 30) - dist(q, c) * 0.2;
+          if (sc > best) { best = sc; mate = q; }
+        }
         if (!mate) { if (humanOff) this.ev('popup', { text: 'NO SUPPORT FOR THE OFFLOAD', team: c.team }); }
-        else {
+        else if (!humanOff && best < TUNE.offloadOpen) {
+          // nobody better placed: hold the ball, take the tackle and set the recycle
+        } else {
           // timing: arms free early in the tackle, pinned once it bites or a second tackler arrives
           const free = ct.t < ct.offT ? 1 - (ct.t / ct.offT) * 0.35 : 0.3;
           const prob = clamp(free * (ct.gang ? 0.45 : 1) * (0.88 + (c.han - 75) * 0.006) * (ct.dominant ? 0.6 : 1) - this.slick(c, 0.2), 0.1, 0.95);
@@ -1440,10 +1524,16 @@
         const ahead = opps.filter((o) => (o.x - c.x) * d > 0);
         const deep = ahead.some((o) => (o.x - c.x) * d > 12);
         const flat = ahead.filter((o) => (o.x - c.x) * d < 7).length;
-        // chip over a flat rushing line with nobody at the back
-        if (!deep && flat >= 2 && nd < 7 && nd > 2.5 && this.rand() < 0.05 * iq) { this.kick(c, 0.35 + this.rand() * 0.3, 0, 'chip'); return; }
-        // grubber in behind a stacked defence close to the line
-        if (toTry < 22 && flat >= 3 && nd < 8 && this.rand() < 0.035 * iq) { this.kick(c, 0.5, (this.rand() - 0.5) * 0.6, 'grubber'); return; }
+        // chip over a flat rushing line with nobody at the back — landed in the gap, not in hands
+        if (!deep && flat >= 2 && nd < 7 && nd > 2.5 && this.rand() < 0.05 * iq) {
+          const spot = this.kickSpace(c, opps, 8 + this.rand() * 4);
+          if (spot) { this.kickToSpot(c, spot, 'chip'); return; }
+        }
+        // grubber in behind a stacked defence close to the line, into the space behind it
+        if (toTry < 22 && flat >= 3 && nd < 8 && this.rand() < 0.035 * iq) {
+          const spot = this.kickSpace(c, opps, clamp(toTry - 6, 8, 18));
+          if (spot) { this.kickToSpot(c, spot, 'grubber'); return; }
+        }
         // cross-field kick to an unmarked winger on the far side
         const far = this.teamPlayers(c.team).find((m) => m !== c && Math.abs(m.y - c.y) > 24 && (m.y < 10 || m.y > 60) && !opps.some((o) => dist(o, m) < 9));
         if (far && toTry < 40 && this.rand() < 0.04 * iq) { this.kick(c, 0.6 + this.rand() * 0.3, 0, 'cross', far.y < 35 ? -1 : 1); return; }
@@ -1514,11 +1604,16 @@
       r.commit = defCommit;
       this.setPieceMove(dt, inp, r.team, r.x, defCommit);
       const shReady = dist(r.sh, { x: r.x - d, y: r.y }) < 2.2;
-      const wait = r.att === 'quick' ? 0.45 : r.att === 'secure' ? 1.1 : 0.85;
+      // ball speed scales with support numbers: bodies in close = quick ball, a lone half-back = slow ball,
+      // and defenders over the ball slow the recycle. Slow ball lets the defence step up and compress.
+      const near = (team) => this.players.filter((p) => p.team === team && !p.off && p !== r.tackled && p.down <= 0 && dist(p, r) < 3.5).length;
+      const na = near(r.team), nd = near(1 - r.team);
+      const base = r.att === 'quick' ? 0.45 : r.att === 'secure' ? 1.1 : 0.85;
+      const wait = clamp(base - 0.15 * clamp(na - 1, 0, 2) + (na === 0 ? 0.35 : 0) + 0.08 * Math.max(0, nd - na), 0.3, 2.2);
+      r.slow = wait >= base + 0.15;
+      r.fast = wait <= base - 0.12;
       if ((this.stateT > wait && shReady) || this.stateT > 3.0) {
         if (this.timeUp && this.clock > this.periodLen() + 25) { this.endHalf(); return; }
-        const near = (team) => this.players.filter((p) => p.team === team && !p.off && p !== r.tackled && p.down <= 0 && dist(p, r) < 3.5).length;
-        const na = near(r.team), nd = near(1 - r.team);
         const defTeam = 1 - r.team;
         let receiver = r.sh;
         const pen = this.rand();
@@ -1529,7 +1624,7 @@
           this.concede(toAtt ? defTeam : r.team, toAtt ? 'OFFSIDE' : 'HOLDING ON', r.x, r.y, culprit);
           return;
         }
-        // passive steal chance (opponents' skill), then the active contest
+        // passive steal chance (opponents' skill, and an isolated ball carrier), then the active contest
         const sec = r.att === 'secure' ? 0.4 : r.att === 'quick' ? 1.4 : 1;
         let steal = clamp((r.team === 0 ? this.diff.turnover : 0.035) * 0.6 + 0.02 * Math.max(0, nd - na), 0, 0.1) * sec;
         let how = 'TURNOVER!';
@@ -1563,8 +1658,19 @@
         }
         this.state = 'play';
         this.stateT = 0;
+        this.tempo = { team: r.team, slow: !!r.slow };
         this.giveBall(receiver, 'ruck');
+        // quick recycle: with fast ball and a scattered defence the half-back sweeps it off the floor to the first man
+        if (r.fast && !this.isHuman(receiver) && this.state === 'play') this.ruckPop(receiver);
       }
+    }
+
+    // the pop pass off the top of a fast ruck: only when the defence is nowhere near the half-back
+    ruckPop(sh) {
+      const opp = this.nearest(this.teamPlayers(1 - sh.team), sh, (o) => o.down <= 0);
+      if (opp && dist(opp, sh) < TUNE.popDist) return;
+      const r = this.pickReceiver(sh, 0, 'ai');
+      if (r && r._lane >= 2 && r._open > 4.5) this.pass(sh, r);
     }
 
     restartUpdate(dt, inp) {

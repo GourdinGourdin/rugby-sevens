@@ -269,12 +269,22 @@
 
   UI.init({ audio, startMatch, startPint });
 
+  // gamepad rumble, where the browser supports it
+  function rumble(strength, ms) {
+    try {
+      const gp = navigator.getGamepads && Array.from(navigator.getGamepads()).find((g) => g && g.vibrationActuator);
+      if (gp) gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: strength * 0.6 });
+    } catch (e) { /* no rumble */ }
+  }
+
   // ---------- events → sound/popups ----------
   function handleEvents() {
     for (const e of game.drainEvents()) {
       if (mode !== 'game') continue;
       if (e.type === 'popup') renderer.popup(e.text, e.team, e.big);
-      if (e.type === 'tackle' && e.big && !game.autopilot) slowmo = 0.32;
+      if (e.type === 'tackle' && e.big && !game.autopilot) { slowmo = 0.32; rumble(0.8, 220); }
+      if (e.type === 'tackle' && !e.big && !game.autopilot) rumble(0.35, 90);
+      if (e.type === 'try' && !game.autopilot) rumble(e.team === 0 ? 0.6 : 0.3, 400);
       if (e.type === 'tackle') { renderer.shake = e.big ? 0.8 : 0.4; renderer.burst(e.x, e.y, 10, '#c9b48a'); }
       if (e.type === 'try') { renderer.shake = 1; renderer.burst(e.x, e.y, 40, game.teamDefs[e.team].colors.primary); }
       if (e.type === 'break') renderer.burst(e.x, e.y, 6, '#ffffff');

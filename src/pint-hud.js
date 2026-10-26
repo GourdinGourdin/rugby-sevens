@@ -32,7 +32,7 @@
 .pq-p1 .pq-id { flex-direction:row-reverse; text-align:right; }
 .pq-av { flex:0 0 38px; height:38px; border-radius:12px; display:grid; place-items:center; font:400 24px/1 var(--disp); color:var(--ink); background: linear-gradient(160deg, var(--ivory), var(--pc)); box-shadow: inset 0 -3px 0 rgba(0,0,0,.18); }
 .pq-who { min-width:0; flex:1; }
-.pq-name { font:400 26px/0.95 var(--disp); letter-spacing:1.2px; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pq-name { font:400 26px/1.08 var(--disp); padding-top:2px; letter-spacing:1.2px; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pq-nick { font-size:10.5px; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pq-pips { display:flex; gap:6px; }
 .pq-pips i { width:16px; height:16px; border-radius:50%; border:2px solid rgba(232,182,76,.55); transition: .3s; }
@@ -116,6 +116,23 @@
 .pq-sglasses i { width:16px; height:20px; border-radius:2px 2px 5px 5px; border:2px solid rgba(244,239,230,.4); background: linear-gradient(180deg, transparent 25%, #C2401E 25%); }
 .pq-sglasses i.done { background:none; opacity:.35; transform: rotate(180deg); }
 .pq-sglasses i.perfect { border-color: var(--gold); } .pq-sglasses i.good { border-color: var(--cobalt); } .pq-sglasses i.near, .pq-sglasses i.miss { border-color: var(--red); }
+
+/* combo heat on the rhythm module, judgement pop */
+.pq-mod { --heat: rgba(232,182,76,0); }
+.pq-mod.t1 { border-color: rgba(232,182,76,.35); }
+.pq-mod.t2 { border-color: rgba(232,182,76,.6); box-shadow: 0 14px 40px rgba(0,0,0,.45), 0 0 26px rgba(232,182,76,.22); }
+.pq-mod.t3 { border-color: var(--gold2); animation: pqHeat .45s infinite alternate; }
+@keyframes pqHeat { from { box-shadow: 0 14px 40px rgba(0,0,0,.45), 0 0 22px rgba(232,182,76,.3); } to { box-shadow: 0 14px 40px rgba(0,0,0,.45), 0 0 44px rgba(232,182,76,.55); } }
+.pq-judge.pop { animation: pqPop .22s cubic-bezier(.2,1.6,.4,1); }
+.pq-judge.perfect.pop { animation: pqPopBig .26s cubic-bezier(.2,1.8,.4,1); }
+@keyframes pqPop { from { transform: scale(1.35); } }
+@keyframes pqPopBig { from { transform: scale(1.6); filter: brightness(1.6); } }
+.pq-edge { position:absolute; top:0; bottom:0; width:38%; opacity:0; transition: opacity .3s; pointer-events:none; }
+.pq-edge.e0 { left:0; background: radial-gradient(120% 70% at 0% 50%, rgba(232,182,76,.34), transparent 60%); }
+.pq-edge.e1 { right:0; background: radial-gradient(120% 70% at 100% 50%, rgba(232,182,76,.34), transparent 60%); }
+.pq-edge.on { opacity:1; animation: pqEdge .5s infinite alternate; }
+@keyframes pqEdge { from { filter: brightness(.7); } to { filter: brightness(1.25); } }
+.pq-hud.calm .pq-edge { opacity:0 !important; }
 
 /* ---- centre words, callouts, chants, bubbles ---- */
 .pq-big { position:absolute; left:50%; top:44%; font:400 clamp(96px, 17vw, 240px)/1 var(--disp); letter-spacing:4px; color:var(--ivory); white-space:nowrap; opacity:0; text-shadow: 0 10px 50px rgba(0,0,0,.7); }
@@ -226,6 +243,9 @@
 .pq-achs { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin: 0 0 12px; }
 .pq-achs span { font-size:12px; font-weight:700; padding:6px 10px; border-radius:10px; color: var(--ink); background: linear-gradient(180deg, var(--gold2), var(--gold)); }
 .pq-unlock { margin: 0 0 12px; font-weight:700; color: #BFD0FF; }
+.pq-quote { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--gold); border-radius: 0 10px 10px 0; background: rgba(232,182,76,.07); font: italic 600 14px/1.4 var(--body); color: var(--ivory); }
+.pq-quote small { display:block; font: 800 10px var(--body); font-style: normal; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
+.pq-h.red + .pq-quote { border-left-color: var(--red); background: rgba(229,72,77,.08); }
 .pq-actions { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:4px; }
 .pq-act { pointer-events:auto; cursor:pointer; font: 400 20px/1 var(--disp); letter-spacing:1.5px; padding:11px 18px 9px; border-radius:12px; border:1px solid var(--line); color: var(--ivory); background: rgba(244,239,230,.06); }
 .pq-act.pri { color: var(--ink); border-color: transparent; background: linear-gradient(180deg, var(--gold2), var(--gold)); box-shadow: 0 10px 26px rgba(232,182,76,.25); }
@@ -319,6 +339,7 @@
         </div>`;
       el.innerHTML = `
         <div class="pq-top">${plate(0)}<div class="pq-center pq-glass"><div class="pq-round"></div><div class="pq-drink"></div><div class="pq-score"><b class="s0">0</b><span>–</span><b class="s1">0</b></div><div class="pq-clock"></div></div>${plate(1)}</div>
+        <div class="pq-edge e0"></div><div class="pq-edge e1"></div>
         ${mod(0)}${mod(1)}
         <div class="pq-big"></div>
         <div class="pq-call c0"></div><div class="pq-call c1"></div>
@@ -346,7 +367,7 @@
             sg: Array.from(c.querySelectorAll('.pq-sglasses i')), trailN: 0, flashT: 9, flashCol: '#fff', lastJ: '' };
         }),
         round: q('.pq-round'), drink: q('.pq-drink'), s0: q('.s0'), s1: q('.s1'), clock: q('.pq-clock'),
-        big: q('.pq-big'), calls: [q('.pq-call.c0'), q('.pq-call.c1')], chant: q('.pq-chant'), bubbles: [q('.pq-bubble.b0'), q('.pq-bubble.b1')],
+        big: q('.pq-big'), edges: [q('.pq-edge.e0'), q('.pq-edge.e1')], calls: [q('.pq-call.c0'), q('.pq-call.c1')], chant: q('.pq-chant'), bubbles: [q('.pq-bubble.b0'), q('.pq-bubble.b1')],
         hint: q('.pq-hint'), panel: q('.pq-panel'), toast: q('.pq-toast'), x: q('.pq-x'),
       };
       this.el.x.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:12px;';
@@ -387,6 +408,7 @@
       const m = this.el.mods[i];
       const txt = { perfect: 'PARFAIT', good: 'BIEN', miss: 'RATÉ', start: 'GO !', resume: 'REPRISE', near: 'ÇA PIQUE', glou: 'GLOUGLOU' }[j] || '';
       m.judge.textContent = txt; m.judge.className = 'pq-judge ' + j;
+      void m.judge.offsetWidth; m.judge.classList.add('pop'); // restart the pop
       m.flashT = 0; m.flashCol = j === 'perfect' ? '#F5D58A' : j === 'good' ? '#7FA6FF' : j === 'miss' || j === 'near' ? '#E5484D' : '#F4EFE6';
       if (j === 'perfect' || j === 'good' || j === 'miss') {
         const n = m.trail.length;
@@ -446,6 +468,9 @@
         // combo
         const tier = p.combo >= T.combo[2] ? 3 : p.combo >= T.combo[1] ? 2 : p.combo >= T.combo[0] ? 1 : 0;
         const cc = 'pq-combo t' + tier + (p.combo ? '' : ' zero');
+        const heat = vm.phase === 'drinking' && !vm.shots ? tier : 0;
+        if (m.heat !== heat) { m.heat = heat; for (let k = 1; k <= 3; k++) m.c.classList.toggle('t' + k, heat === k); }
+        e.edges[i].classList.toggle('on', !!p.cul && vm.phase === 'drinking' && !p.done);
         if (m.combo.className !== cc) m.combo.className = cc;
         if (m.cnum.textContent !== String(p.combo)) { m.cnum.textContent = p.combo; m.cnum.style.transform = 'scale(1.18)'; } else m.cnum.style.transform = '';
         const mul = '×' + (tier ? T.comboMul[tier - 1] : 1).toFixed(2);
@@ -522,7 +547,10 @@
         be.className = 'pq-bubble b' + i + ' ' + b.cls;
         be.style.opacity = (1 - smooth((b.t - b.dur + 0.3) / 0.3)).toFixed(3);
         const rise = b.cls.includes('talk') ? 0 : b.t * 26;
-        be.style.transform = `translate(${pos[0].toFixed(1)}px,${(pos[1] - rise).toFixed(1)}px) translate(-50%,-100%) scale(${(0.6 + 0.4 * smooth(b.t * 8)).toFixed(3)})`;
+        // keep the bubble on screen when the head is close to the top (close-ups) or the edges
+        const bh = be.offsetHeight || 40, bw = be.offsetWidth || 120, W = this.root.clientWidth || 800;
+        const y = Math.max(pos[1] - rise, bh + 12), x = clamp(pos[0], bw / 2 + 10, W - bw / 2 - 10);
+        be.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${(0.6 + 0.4 * smooth(b.t * 8)).toFixed(3)})`;
       }
       // achievement toasts, one at a time
       if (this.toastCur) {

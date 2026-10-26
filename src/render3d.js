@@ -2413,10 +2413,15 @@
       ctx.translate(this.touchUI ? 10 : 18, this.touchUI ? 10 : 18); ctx.scale(sc, sc);
       const H = 40, poss = g.possessionTeam();
       let x = 0;
-      // logo block
-      ctx.fillStyle = GOLD; slant(ctx, x, 0, 46, H, 6); ctx.fill();
-      ctx.fillStyle = '#0b1530'; ctx.font = `400 30px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('7s', x + 23, H / 2 + 2);
+      // logo block: the SEVENS mark (volt ball, italic 7) on ink
+      ctx.fillStyle = '#0a0d14'; slant(ctx, x, 0, 46, H, 6); ctx.fill();
+      ctx.save(); ctx.translate(x + 24, H / 2); ctx.rotate(-36 * DEG);
+      ctx.beginPath(); ctx.ellipse(0, 0, 17, 10.5, 0, 0, Math.PI * 2); ctx.fillStyle = '#c8ff2e'; ctx.fill(); ctx.clip();
+      ctx.rotate(36 * DEG); ctx.fillStyle = '#0a0d14';
+      ctx.beginPath(); ctx.moveTo(-15, -11); ctx.lineTo(16, -11); ctx.lineTo(13, -6); ctx.lineTo(-10, -6); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(10, -6); ctx.lineTo(16, -6); ctx.lineTo(3, 18); ctx.lineTo(-3, 18); ctx.fill();
+      ctx.restore();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       x += 50;
       const team = (t, k) => {
         // colour chip, name, score
@@ -2442,7 +2447,7 @@
       ctx.fillStyle = g.timeUp ? '#c8202a' : 'rgba(20,28,48,0.95)'; slant(ctx, x, 0, 92, H, 6); ctx.fill();
       ctx.fillStyle = '#ffffff'; ctx.font = `400 28px ${DISPLAY}`; ctx.textAlign = 'center';
       ctx.fillText(`${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, x + 38, H / 2 + 2);
-      ctx.font = `800 10px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : GOLD;
+      ctx.font = `800 10px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : '#c8ff2e';
       ctx.fillText(g.timeUp ? 'TIME' : g.half === 1 ? '1H' : '2H', x + 76, H / 2 + 1);
       x += 96;
       // attack direction strip under the bug

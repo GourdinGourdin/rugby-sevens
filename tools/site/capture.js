@@ -40,7 +40,7 @@ const sleep = (p, ms) => p.waitForTimeout(ms);
   await p.close();
   }
   // matches: broadcast day, close camera at dusk, night
-  for (const [name, cam, tod, t] of [['match-day.jpg', 'broadcast', 'day', 9], ['match-close.jpg', 'close', 'dusk', 14], ['match-night.jpg', 'broadcast', 'night', 22]]) {
+  for (const [name, cam, tod, t] of [['match-day.jpg', 'broadcast', 'day', 9], ['match-close.jpg', 'close', 'dusk', 14], ['match-night.jpg', 'broadcast', 'night', 8]].filter((x) => !process.env.SHOTS || process.env.SHOTS.split(',').includes(x[0]))) {
     p = await page();
     await p.evaluate(([cam, tod]) => { const T = Rugby.ALL_TEAMS; __rugby.startMatch(T[0], T[3], {}); try { __rugby.closeIntro(); } catch (e) {} document.getElementById('help').classList.add('hidden'); __rugby.renderer.setOptions({ camera: cam }); __rugby.renderer.setTimeOfDay(tod); }, [cam, tod]);
     await sleep(p, 800);
@@ -50,11 +50,13 @@ const sleep = (p, ms) => p.waitForTimeout(ms);
     await p.close();
   }
   // pint duel
+  if (!process.env.SHOTS || process.env.SHOTS.includes('pint')) {
   p = await page();
   await p.evaluate(() => document.querySelector('.tile-pint').click()); await sleep(p, 500);
   await p.evaluate(() => document.getElementById('pintCpu').click()); await sleep(p, 2500);
   await p.evaluate(() => { __pint.step(3, [1, 1]); __pint.step(2.2, [1, 1]); }); await sleep(p, 600);
   await save(p, 'pint.jpg', { animations: 'disabled' });
+  }
   await b.close();
   console.log('done');
 })();

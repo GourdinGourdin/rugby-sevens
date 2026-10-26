@@ -1869,29 +1869,35 @@
       this.crowdU = {
         uT: { value: 0 }, uE: { value: 0.1 }, uWave: { value: 99 }, uAtlas: { value: atlas || this.crowdAtlas() }, uReal: { value: atlas ? 1 : 0 }, uLight: { value: new THREE.Color(1, 1, 1) },
         uSkinA: { value: lin('#f1c9a5') }, uSkinB: { value: lin('#5a3522') },
+        // excitement is local: uHot/uHotE light up the rows near where the try was scored, uPocket/uPocketE the travelling support's section
+        uHot: { value: 0 }, uHotE: { value: 0 }, uPocket: { value: 0 }, uPocketE: { value: 0 },
       };
       mesh.material = new THREE.ShaderMaterial({
         uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), fog: true,
         vertexShader: [
-          'attribute float aSeed; uniform float uT, uE, uWave; varying vec2 vUv; varying vec3 vShirt; varying float vSeed, vCell, vShade;',
+          'attribute float aSeed; uniform float uT, uE, uWave, uHot, uHotE, uPocket, uPocketE; varying vec2 vUv; varying vec3 vShirt; varying float vSeed, vCell, vShade;',
           '#include <fog_pars_vertex>',
           'void main() {',
           '  vUv = uv; vSeed = aSeed;',
           '  #ifdef USE_INSTANCING_COLOR', '  vShirt = instanceColor;', '  #else', '  vShirt = vec3(1.0);', '  #endif',
-          // the Mexican wave: a standing band sweeping round the bowl for a few seconds after a try
           '  vec2 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;',
+          '  float ang = atan(ip.x - 60.0, ip.y - 35.0);',
+          // the Mexican wave: a standing band sweeping round the bowl for a few seconds after a try
           '  float waveUp = 0.0;',
           '  if (uWave < 7.0) {',
-          '    float ang = atan(ip.x - 60.0, ip.y - 35.0);',
           '    float front = mod(uWave * 1.15, 6.2831853) - 3.14159265;',
           '    float dd = abs(ang - front); dd = min(dd, 6.2831853 - dd);',
           '    waveUp = (1.0 - smoothstep(0.12, 0.55, dd)) * max(0.0, 1.0 - uWave / 7.0);',
           '  }',
-          '  float up = max(step(fract(aSeed * 7.13), uE * 1.15 - 0.05), waveUp);',
+          // excitement is local: the rows near the try jump hardest; when the away side scores only their pocket is up and the bowl stays seated
+          '  float dh = abs(ang - uHot); dh = min(dh, 6.2831853 - dh);',
+          '  float dp = abs(ang - uPocket); dp = min(dp, 6.2831853 - dp);',
+          '  float e = max(max(uE, uHotE * (1.0 - smoothstep(0.35, 1.1, dh))), uPocketE * (1.0 - smoothstep(0.2, 0.48, dp)));',
+          '  float up = max(step(fract(aSeed * 7.13), e * 1.15 - 0.05), waveUp);',
           '  vCell = floor(fract(aSeed * 3.71) * 4.0) + up * 4.0;',
           '  vec3 p = position; float ph = aSeed * 40.0;',
-          '  p.y += max(0.0, sin(uT * (7.0 + aSeed * 3.0) + ph)) * uE * 0.32 * up + sin(uT * 1.3 + ph) * (0.008 + 0.02 * uE) + waveUp * 0.3;',
-          '  p.x += sin(uT * 0.8 + ph) * (0.02 + 0.03 * uE);',
+          '  p.y += max(0.0, sin(uT * (7.0 + aSeed * 3.0) + ph)) * e * 0.32 * up + sin(uT * 1.3 + ph) * (0.008 + 0.02 * e) + waveUp * 0.3;',
+          '  p.x += sin(uT * 0.8 + ph) * (0.02 + 0.03 * e);',
           '  vShade = 0.85 + 0.3 * fract(aSeed * 17.3);',
           '  vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(p, 1.0);',
           '  gl_Position = projectionMatrix * mvPosition;',
@@ -1945,13 +1951,17 @@
       flags.material = new THREE.ShaderMaterial({
         uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]), fog: true, side: THREE.DoubleSide,
         vertexShader: [
-          'attribute float aSeed; uniform float uT, uE; varying vec2 vUv; varying vec3 vCol; varying float vS;',
+          'attribute float aSeed; uniform float uT, uE, uPocket, uPocketE; varying vec2 vUv; varying vec3 vCol; varying float vS;',
           '#include <fog_pars_vertex>',
           'void main() {',
           '  vUv = uv; vS = aSeed;',
           '  #ifdef USE_INSTANCING_COLOR', '  vCol = instanceColor;', '  #else', '  vCol = vec3(1.0);', '  #endif',
-          '  vec3 p = position; float t = uT * (3.0 + uE * 4.0) + aSeed * 20.0;',
-          '  float sw = sin(t * 0.5) * (0.5 + uE * 0.5);',
+          // the travelling support's flags keep waving when only their pocket is up
+          '  vec2 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;',
+          '  float dp = abs(atan(ip.x - 60.0, ip.y - 35.0) - uPocket); dp = min(dp, 6.2831853 - dp);',
+          '  float e = max(uE, uPocketE * (1.0 - smoothstep(0.2, 0.48, dp)));',
+          '  vec3 p = position; float t = uT * (3.0 + e * 4.0) + aSeed * 20.0;',
+          '  float sw = sin(t * 0.5) * (0.5 + e * 0.5);',
           '  p = vec3(p.x * cos(sw), p.y + p.x * sin(sw) * 0.4, p.z + p.x * sin(sw));',
           '  p.z += sin(uv.x * 5.0 - t * 2.0) * 0.18 * uv.x;',
           '  vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(p, 1.0);',
@@ -1974,7 +1984,7 @@
         ].join('\n'),
       });
       this.flagCol2 = { value: new THREE.Color(1, 1, 1) };
-      Object.assign(flags.material.uniforms, { uT: this.crowdU.uT, uE: this.crowdU.uE, uLight: this.crowdU.uLight, uCol2: this.flagCol2 });
+      Object.assign(flags.material.uniforms, { uT: this.crowdU.uT, uE: this.crowdU.uE, uLight: this.crowdU.uLight, uCol2: this.flagCol2, uPocket: this.crowdU.uPocket, uPocketE: this.crowdU.uPocketE });
       flags.frustumCulled = false;
       this.scene.add(flags);
       this.flags = flags;
@@ -2267,6 +2277,7 @@
       const inRuck = g.state === 'ruck' && g.ruck && p.down <= 0 && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
       const scrum = p.bind === 'scrum' && g.state === 'restart', lineout = p.bind === 'lineout' && g.state === 'restart';
       const celebrate = g.state === 'try' && g.tryInfo && p.team === g.tryInfo.team && p.down <= 0 && Math.hypot(p.x - g.tryInfo.scorer.x, p.y - g.tryInfo.scorer.y) < 5;
+      const tr = g.state === 'try' ? g.tryInfo : null;
       const jackal = g.state === 'ruck' && g.ruck && g.ruck.def === 'jackal' && g.ruck.jackal === p && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 1.8;
       const carrying = b.carrier === p;
       // a dive that has just become a tackle reads as a dive tackle: latch it briefly after the feet leave
@@ -2333,7 +2344,7 @@
       if (!mode) {
         // idle life: a quick blink every few seconds (offset per player) and the resting smile
         const blink = ((this.time + (r.blinkOff || 0)) % 4.1) < 0.09 ? 1 : 0;
-        a.express({ open: p.sprint && r.vis > 5 ? 0.25 : 0, blink, smile: r.restSmile || 0 });
+        a.express({ open: p.sprint && r.vis > 5 ? 0.25 : 0, blink, smile: tr && p.team !== tr.team ? 0 : (r.restSmile || 0) });
       }
       a.locomote(mode ? 0 : speed, dt, { sprint: p.sprint });
       // upper-body layer
@@ -2394,12 +2405,45 @@
         }
       } else r.bendK = (r.bendK || 0) * Math.max(0, 1 - dt * 8);
       // head tracks the ball
-      if (!mode && !carrying) {
+      if (!mode && !carrying && !(tr && p.team !== tr.team)) {
         const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
         const toBall = wrap(Math.atan2(-(b.y - p.y), b.x - p.x) - r.heading);
         r.look += (clamp(toBall, -1.1, 1.1) * 0.8 - r.look) * Math.min(1, dt * 6);
         a.turn('head', Y, r.look * 0.7); a.turn('neck', Y, r.look * 0.3);
       }
+      // ---- try reactions: the mob around the scorer, the long walk back ----
+      if (tr) {
+        const sc = tr.scorer;
+        if (p.team === tr.team && p.down <= 0) {
+          // the first man in leaps at the scorer: a chest bump, then everyone's arms are up
+          let near = p === sc ? 99 : Math.hypot(p.x - sc.x, p.y - sc.y);
+          if (p === sc) for (const o of g.players) { if (o.team === p.team && o !== p && o.down <= 0) near = Math.min(near, Math.hypot(o.x - sc.x, o.y - sc.y)); }
+          if (near < 1.7 && r.vis < 3.5 && !r.bumped) { r.bumped = 1; r.hopT = 0.45; }
+          if (r.hopT > 0) {
+            // mid-air: lean in, arms out to grab a shirt
+            const arc = Math.sin(clamp(1 - r.hopT / 0.45, 0, 1) * Math.PI);
+            a.turn('upper_arm_L', X, -1.5 - arc * 0.35); a.turn('upper_arm_R', X, -1.5 - arc * 0.35);
+            a.turn('forearm_L', X, -0.35); a.turn('forearm_R', X, -0.35);
+            a.turn('spine_002', X, arc * 0.15);
+          } else if (celebrate) {
+            // arms to the crowd, pumping; the scorer's go highest
+            const wv = Math.sin(this.time * 7.5 + p.id * 1.9);
+            const raise = p === sc ? 2.7 : 2.45;
+            a.turn('upper_arm_L', X, -(raise + wv * 0.22)); a.turn('upper_arm_R', X, -(raise - wv * 0.22));
+            a.turn('forearm_L', X, -0.15); a.turn('forearm_R', X, -0.15);
+          }
+        } else if (p.team !== tr.team && p.down <= 0) {
+          if (p.id === this.dejCap) {
+            // the captain claps the effort, alone
+            const cl = Math.max(0, Math.sin(this.time * 10 + 0.7));
+            a.turn('upper_arm_L', X, -1.2); a.turn('upper_arm_R', X, -1.2);
+            a.turn('forearm_L', X, -0.5 - cl * 0.55); a.turn('forearm_R', X, -0.5 - cl * 0.55);
+          } else {
+            // heads down on the walk back
+            a.turn('head', X, 0.34); a.turn('neck', X, 0.2); a.turn('spine_002', X, 0.1);
+          }
+        }
+      } else r.bumped = 0;
       // lean into turns; sprint lean and the lean-back on a hard stop (model forward = root-local +x, so pitch is rotation.z)
       const lat = (-p.fy * p.vx + p.fx * p.vy) / 8;
       r.lean += (clamp(lat, -0.4, 0.4) * (p.step > 0 ? 1.2 : 0.5) * (mode ? 0 : 1) - r.lean) * Math.min(1, dt * 10);
@@ -2423,6 +2467,8 @@
         y += Math.sin(clamp(u, 0, 1) * Math.PI) * 0.3 * scale - 0.22 * scale;
       }
       if (mode === 'loJump') y = clamp(b.z - 2.0, 0, 1.4) * 0.5 * scale; // the lineout lift, following the ball
+      // the chest-bump leap: both feet leave the turf for a beat
+      if (r.hopT > 0) { r.hopT -= dt; y += Math.sin(clamp(1 - r.hopT / 0.45, 0, 1) * Math.PI) * 0.42 * scale; }
       r.root.position.y = y;
     }
 
@@ -2759,6 +2805,15 @@
       this.fwPts.frustumCulled = false;
       this.scene.add(this.fwPts);
       this.shells = []; this.sparks = [];
+      // camera flashes in the stands: bright points that pop for a frame or two where the crowd is up
+      this.FLASHMAX = 80;
+      const flg = new THREE.BufferGeometry();
+      flg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.FLASHMAX * 3), 3));
+      flg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.FLASHMAX * 3), 3));
+      this.flashPts = new THREE.Points(flg, new THREE.PointsMaterial({ size: 0.55, vertexColors: true, map: this.radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      this.flashPts.frustumCulled = false;
+      this.scene.add(this.flashPts);
+      this.flashes = []; this.flashAcc = 0;
     }
 
     // ---------- rain: GPU-animated streaks in a world-aligned box that follows the camera, ripples on the turf ----------
@@ -2899,12 +2954,12 @@
       }
     }
 
-    // try celebration: a volley of fireworks in the scoring team's colours behind the try line
+    // try celebration: a volley of fireworks in the scoring team's colours behind the try line — tight, quick, punchy
     celebrate(x, colors) {
       const end = x > 60 ? 124 : -4;
-      for (let i = 0; i < 7; i++) {
-        this.shells.push({ x: end + (Math.random() - 0.5) * 6, y: 8 + i * 9 + Math.random() * 3, z: 2, vx: (60 - end) * 0.04, vy: (Math.random() - 0.5) * 2, vz: 20 + Math.random() * 6,
-          delay: i * 0.18 + Math.random() * 0.25, color: colors[i % colors.length] });
+      for (let i = 0; i < 9; i++) {
+        this.shells.push({ x: end + (Math.random() - 0.5) * 11, y: 8 + i * 8 + Math.random() * 3, z: 2, vx: (60 - end) * 0.04, vy: (Math.random() - 0.5) * 2, vz: 21 + Math.random() * 7,
+          delay: i * 0.13 + Math.random() * 0.18, color: colors[i % colors.length] });
       }
     }
     updateFireworks(dt) {
@@ -3253,10 +3308,14 @@
 
     updatePyro(g, dt) {
       const W = this.walk, t = W ? W.t : 0;
+      // a try: two short punchy jet bursts around the mob moment — full for the home side, tamed down for the away
+      const tT = !W && g.state === 'try' && g.tryInfo ? g.stateT : -1;
+      const tryJet = (tT > 0.1 && tT < 0.7) || (tT > 1.35 && tT < 1.95);
       // jets fire in bursts during the walk-out
-      const fire = !!W && ((t > 0.9 && t < 2.1) || (t > 3.4 && t < 4.2) || (t > 6.4 && t < 7.5) || (t > 9.4 && t < 10.1));
+      const fire = (!!W && ((t > 0.9 && t < 2.1) || (t > 3.4 && t < 4.2) || (t > 6.4 && t < 7.5) || (t > 9.4 && t < 10.1))) || tryJet;
+      const amp = fire ? (tryJet && g.tryInfo && g.tryInfo.team === 1 ? 0.7 : 1) : 0;
       for (const j of this.jets) {
-        j.k += ((fire ? 1 : 0) - j.k) * Math.min(1, dt * (fire ? 16 : 7));
+        j.k += (amp - j.k) * Math.min(1, dt * (fire ? 18 : 7));
         const on = j.k > 0.02;
         j.sprites.forEach((sp, i) => {
           sp.visible = on;
@@ -3267,14 +3326,15 @@
           sp.material.opacity = 0.75 + Math.random() * 0.25;
         });
         if (fire && dt > 0) {
-          for (let i = 0; i < 3; i++) this.sparks.push({ x: j.x, y: j.z, z: 1 + Math.random() * 3, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, vz: 5 + Math.random() * 6, life: 0.6 + Math.random() * 0.5, max: 1.1, c: [3, 1.5, 0.45] });
-          if (Math.random() < dt * 14) this.smoke.push({ x: j.x, y: 5.5 * j.k, z: j.z, vx: (Math.random() - 0.5) * 0.6, vy: 1.6, vz: (Math.random() - 0.5) * 0.6, s: 1.6, gs: 2.2, a: 0.32, life: 3.5, max: 3.5, c: [0.62, 0.6, 0.6] });
+          for (let i = 0; i < (tryJet ? 2 : 3); i++) this.sparks.push({ x: j.x, y: j.z, z: 1 + Math.random() * 3, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, vz: 5 + Math.random() * 6, life: 0.6 + Math.random() * 0.5, max: 1.1, c: [3, 1.5, 0.45] });
+          // short bursts, no smokescreens
+          if (Math.random() < dt * (tryJet ? 6 : 12)) this.smoke.push({ x: j.x, y: 5.5 * j.k, z: j.z, vx: (Math.random() - 0.5) * 0.6, vy: 1.6, vz: (Math.random() - 0.5) * 0.6, s: 1.6, gs: 2.2, a: 0.16, life: 2.4, max: 2.4, c: [0.62, 0.6, 0.6] });
         }
       }
-      // flares in the stands: lit for the walk-out and after a try, then burn down
+      // flares in the stands: lit for the walk-out and after a try (half strength for an away try), then burn down
       if (W) this.flareK = Math.min(1, this.flareK + dt * (t > 1.2 ? 0.8 : 0));
       else this.flareK = Math.max(0, this.flareK - dt / 9);
-      if (!W && g.state === 'try' && g.stateT < 0.2) this.flareK = Math.max(this.flareK, 0.85);
+      if (!W && g.state === 'try' && g.stateT < 0.2) this.flareK = Math.max(this.flareK, g.tryInfo && g.tryInfo.team === 1 ? 0.5 : 0.95);
       const fk = this.flareK;
       for (const f of this.flareSprites) {
         f.sp.visible = fk > 0.01;
@@ -3282,9 +3342,9 @@
         const fl = 0.7 + 0.3 * Math.sin(this.time * 23 + f.seed * 50) * Math.sin(this.time * 7.3 + f.seed * 9);
         f.sp.scale.setScalar((1.2 + 0.5 * fl) * fk);
         f.sp.material.opacity = fk * fl;
-        if (dt > 0 && Math.random() < dt * 2.2 * fk) {
+        if (dt > 0 && Math.random() < dt * 1.2 * fk) {
           const p = f.sp.position;
-          this.smoke.push({ x: p.x, y: p.y + 0.3, z: p.z, vx: 0.5 + Math.random() * 0.4, vy: 0.9 + Math.random() * 0.5, vz: (Math.random() - 0.5) * 0.4, s: 0.9, gs: 1.4, a: 0.3, life: 5, max: 5, c: f.red ? [0.85, 0.36, 0.33] : [0.85, 0.66, 0.4] });
+          this.smoke.push({ x: p.x, y: p.y + 0.3, z: p.z, vx: 0.5 + Math.random() * 0.4, vy: 0.9 + Math.random() * 0.5, vz: (Math.random() - 0.5) * 0.4, s: 0.9, gs: 1.4, a: 0.16, life: 3.5, max: 3.5, c: f.red ? [0.85, 0.36, 0.33] : [0.85, 0.66, 0.4] });
         }
       }
       // smoke update
@@ -3366,14 +3426,68 @@
     }
 
     updateStadium(g, dt) {
+      const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
       this.crowdU.uT.value = this.time;
       const tryOn = g.state === 'try';
-      // the wave sweeps the stands for a few seconds after a try is scored
-      if (tryOn && this.waveT >= 50) this.waveT = 0;
+      const U = this.crowdU;
+      // the section angles follow the try: the end it was scored at, and the away support's pocket there
+      if (tryOn && g.tryInfo && this.dejTry !== g.tryInfo) {
+        this.dejTry = g.tryInfo;
+        this.trySide = g.tryInfo.team;
+        // the conceding captain (top-rated man on the pitch) claps his side off alone
+        let best = null;
+        for (const q of g.players) if (q.team !== g.tryInfo.team && !q.off && (!best || (q.ovr || 0) > (best.ovr || 0))) best = q;
+        this.dejCap = best ? best.id : -1;
+      }
+      if (!tryOn) this.dejTry = null;
+      if (tryOn && g.tryInfo) {
+        const ang = Math.atan2(g.tryInfo.x - 60, g.tryInfo.y - 35);
+        U.uHot.value = ang; U.uPocket.value = ang;
+      }
+      // team 0 is the human side: the home bowl erupts for them; an away try only lifts their pocket
+      const side = tryOn && g.tryInfo ? g.tryInfo.team : g.state === 'conversion' && g.conv ? g.conv.team : this.trySide;
+      const home = side !== 1;
+      // the Mexican wave sweeps the stands for a few seconds after a home try; an away try gets none
+      if (tryOn && home && this.waveT >= 50) this.waveT = 0;
       if (this.waveT < 50) this.waveT += dt;
-      this.crowdU.uWave.value = this.waveT;
-      const ex = this.walk ? 0.95 : this.flareK > 0.3 ? 0.5 : tryOn ? 1 : g.state === 'conversion' && g.conv && g.conv.phase === 'done' && g.conv.result ? 0.8 : g.state === 'play' && g.ball.carrier && Math.abs(g.ball.carrier.x - (g.dir(g.ball.carrier.team) > 0 ? F.TRY_HI : F.TRY_LO)) < 15 ? 0.35 : 0.07;
-      this.crowdU.uE.value += (ex - this.crowdU.uE.value) * Math.min(1, dt * 3);
+      U.uWave.value = this.waveT;
+      const convUp = g.state === 'conversion' && g.conv && g.conv.phase === 'done' && g.conv.result;
+      const ex = this.walk ? 0.95 : tryOn ? (home ? 1 : 0.1) : this.flareK > 0.3 ? (home ? 0.5 : 0.18) : convUp ? (home ? 0.85 : 0.12) : g.state === 'play' && g.ball.carrier && Math.abs(g.ball.carrier.x - (g.dir(g.ball.carrier.team) > 0 ? F.TRY_HI : F.TRY_LO)) < 15 ? (g.ball.carrier.team === 0 ? 0.35 : 0.15) : 0.07;
+      // eruptions snap up, the let-down eases away
+      U.uE.value += (ex - U.uE.value) * Math.min(1, dt * (ex > U.uE.value ? 4.5 : 2.2));
+      // the rows near the try jump hardest; the away pocket alone when they score
+      const hotT = tryOn ? (home ? 1 : 0.3) : 0, pkT = tryOn && !home ? 0.85 : 0;
+      U.uHotE.value += (hotT - U.uHotE.value) * Math.min(1, dt * 3);
+      U.uPocketE.value += (pkT - U.uPocketE.value) * Math.min(1, dt * 3);
+      // camera flashes: phones and compacts popping in the stands while they are up
+      const eNow = U.uE.value;
+      const rate = tryOn ? (home ? 44 : 10) : eNow > 0.55 ? (eNow - 0.55) * 28 : 0;
+      const spots = this.crowdSpots;
+      this.flashAcc += rate * dt;
+      while (this.flashAcc >= 1 && spots && spots.length) {
+        this.flashAcc -= 1;
+        let s = null;
+        for (let t = 0; t < 5; t++) {
+          const c = spots[(Math.random() * spots.length) | 0];
+          if (!tryOn) { s = c; break; }
+          const da = Math.abs(wrap(Math.atan2(c.p.x - 60, c.p.y - 35) - U.uPocket.value));
+          if (home ? da < 1.25 : da < 0.5) { s = c; break; }
+        }
+        if (s) this.flashes.push({ x: s.p.x, y: s.p.y + 0.9 + Math.random() * 0.5, z: s.p.z, t: 0, max: 0.09 + Math.random() * 0.09 });
+      }
+      const FP = this.flashPts.geometry.attributes.position, FC = this.flashPts.geometry.attributes.color;
+      let fn = 0;
+      for (const f of this.flashes) {
+        f.t += dt;
+        if (f.t > f.max) continue;
+        FP.array[fn * 3] = f.x; FP.array[fn * 3 + 1] = f.y; FP.array[fn * 3 + 2] = f.z;
+        const b = 5 * Math.max(0, 1 - f.t / f.max);
+        FC.array[fn * 3] = b; FC.array[fn * 3 + 1] = b; FC.array[fn * 3 + 2] = b * 0.92;
+        fn++;
+      }
+      this.flashes = this.flashes.filter((f) => f.t <= f.max);
+      FP.needsUpdate = FC.needsUpdate = true;
+      this.flashPts.geometry.setDrawRange(0, fn);
       // LED boards: scroll the ads; flash the scorers' colours during a try
       if (tryOn && g.tryInfo) {
         this.tryBoards(kitOf(g, g.tryInfo.team), g.teams[g.tryInfo.team].name);
@@ -3607,6 +3721,14 @@
           if (g.state === 'try' && g.tryInfo && p.team === g.tryInfo.team && p.down <= 0 && Math.hypot(p.x - g.tryInfo.scorer.x, p.y - g.tryInfo.scorer.y) < 4) {
             const wave = 2.6 + Math.sin(this.time * 9 + p.id) * 0.35;
             for (const a of r.arms) { a.sh.rotation.z = wave; a.el.rotation.z = 0.3; }
+          }
+          // the conceding side: the captain claps alone, the rest walk back heads down
+          else if (g.state === 'try' && g.tryInfo && p.team !== g.tryInfo.team && p.down <= 0) {
+            if (p.id === this.dejCap) {
+              const cl = 0.5 + 0.5 * Math.sin(this.time * 10);
+              r.arms[0].sh.rotation.z = lerp(r.arms[0].sh.rotation.z, 1.2, 0.8); r.arms[1].sh.rotation.z = lerp(r.arms[1].sh.rotation.z, 1.2, 0.8);
+              r.arms[0].el.rotation.z = 0.45 + cl * 0.5; r.arms[1].el.rotation.z = 0.45 + cl * 0.5;
+            } else r.head.rotation.z += 0.3;
           }
           // torso: lean into the run (more when sprinting), back when braking, bind low in rucks/scrums
           const leanT = -(0.12 * run + (p.sprint ? 0.14 : 0)) - cr * 0.95 + r.kick * 0.25 + r.brake * 0.22 * clamp(run * 2, 0, 1) + idle * breath * 0.015;

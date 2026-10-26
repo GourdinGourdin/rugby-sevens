@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><title>Match lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<body style="margin:0;background:#0A0E1A;overflow:hidden">
+<canvas id="game" style="position:fixed;left:0;top:0"></canvas>
+<script src="../../src/engine.js"></script>
+<script src="../../src/data/teams_top14.js"></script>
+<script src="../../src/data/teams_intl.js"></script>
+<script src="../../src/data/icons.js"></script>
+<script src="../../src/data.js"></script>
+<script src="../../vendor/three.min.js"></script>
+<script src="../../vendor/three-post.js"></script>
+<script src="../../src/data/athlete.js"></script>
+<script src="../../src/athlete3d.js"></script>
+<script src="../../src/render.js"></script>
+<script src="../../src/render3d.js"></script>
+<script>
+// Dev bench for the match renderer only (no menus, no hub renders): fast to load in headless Chromium.
+//   ?tod=day|dusk|night  &rain=0..1  &cam=broadcast|close|high  &q=high|low  &a=0&b=3 (team indexes)  &walk  &t=3 (seconds simulated)
+// Debug: __lab.step(sec), __lab.renderer, __lab.game, __lab.walk()
+const q = new URLSearchParams(location.search);
+const R = Rugby, T = R.ALL_TEAMS;
+const renderer = R.Renderer3D.create(document.getElementById('game'), R.Renderer);
+const opts = {};
+if (q.get('cam')) opts.camera = q.get('cam');
+if (q.get('q')) opts.quality = q.get('q');
+renderer.setOptions(opts);
+if (q.get('tod')) renderer.forceTod = q.get('tod');
+const a = T[+(q.get('a') || 0)], b = T[+(q.get('b') || 3)];
+const game = new R.Game({ teams: [a, b], difficulty: 'normal', halfLength: 180, timeScale: 0.75, weather: +(q.get('rain') || 0) > 0 ? 'rain' : 'clear' });
+if (+(q.get('rain') || 0) > 0) game.weather = { wet: true, intensity: +q.get('rain') };
+const STEP = 1 / 120;
+const lab = window.__lab = {
+  renderer, game, walking: false,
+  step(sec, inp = {}) {
+    if (this.walking) { renderer.draw(game, sec, {}); return; }
+    const n = Math.round(sec / STEP);
+    for (let i = 0; i < n; i++) game.update(STEP, inp);
+    game.drainEvents();
+    renderer.draw(game, sec, {});
+  },
+  walk() { this.walking = true; renderer.walkout(game, () => { this.walking = false; }); },
+};
+renderer.draw(game, 0, {});
+if (q.has('walk')) lab.walk();
+else for (let i = 0, n = Math.round(+(q.get('t') || 0) * 10); i < n; i++) lab.step(0.1);
+if (!q.has('still')) { let last = performance.now(); const loop = (now) => { const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!lab.frozen) lab.step(dt); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+</script>

@@ -107,7 +107,7 @@
     return url;
   }
 
-  // full-body hero render for menus: { pose, t, kit:{main,stripe,shorts,socks}, name, nat, pos, w, h, yaw, ball, num }
+  // full-body hero render for menus: { pose, t, kit:{main,stripe,shorts,socks}, name, nat, pos, w, h, yaw, ball, num, look }
   const heroCache = new Map();
   function hero(o = {}) {
     const key = JSON.stringify(o);
@@ -124,6 +124,7 @@
     rig.setKit({ shorts: kit.shorts, socks: kit.socks, stripe: kit.stripe, boot: o.boot || '#E8B64C', sole: '#0A0D14' });
     const look = R.Athlete.lookFor({ name: o.name || 'Sevens Hero', nat: o.nat || 'FRA', pos: o.pos || 'CE' });
     look.height = 1; if (o.style) look.style = o.style; if (o.beard) look.beard = o.beard; look.smile = o.smile || 0;
+    if (o.look) Object.assign(look, o.look); // full look override (pub regulars)
     rig.setLook(look);
     rig.play(o.pose || 'Sprint_Loop', { loop: true, fade: 0.0001, at: o.t || 0 });
     for (let k = 0; k < 3; k++) { rig.locomote(0, 0.05); rig.update(0.05); }

@@ -6,7 +6,7 @@
   'use strict';
   const Rugby = root.Rugby = root.Rugby || {};
   const THREE = root.THREE;
-  if (typeof window === 'undefined' || typeof document === 'undefined' || !Rugby.PintSim) return;
+  if (typeof window === 'undefined' || typeof document === 'undefined' || !Rugby.PintSim || !THREE) return;
   const Base2D = Rugby.PintGame2D;
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1477,8 +1477,7 @@
   };
 
   // ------------------------------------------------------------------ game
-  const LEVEL_FR = { easy: 'Facile', normal: 'Normal', hard: 'Difficile' };
-  const LEVEL_REWARD = { easy: 0.7, normal: 1, hard: 1.5 };
+  const LEVEL_FR = Rugby.PINT.LEVEL_FR;
   const DRINK_ICON = { demi: 'Demi', pinte: 'Pinte', girafe: 'Girafe', shots: 'Shots' };
   const CD = 2.25; // "3, 2, 1" before BOIS !
   const P0_LOOK = { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'stubble', heavy: 0.25, height: 1.0, iris: '#4f78a8', face: 0.3 };
@@ -1503,9 +1502,14 @@
       this.seed = (Math.random() * 1e9) >>> 0;
       // career progress (Rugby.Save, key "pint")
       this.prog = this._loadProg();
-      this.regIdx = Math.max(0, PINT.REGULARS.findIndex((r) => r.id === opts.opponent));
-      if (!opts.opponent) { const k = PINT.REGULARS.findIndex((r, i) => this._unlocked(i) && !this._beaten(r.id)); this.regIdx = k >= 0 ? k : PINT.REGULARS.length - 1; }
-      this.formatIdx = 0;
+      // the menu screen (src/pintui.js) picks the opponent / format and owns the ladder: external = no in-game lobby
+      this.external = !!opts.external;
+      const ri = PINT.REGULARS.findIndex((r) => r.id === opts.opponent);
+      this.regIdx = ri >= 0 && PINT.isUnlocked(this.prog, ri) ? ri : PINT.currentIdx(this.prog);
+      const fk = Object.keys(PINT.FORMATS);
+      this.formatIdx = Math.max(0, fk.indexOf(opts.format));
+      // a beaten regular can be challenged on any format ("à la carte"); otherwise he picks the drinks
+      this.formatKey = !this.duo && PINT.FORMATS[opts.format] && PINT.isBeaten(this.prog, this.reg.id) ? opts.format : null;
       this.match = new Rugby.PintMatch(this._format());
       this.sim = this._newSim();
       this.phase = 'lobby'; this.phaseT = 0; this.time = 0; this.vt = 1;
@@ -1517,6 +1521,59 @@
       this.shotAnim = [null, null];
       this.roundStats = [];
 
+      this._initView(container);
+
+      // HUD
+      const keys = this.duo ? (this.touch ? ['TOUCHE GAUCHE', 'TOUCHE DROITE'] : ['ESPACE', 'ENTRÉE']) : [this.touch ? 'TAPE L\'ÉCRAN' : 'ESPACE', ''];
+      this.hud = new Rugby.PintHUD(container, { tune: PINT.TUNE, keys, colors: this.colors });
+      this.hud.el.x.addEventListener('click', (e) => { e.stopPropagation(); this._back(); });
+      this.hud.panelEl.addEventListener('click', (e) => this._panelClick(e));
+      this._setPlates();
+      if (this.external) this._startMatch(); else this._showLobby();
+
+      this._onKey = (e) => this._keydown(e);
+      this._onPtr = (e) => this._pointer(e);
+      this._onResize = () => this._resize();
+      window.addEventListener('keydown', this._onKey, true);
+      window.addEventListener('resize', this._onResize);
+      container.addEventListener('pointerdown', this._onPtr);
+      this._resize();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!this.dead && this.pub) this.pub.drawNeon(true); });
+
+      this._last = 0;
+      this._loop = (ts) => {
+        if (this.dead) return;
+        this.raf = requestAnimationFrame(this._loop);
+        const dt = this._last ? Math.min(0.05, (ts - this._last) / 1000) : 0;
+        this._last = ts;
+        if (!this.frozen) { this.step(dt); this.render(); }
+      };
+      this.raf = requestAnimationFrame(this._loop);
+
+      // debug hook (freezes the live loop once used, so stepping is deterministic): advance even when rAF is throttled
+      const self = this;
+      root.__pint = {
+        game: self,
+        step(sec, presses) {
+          self.frozen = true; self.hud.root.classList.add('noanim');
+          const n = Math.max(1, Math.round(sec * 60)), pr = presses || [0, 0];
+          const acc = [0, 0];
+          for (let k = 0; k < n; k++) {
+            for (let i = 0; i < 2; i++) { const want = Math.round(pr[i] * (k + 1) / n); while (acc[i] < want) { self._press(i); acc[i]++; } }
+            self.step(1 / 60);
+          }
+          self.render();
+          return { phase: self.phase, level: self.sim.p.map((p) => +p.level.toFixed(3)), breath: self.sim.p.map((p) => +p.breath.toFixed(2)), combo: self.sim.p.map((p) => p.combo), score: self.match.score.slice(), round: self.match.round, t: +self.sim.t.toFixed(2) };
+        },
+        press(i) { self.frozen = true; self._press(i == null ? 0 : i); },
+        key(code) { self.frozen = true; self._keydown({ code, preventDefault() {}, repeat: false }); },
+        resume() { self.frozen = false; },
+        cam(x, y, z, lx, ly, lz) { self.debugCam = x == null ? null : [x, y, z, lx, ly, lz]; if (self.camera) self._camera(0); self.render(); },
+      };
+    }
+
+    // ---------------------------------------------------------------- view (three.js); PintGameFlat swaps it for a canvas
+    _initView(container) {
       const gl = this.gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       gl.setPixelRatio(Math.min(this.touch ? 1.5 : 2, window.devicePixelRatio || 1));
       gl.outputEncoding = THREE.sRGBEncoding;
@@ -1570,67 +1627,14 @@
       };
       this.camPos = new THREE.Vector3(0, 2.0, 8); this.camLook = new THREE.Vector3(0, 1.4, -0.6); this.camInit = false; this.fovK = 1;
       this._buildPost();
-
-      // HUD
-      const keys = this.duo ? (this.touch ? ['TOUCHE GAUCHE', 'TOUCHE DROITE'] : ['ESPACE', 'ENTRÉE']) : [this.touch ? 'TAPE L\'ÉCRAN' : 'ESPACE', ''];
-      this.hud = new Rugby.PintHUD(container, { tune: PINT.TUNE, keys, colors: this.colors });
-      this.hud.el.x.addEventListener('click', (e) => { e.stopPropagation(); this._back(); });
-      this.hud.panelEl.addEventListener('click', (e) => this._panelClick(e));
-      this._setPlates();
-      this._showLobby();
-
-      this._onKey = (e) => this._keydown(e);
-      this._onPtr = (e) => this._pointer(e);
-      this._onResize = () => this._resize();
-      window.addEventListener('keydown', this._onKey, true);
-      window.addEventListener('resize', this._onResize);
-      container.addEventListener('pointerdown', this._onPtr);
-      this._resize();
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!this.dead) this.pub.drawNeon(true); });
-
-      this._last = 0;
-      this._loop = (ts) => {
-        if (this.dead) return;
-        this.raf = requestAnimationFrame(this._loop);
-        const dt = this._last ? Math.min(0.05, (ts - this._last) / 1000) : 0;
-        this._last = ts;
-        if (!this.frozen) { this.step(dt); this.render(); }
-      };
-      this.raf = requestAnimationFrame(this._loop);
-
-      // debug hook (freezes the live loop once used, so stepping is deterministic): advance even when rAF is throttled
-      const self = this;
-      root.__pint = {
-        game: self,
-        step(sec, presses) {
-          self.frozen = true; self.hud.root.classList.add('noanim');
-          const n = Math.max(1, Math.round(sec * 60)), pr = presses || [0, 0];
-          const acc = [0, 0];
-          for (let k = 0; k < n; k++) {
-            for (let i = 0; i < 2; i++) { const want = Math.round(pr[i] * (k + 1) / n); while (acc[i] < want) { self._press(i); acc[i]++; } }
-            self.step(1 / 60);
-          }
-          self.render();
-          return { phase: self.phase, level: self.sim.p.map((p) => +p.level.toFixed(3)), breath: self.sim.p.map((p) => +p.breath.toFixed(2)), combo: self.sim.p.map((p) => p.combo), score: self.match.score.slice(), round: self.match.round, t: +self.sim.t.toFixed(2) };
-        },
-        press(i) { self.frozen = true; self._press(i == null ? 0 : i); },
-        key(code) { self.frozen = true; self._keydown({ code, preventDefault() {}, repeat: false }); },
-        resume() { self.frozen = false; },
-        cam(x, y, z, lx, ly, lz) { self.debugCam = x == null ? null : [x, y, z, lx, ly, lz]; self._camera(0); self.render(); },
-      };
     }
-
     // ---------------------------------------------------------------- career data
-    _loadProg() {
-      const S = Rugby.Save, d = S && S.data && S.data.pint;
-      const p = Object.assign({ beaten: {}, ach: {}, duels: 0, wins: 0, best: {}, tut: false }, d ? JSON.parse(JSON.stringify(d)) : {});
-      return p;
-    }
+    _loadProg() { const S = Rugby.Save; return this.PINT.loadProg(S && S.data && S.data.pint); }
     _saveProg() { const S = Rugby.Save; if (S && S.set) try { S.set('pint', this.prog); } catch (e) { /* ignore */ } }
-    _beaten(id) { const b = this.prog.beaten[id]; return !!(b && (b.easy || b.normal || b.hard)); }
-    _unlocked(i) { return i === 0 || this._beaten(this.PINT.REGULARS[i - 1].id); }
+    _beaten(id) { return this.PINT.isBeaten(this.prog, id); }
+    _unlocked(i) { return this.PINT.isUnlocked(this.prog, i); }
     get reg() { return this.PINT.REGULARS[this.regIdx]; }
-    _format() { return this.duo ? this.PINT.FORMATS[Object.keys(this.PINT.FORMATS)[this.formatIdx]].drinks : this.reg.format; }
+    _format() { const F = this.PINT.FORMATS; return this.duo ? F[Object.keys(F)[this.formatIdx]].drinks : this.formatKey ? F[this.formatKey].drinks : this.reg.format; }
     _newSim() {
       const P = this.PINT, reg = this.reg;
       return new Rugby.PintSim({ mode: this.mode, seed: (this.seed = (this.seed * 1103515245 + 12345) >>> 0), drink: this.match.def.key, countdown: CD,
@@ -1722,6 +1726,10 @@
       window.removeEventListener('resize', this._onResize);
       this.container.removeEventListener('pointerdown', this._onPtr);
       if (root.__pint && root.__pint.game === this) root.__pint = null;
+      this._destroyView();
+      this.hud.destroy();
+    }
+    _destroyView() {
       try {
         this.scene.traverse((o) => {
           if (o.geometry && !o.isSkinnedMesh) o.geometry.dispose();
@@ -1733,7 +1741,6 @@
         if (this.gl.forceContextLoss) this.gl.forceContextLoss();
       } catch (e) { /* ignore */ }
       if (this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
-      this.hud.destroy();
     }
     _snd(type) { try { if (this.audio && this.audio.play) this.audio.play(type); } catch (e) { /* ignore */ } }
 
@@ -1741,7 +1748,7 @@
     _keydown(e) {
       if (this.dead) return;
       const c = e.code, ph = this.phase;
-      if (c === 'Escape') { e.preventDefault(); this._back(); return; }
+      if (c === 'Escape') { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); this._back(); return; } // not to ui.js too
       if (ph === 'lobby') {
         const n = this.duo ? Object.keys(this.PINT.FORMATS).length : this.PINT.REGULARS.length;
         const mv = { ArrowLeft: -1, ArrowUp: this.duo ? -2 : -2, ArrowRight: 1, ArrowDown: 2, KeyA: -1, KeyD: 1, KeyQ: -1, KeyW: -2, KeyS: 2 }[c];
@@ -1773,7 +1780,7 @@
       else if (a === 'quit') this._back(true);
     }
     _back(quit) {
-      if (quit || this.phase === 'lobby') { if (this.onQuit) this.onQuit(); return; }
+      if (quit || this.phase === 'lobby' || this.external) { if (this.onQuit) this.onQuit(); return; }
       this._toLobby();
     }
     _press(i, enter) {
@@ -1805,13 +1812,14 @@
       const changed = idx !== this.regIdx;
       this.regIdx = idx;
       this.match = new Rugby.PintMatch(this._format());
-      if (changed) { this._identities(); this._setPlates(); this.flash = 0.35; this.vis[1].talk = 1; this.talkT = 0; }
+      if (changed) { this.formatKey = null; this._identities(); this._setPlates(); this.flash = 0.35; this.vis[1].talk = 1; this.talkT = 0; }
       if (this.phase === 'lobby') {
         this._showLobby();
         if (changed) this.hud.bubble(1, this._unlocked(idx) ? this.reg.taunt : '…', 'talk', 3.2);
       }
     }
     _toLobby() {
+      if (this.external) { if (this.onQuit) this.onQuit(); return; }
       this.match = new Rugby.PintMatch(this._format());
       this.sim = this._newSim();
       this.finished = false; this.chant = null; this.hud.chant(null);
@@ -1875,7 +1883,7 @@
       const cards = R.map((r, i) => {
         const un = this._unlocked(i), b = prog.beaten[r.id] || {};
         const beat = b.easy || b.normal || b.hard;
-        const rew = Math.round(r.reward * LEVEL_REWARD[this.level] * (beat ? 1 : 2));
+        const rew = P.rewardFor(r, this.level, !beat);
         return `<button class="pq-reg ${r.boss ? 'boss' : ''} ${i === this.regIdx ? 'sel' : ''} ${un ? '' : 'locked'}" data-act="pick" data-v="${i}" style="--rc:${r.kit.main}">
           <div><div class="rk"><span>${r.boss ? 'LE BOSS' : 'HABITUÉ ' + (i + 1)}</span><span class="st">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span></div>
           <div class="nm">${esc(r.name.toUpperCase())}</div><div class="nk">${esc(r.nick)}</div><div class="ro">${esc(r.role)}</div></div>
@@ -1898,12 +1906,12 @@
     _showVersus() {
       const r = this.reg, esc = Rugby.PintHUD.esc, P = this.PINT;
       const b = this.prog.beaten[r.id] || {}, first = !(b.easy || b.normal || b.hard);
-      const rew = Math.round(r.reward * LEVEL_REWARD[this.level] * (first ? 2 : 1));
+      const rew = P.rewardFor(r, this.level, first);
       const html = `<div class="pq-kick">${r.boss ? 'Le boss du comptoir' : 'Défi au comptoir'} · ${LEVEL_FR[this.level]}</div>
         <div class="pq-h gold">${esc(r.name.toUpperCase())}</div>
         <div class="pq-vs"><div class="nk">${esc(r.nick)} · ${esc(r.role)}</div><p class="pq-p" style="margin:4px 0 0">${esc(r.bio)}</p>
         ${r.traitName ? `<div><span class="trait">${esc(r.traitName)}</span></div>` : ''}</div>
-        <div class="pq-drinks">${r.format.map((d, i) => `<div><small>${i === 2 ? 'La belle' : 'Manche ' + (i + 1)}</small><b>${esc(P.DRINKS[d].name)}</b><span>${esc(P.DRINKS[d].vol)}</span></div>`).join('')}</div>
+        <div class="pq-drinks">${this.match.format.map((d, i) => `<div><small>${i === 2 ? 'La belle' : 'Manche ' + (i + 1)}</small><b>${esc(P.DRINKS[d].name)}</b><span>${esc(P.DRINKS[d].vol)}</span></div>`).join('')}</div>
         <div class="pq-foot"><span>Victoire : <b style="color:var(--gold2)">+${rew} crédits</b>${first ? ' (1re fois ×2)' : ''}</span><span class="pq-go">ESPACE : C'EST PARTI</span></div>`;
       this.hud.panel(html, 'low');
     }
@@ -1960,7 +1968,11 @@
       else { title = 'DÉFAITE…'; cls = 'red'; kick = `${esc(r.name)} ${esc(r.nick.toLowerCase())} garde son tabouret`; }
       const rows = this.match.results.map((x) => `<div class="${x.winner ? 'w1' : 'w0'}"><small>${esc(this.PINT.DRINKS[x.drink].name)}</small><b>${esc(n[x.winner])}</b><span>${x.times[x.winner] != null ? x.times[x.winner].toFixed(2) + ' s' : ''}</span></div>`).join('');
       const next = !duo && mw === 0 && this.regIdx + 1 < this.PINT.REGULARS.length ? this.PINT.REGULARS[this.regIdx + 1] : null;
+      const quote = !duo ? (mw === 0 ? r.lose : r.win) : '';
+      if (quote) { this.vis[1].talk = 1; this.hud.bubble(1, quote, 'talk', 4); }
+      this.hud.calm = true;
       const html = `<div class="pq-kick">${kick}</div><div class="pq-h ${cls}">${title}</div>
+        ${quote ? `<div class="pq-quote">« ${esc(quote)} »<small>${esc(r.name)}</small></div>` : ''}
         <div class="pq-final"><span>${esc(n[0])}</span><b>${sc[0]}</b><i>–</i><b>${sc[1]}</b><span>${esc(n[1])}</span></div>
         <div class="pq-drinks">${rows}</div>
         ${!duo ? `<div class="pq-reward"><i></i>+${res.reward}<small>crédits${res.first ? ' · 1re victoire ×2' : ''}</small></div>` : ''}
@@ -2011,10 +2023,21 @@
       this.flash = Math.max(0, this.flash - dt * 2.5);
       this._updateVis(vdt);
       this._updateParticles(vdt);
+      this._viewStep(vdt);
+      this._updateHUD(dt);
+    }
+    _viewStep(vdt) {
       this.pub.update(vdt, this.excite, !!this.chant && (this.phase === 'drinking' || this.phase === 'finish'));
       if (this.crowd) this.crowd.update(vdt, this.time, this.excite, !!this.chant || this.phase === 'finish' || (this.phase === 'matchEnd' && this.phaseT < 4));
       this._camera(vdt);
-      this._updateHUD(dt);
+    }
+    _act(i, clip) { if (this.realistic) this.drinkers[i].act(clip); }
+    // a drinker's head in screen pixels (speech bubbles), or null when off screen
+    _headPos(i) {
+      const hp = this.drinkers[i].head.getWorldPosition(this.tmp.v1); hp.y += 0.2;
+      hp.project(this.camera);
+      if (hp.z > 1) return null;
+      return [(hp.x * 0.5 + 0.5) * this.cw, (-hp.y * 0.5 + 0.5) * this.ch];
     }
     _events() {
       const sim = this.sim;
@@ -2099,20 +2122,9 @@
       const res = { reward: 0, achs: [], first: false, unlocked: null, record: this.newRecord || null };
       this.newRecord = null;
       if (!this.duo && !this.finished) {
-        const r = this.reg, won = mw === 0;
-        prog.duels++; if (won) prog.wins++;
-        const rec = prog.beaten[r.id] || (prog.beaten[r.id] = {});
-        res.first = won && !(rec.easy || rec.normal || rec.hard);
-        if (won) rec[this.level] = (rec[this.level] || 0) + 1;
-        res.reward = won ? Math.round(r.reward * LEVEL_REWARD[this.level] * (res.first ? 2 : 1)) : 5;
-        if (res.first && this.regIdx + 1 < P.REGULARS.length) res.unlocked = P.REGULARS[this.regIdx + 1];
-        const got = P.checkAchievements({ won, score: this.match.score, rounds: this.match.results.map((x) => ({ drink: x.drink, winner: x.winner, stats: x.stats })), opponent: r.id, level: this.level, progress: prog.beaten });
-        for (const id of got) {
-          if (prog.ach[id]) continue;
-          const a = P.ACHIEVEMENTS.find((x) => x.id === id);
-          prog.ach[id] = Date.now(); res.achs.push(a); res.reward += a.reward;
-          this.hud.toast(a);
-        }
+        Object.assign(res, P.settleDuel(prog, { regIdx: this.regIdx, level: this.level, won: mw === 0, score: this.match.score,
+          rounds: this.match.results.map((x) => ({ drink: x.drink, winner: x.winner, stats: x.stats })) }));
+        for (const a of res.achs) this.hud.toast(a);
         this.lastFirstWin = res.first;
         this._saveProg();
       }
@@ -2212,7 +2224,7 @@
         else { v.air = null; v.rumble = 0; }
         if (this.shotAnim[i]) { this.shotAnim[i].t += dt; }
         // celebrate with a dance on the final win
-        if (this.realistic) this.drinkers[i].act(ph === 'matchEnd' && isWinner && this.phaseT > 1.2 && (this.phaseT % 7) < 4 ? 'Dance_Loop' : null);
+        this._act(i, ph === 'matchEnd' && isWinner && this.phaseT > 1.2 && (this.phaseT % 7) < 4 ? 'Dance_Loop' : null);
       }
     }
     // which glass each drinker holds; the others sit on the table (or are hidden)
@@ -2306,12 +2318,7 @@
           lockKind, breathing, choke: p.choke > 0, shot: p.shot, marker: shots ? sim.shotPos(p, Math.max(0, sim.t)) : 0, done: p.done || p.doneAt != null };
       });
       // speech bubbles follow the heads
-      const heads = [0, 1].map((i) => {
-        const hp = this.drinkers[i].head.getWorldPosition(this.tmp.v1); hp.y += 0.2;
-        hp.project(this.camera);
-        if (hp.z > 1) return null;
-        return [(hp.x * 0.5 + 0.5) * this.cw, (-hp.y * 0.5 + 0.5) * this.ch];
-      });
+      const heads = [0, 1].map((i) => this._headPos(i));
       const vm = { phase: ph, players, heads, score: this.match.score, shots: shots ? { count: 5, list: sim.shots } : null,
         countdown: ph === 'countdown' ? sim.t + CD : null, clock: ph === 'drinking' || ph === 'finish' ? Math.max(0, sim.t).toFixed(2) + ' s' : '' };
       this.hud.update(dt, vm);
@@ -2442,7 +2449,86 @@
     }
   }
 
-  // public constructor: 3D when possible, else the 2D fallback
+  // ------------------------------------------------------------------ 2D view (no WebGL, or ?2d)
+  // Same game flow, ladder, HUD and rewards as the 3D game; the pub is drawn on a canvas with the
+  // PintGame2D artwork from src/pint.js (borrowed through an adapter object).
+  class PintGameFlat extends PintGame3D {
+    _initView(container) {
+      this.realistic = false;
+      const cv = this.canvas = document.createElement('canvas');
+      cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;';
+      container.appendChild(cv);
+      this.ctx = cv.getContext('2d');
+      this.cw = 0; this.ch = 0; this.dpr = 1;
+      // the artwork's state lives on an adapter that inherits PintGame2D's drawing methods
+      const a = this.art = Object.create(Base2D.prototype);
+      Object.assign(a, { colors: this.colors, names: this.names, mode: this.mode, time: 0, parts: [], texts: [], phase: 'intro', phaseT: 0, sim: this.sim, shake: 0 });
+      a.vis = [a._mkVis(0), a._mkVis(1)];
+      this._identities();
+    }
+    _identities() { super._identities(); if (this.art) this.art.colors = this.colors; }
+    _destroyView() { if (this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas); }
+    _viewStep(dt) {
+      const a = this.art, ph = this.phase;
+      a.sim = this.sim; a.time = this.time;
+      a.phase = ph === 'drinking' || ph === 'countdown' ? 'drinking' : ph === 'finish' || ph === 'roundEnd' || ph === 'matchEnd' ? 'result' : 'intro';
+      // map the 3D pose state onto the 2D drinkers
+      for (let i = 0; i < 2; i++) {
+        const v = this.vis[i], o = a.vis[i], p = this.sim.p[i];
+        o.tilt = clamp(v.drink * v.hold, 0, 1); o.raise = v.arms; o.sad = v.slump; o.pulse = v.gulp;
+        o.hic = p.hic > 0 || v.cough > 0.5 ? 0.8 : 0; o.bloat = clamp(v.red * 0.6, 0, 1); o.rate = p.rate;
+        for (const b of o.bubbles) { b.y += b.sp * dt * (1 + o.pulse * 2); if (b.y > 1) { b.y = 0; b.x = Math.random() * 1.6 - 0.8; } }
+      }
+      a._updateParts(dt);
+      a.shake = this.shake * 14;
+    }
+    _act() { /* no full-body clips in 2D */ }
+    _headPos(i) {
+      const s = this.scale || 1, ox = this.ox || 0, oy = this.oy || 0;
+      return [ox + (i === 0 ? 400 : 1200) * s, oy + 300 * s];
+    }
+    _spill(i, n, kind) { this.art._spray(i, kind === 'nose' || n > 8 ? Math.max(n, 6) : n); }
+    _confetti(n) { this.art._confetti(Math.min(n, 160)); }
+    _updateParticles() { /* the adapter's particles move in _viewStep */ }
+    _placeGlasses() { this.held = [null, null]; }
+    _camera() { /* fixed 2D framing */ }
+    _resize() {
+      const r = this.container.getBoundingClientRect();
+      const w = Math.max(1, r.width | 0 || this.container.clientWidth || 800), h = Math.max(1, r.height | 0 || this.container.clientHeight || 450);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (w === this.cw && h === this.ch && dpr === this.dpr) return;
+      this.cw = w; this.ch = h; this.dpr = dpr;
+      this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
+    }
+    render() {
+      if (this.dead) return;
+      this._resize();
+      const ctx = this.ctx, a = this.art, cw = this.cw, ch = this.ch, W = 1600, H = 900;
+      // cover the screen with the bar: on a tall phone the drinkers stay framed side by side
+      const s = this.scale = Math.max(cw / W, ch / H) * (cw / ch < 1 ? 0.62 : 1);
+      this.ox = (cw - W * s) / 2; this.oy = (ch - H * s) / 2 + (cw / ch < 1 ? ch * 0.06 : 0);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.fillStyle = '#140c08'; ctx.fillRect(0, 0, cw, ch);
+      ctx.save();
+      const sh = a.shake;
+      ctx.translate(this.ox + (sh ? (Math.random() - 0.5) * sh : 0), this.oy + (sh ? (Math.random() - 0.5) * sh : 0));
+      ctx.scale(s, s);
+      a.ctx = ctx;
+      a._scene(ctx);
+      for (let i = 0; i < 2; i++) a._drinker(ctx, i);
+      a._drawParts(ctx, 'drop');
+      a._counter(ctx);
+      a._drawParts(ctx, 'conf');
+      ctx.restore();
+      // warm vignette so the DOM HUD reads well
+      const g = ctx.createRadialGradient(cw / 2, ch * 0.45, Math.min(cw, ch) * 0.3, cw / 2, ch * 0.5, Math.max(cw, ch) * 0.75);
+      g.addColorStop(0, 'rgba(10,14,26,0)'); g.addColorStop(1, 'rgba(10,14,26,0.55)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, cw, ch);
+      if (this.flash > 0) { ctx.fillStyle = `rgba(255,236,190,${(this.flash * 0.35).toFixed(3)})`; ctx.fillRect(0, 0, cw, ch); }
+    }
+  }
+
+  // public constructor: 3D when possible, else the 2D view of the same game
   function PintGame(container, opts) {
     if (webglOK() && Rugby.PintHUD) {
       try { return new PintGame3D(container, opts); } catch (e) {
@@ -2450,8 +2536,10 @@
         try { while (container.firstChild) container.removeChild(container.firstChild); } catch (e2) { /* ignore */ }
       }
     }
+    if (Rugby.PintHUD) return new PintGameFlat(container, opts);
     return new Base2D(container, opts);
   }
   Rugby.PintGame = PintGame;
   Rugby.PintGame3D = PintGame3D;
+  Rugby.PintGameFlat = PintGameFlat;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

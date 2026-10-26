@@ -18,7 +18,9 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - `src/data.js` merges them into `Rugby.ALL_TEAMS`, `Rugby.CARD_POOL` (rarity by ovr: ≥86 gold, ≥77 silver, else bronze; icons separate), pack defs/odds (`Rugby.PACKS`, `openPack`), duplicate refunds and `matchReward`.
 - `src/save.js` — `Rugby.Save` in localStorage (`rugby7.save.v1`): credits (start 100), cards owned, record, settings.
 - Engine takes `teams: [teamDef, teamDef]`; `buildLineup` picks 7 from a squad (slots: 0/6 wings, 1 SH, 2–4 forwards, 5 FH/CE) and ratings map to speed/strength/tackling/handling/kicking. `timeScale` (Slow 0.6 / Normal 0.75 / Fast 1) slows physics without changing the match clock or balance.
-- `src/pint.js` — 3ème mi-temps (`Rugby.PintGame`, headless `PintSim`).
+- `src/pint.js` — 3ème mi-temps sim: `PintSim` (rhythm band, breath/choke, hiccup, cul-sec ×2), `PintBot` (AI + test drinkers), `PintMatch` (best of 3: demi, pinte, belle), plus the 2D fallback `PintGame2D`.
+- `src/pint3d.js` — three.js pub scene, procedural drinkers and DOM HUD; `Rugby.PintGame` picks 3D or 2D. Debug: `__pint.step(sec, [n0, n1])` (freezes the live loop), `__pint.cam(...)`.
+- `tests/pint.js` — pint balance v easy/normal/hard: `node tests/pint.js [matches]`.
 - `src/audio.js` — procedural music (`music(track)`, `stinger()`) + effects. The user asked for sound OFF during development: the save has `sfxMuted: true`; keep it muted when testing.
 
 ## World conventions

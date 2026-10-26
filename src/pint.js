@@ -1,5 +1,6 @@
-// "3ème mi-temps": pint-drinking mini-game. Sim (PintSim) is DOM-free and testable in Node;
-// PintGame renders it with Canvas 2D. Load after src/engine.js with a plain <script> tag.
+// "3ème mi-temps": pint-drinking duel. PintSim / PintBot / PintMatch are DOM-free and run headless
+// in Node (tests/pint.js). PintGame2D is the Canvas 2D fallback; src/pint3d.js provides the
+// three.js PintGame. Load after src/engine.js with a plain <script> tag.
 (function (root) {
   'use strict';
   const Rugby = root.Rugby = root.Rugby || {};
@@ -8,112 +9,191 @@
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ---------------------------------------------------------------- simulation
-  const BASE_SIP = 1 / 72;      // fraction of a pint per neutral gulp
-  const HIC_TIME = 0.8;         // seconds stuck when the hiccup hits
+  // Best of three "manches": a demi, a pinte, then "la belle" if it's 1-1.
+  const ROUNDS = [
+    { key: 'demi', name: 'Le Demi', vol: '25 cl', size: 0.5 },
+    { key: 'pinte', name: 'La Pinte', vol: '50 cl', size: 1 },
+    { key: 'belle', name: 'La Belle', vol: 'Formidable 75 cl', size: 1.5 },
+  ];
+  const TUNE = {
+    sip: 1 / 50,          // fraction of a 50 cl pint per perfect gulp
+    band: [5.6, 8.4],     // sweet-spot tempo (taps per second)
+    slowAt: 2.5, slowEff: 0.4, // efficiency falls linearly below the band down to slowEff at slowAt
+    fastEffMin: 0.55, fastSlope: 0.075, // and above it, to fastEffMin
+    breathCost: 1 / 22,   // breath used per gulp
+    breathRegen: 1.6,     // breath per second while not drinking...
+    breathDelay: 0.16,    // ...once you've stopped for this long
+    chokeTime: 1.1, chokeRefill: 0.4, // breath at 0: you choke (stuck), then partial breath
+    hicTime: 0.8, bloatOver: 9.4, bloatK: 0.26, bloatDecay: 0.45, // mashing past bloatOver bloats you
+    culSec: 0.2, culMul: 2, // under 20% left, in-rhythm gulps count double
+  };
+  const HIC_TIME = TUNE.hicTime;
+  // AI drinkers. tempo = mean taps/s, jitter = interval CV, breathAt = pause when breath falls under,
+  // refill = breath it pauses until, careless = chance per breath cycle to forget to pause (choke),
+  // react = extra pause slack, start = reaction to "BOIS !".
   const DIFF = {
-    easy:   { rate: 6.0, jitter: 0.34, pause: 0.05, burst: 1.35 },
-    normal: { rate: 7.6, jitter: 0.30, pause: 0.05, burst: 1.45 },
-    hard:   { rate: 8.8, jitter: 0.26, pause: 0.04, burst: 1.55 },
+    easy:   { tempo: 5.8, jitter: 0.2, breathAt: 0.14, refill: 0.85, careless: 0.4, react: 0.3, start: 0.45, form: 0.06 },
+    normal: { tempo: 6.75, jitter: 0.13, breathAt: 0.14, refill: 0.9, careless: 0.15, react: 0.2, start: 0.32, form: 0.06 },
+    hard:   { tempo: 7.55, jitter: 0.09, breathAt: 0.12, refill: 0.92, careless: 0.05, react: 0.1, start: 0.22, form: 0.05 },
   };
 
+  function effOf(tempo) {
+    const T = TUNE;
+    if (tempo < T.band[0]) return clamp(lerp(T.slowEff, 1, (tempo - T.slowAt) / (T.band[0] - T.slowAt)), T.slowEff, 1);
+    if (tempo > T.band[1]) return Math.max(T.fastEffMin, 1 - (tempo - T.band[1]) * T.fastSlope);
+    return 1;
+  }
+
+  // mulberry32 + gaussian, shared by the sim and the bots
+  function mkRand(seed) {
+    let s = seed >>> 0;
+    const r = () => {
+      let a = s = (s + 0x6D2B79F5) >>> 0;
+      a = Math.imul(a ^ (a >>> 15), a | 1);
+      a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
+      return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
+    };
+    r.gauss = () => Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.283185307 * r());
+    return r;
+  }
+
+  // A scripted drinker: decides its next tap after each one, looking at its own breath like a player
+  // watching the gauge would. Used for the AI opponent and by tests/pint.js for "human" strategies.
+  class PintBot {
+    constructor(prm, rand) {
+      this.prm = Object.assign({ tempo: 7, jitter: 0.1, breathAt: 0.15, refill: 0.9, careless: 0, react: 0.2, start: 0.3 }, prm);
+      this.rand = rand;
+      this.next = this.prm.start * (0.8 + 0.4 * rand());
+      this.forget = false;
+      // day-to-day form: nobody drinks at exactly the same pace every round
+      this.form = 1 + clamp(rand.gauss() * (this.prm.form == null ? 0.05 : this.prm.form), -0.12, 0.12);
+    }
+    // called right after this bot's press at time t has been applied to player state p
+    advance(t, p) {
+      const q = this.prm, r = this.rand;
+      if (p.breath <= 0.02 || p.choke > 0) this.forget = false; // choked: it'll remember next time
+      if (!this.forget && q.breathAt > 0 && p.breath < q.breathAt) {
+        // pause: wait for breath to come back up to `refill`
+        const need = Math.max(0, q.refill - p.breath) / TUNE.breathRegen;
+        this.next = t + TUNE.breathDelay + need + q.react * (0.5 + r());
+        this.forget = r() < q.careless;
+        return;
+      }
+      let iv = (1 / (q.tempo * this.form)) * Math.max(0.45, 1 + r.gauss() * q.jitter);
+      if (p.cul && q.culTempo) iv *= q.tempo / q.culTempo;
+      this.next = t + iv;
+    }
+  }
+
   class PintSim {
+    // opts: { mode: 'cpu'|'duo', difficulty, seed, size (1 = 50 cl), bots: [prm|null, prm|null] }
     constructor(opts) {
       opts = opts || {};
       this.mode = opts.mode === 'duo' ? 'duo' : 'cpu';
       this.difficulty = DIFF[opts.difficulty] ? opts.difficulty : 'normal';
+      this.size = opts.size || 1;
+      const def = [null, this.mode === 'cpu' ? DIFF[this.difficulty] : null];
+      this.botPrm = def.map((d, i) => opts.bots && opts.bots[i] !== undefined ? opts.bots[i] : d);
       this.seed = (opts.seed == null ? (Math.random() * 4294967296) : opts.seed) >>> 0;
       this.reset();
     }
-    reset() {
-      this._s = this.seed = (this.seed + 0x9e3779b9) >>> 0;
+    reset(size) {
+      if (size) this.size = size;
+      this.seed = (this.seed + 0x9e3779b9) >>> 0;
+      this.rand = mkRand(this.seed);
       this.t = 0; this.over = false; this.winner = -1;
       this.events = [];
       this.p = [this._mk(), this._mk()];
-      this.cpu = null;
-      if (this.mode === 'cpu') {
-        this.cpu = { next: 0.25 + this.rand() * 0.2, burstUntil: 0, nextBurst: 2 + this.rand() * 3 };
-      }
+      this.bots = this.botPrm.map((b) => b ? new PintBot(b, this.rand) : null);
+      this.cpu = this.bots[1]; // legacy alias
     }
     _mk() {
-      return { level: 1, bloat: 0, hic: 0, rate: 0, lastT: -9, lastInt: 0, steady: 0, sips: 0,
-        presses: 0, foam: 0.25, time: null, done: false, hiccups: 0 };
+      return { level: 1, bloat: 0, hic: 0, choke: 0, breath: 1, tempo: 0, rate: 0, eff: 0, inBand: false,
+        lastT: -9, lastInt: 9, steady: 0, sips: 0, presses: 0, wasted: 0, foam: 0.25, time: null, done: false,
+        hiccups: 0, chokes: 0, cul: false, culT: 0 };
     }
-    rand() { // mulberry32
-      let a = this._s = (this._s + 0x6D2B79F5) >>> 0;
-      a = Math.imul(a ^ (a >>> 15), a | 1);
-      a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
-      return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
-    }
-    gauss() { return Math.sqrt(-2 * Math.log(this.rand() + 1e-9)) * Math.cos(6.283185307 * this.rand()); }
-
-    _cpuAdvance() {
-      const c = this.cpu, d = DIFF[this.difficulty];
-      if (c.next >= c.nextBurst && c.burstUntil < c.next) {
-        c.burstUntil = c.next + 0.5 + this.rand() * 0.5;
-        c.nextBurst = c.next + 2.5 + this.rand() * 4;
-      }
-      let base = 1 / d.rate;
-      if (c.next < c.burstUntil) base /= d.burst;
-      let iv = base * Math.max(0.5, 1 + this.gauss() * d.jitter);
-      if (this.rand() < d.pause) iv += 0.1 + this.rand() * 0.2;
-      c.next += iv;
-    }
+    gauss() { return this.rand.gauss(); }
 
     press(i, tp) {
-      const p = this.p[i];
+      const p = this.p[i], T = TUNE;
       if (this.over || p.done) return;
       p.presses++;
-      if (p.hic > 0) return;                      // stuck
+      if (p.hic > 0 || p.choke > 0) { p.wasted++; return; } // stuck: hiccup or choking
       const iv = tp - p.lastT;
-      if (iv < 0.03) return;                       // ignore double-fired inputs
-      if (iv < 0.6) {
+      if (iv < 0.03) return;                     // ignore double-fired inputs
+      // tempo: an EMA of tap intervals. One long gap (a breath) keeps your rhythm; two in a row
+      // means you really are tapping slowly.
+      if (iv < 0.4 || (p.lastInt >= 0.4 && iv < 1.2)) {
         const inst = 1 / iv;
-        p.rate = p.rate > 0 ? p.rate * 0.6 + inst * 0.4 : inst;
-        if (p.lastInt > 0 && Math.abs(iv - p.lastInt) < 0.3 * p.lastInt) p.steady = Math.min(8, p.steady + 1);
+        p.tempo = p.tempo > 0 ? p.tempo * 0.6 + inst * 0.4 : inst * 0.7;
+        if (p.lastInt < 0.6 && Math.abs(iv - p.lastInt) < 0.25 * p.lastInt) p.steady = Math.min(8, p.steady + 1);
         else p.steady = Math.max(0, p.steady - 2);
-      } else { p.rate = 0; p.steady = 0; }
+      }
       p.lastInt = iv; p.lastT = tp;
-      const rb = clamp((p.rate - 3) / 6, 0, 1);
-      const sb = p.rate >= 5 ? p.steady / 8 : 0;
-      const sip = BASE_SIP * (1 + 0.28 * rb + 0.22 * sb);
+      p.rate = p.tempo;
+      const eff = effOf(p.tempo);
+      p.eff = eff;
+      p.inBand = p.tempo >= T.band[0] && p.tempo <= T.band[1];
+      const mul = p.cul && p.inBand ? T.culMul : 1;
+      const sip = T.sip / this.size * eff * mul;
       p.level -= sip; p.sips++;
       p.foam = Math.min(1, p.foam + 0.1);
-      this.events.push({ type: 'sip', p: i, sip, rate: p.rate, steady: p.steady });
+      p.breath -= T.breathCost;
+      this.events.push({ type: 'sip', p: i, sip, eff, rate: p.tempo, inBand: p.inBand, steady: p.steady, double: mul > 1 });
       if (p.level <= 0) {
         p.level = 0; p.done = true; p.time = tp;
         this.over = true; this.winner = i;
         this.events.push({ type: 'finish', p: i, time: tp });
+        return;
+      }
+      if (!p.cul && p.level <= T.culSec) { p.cul = true; p.culT = tp; this.events.push({ type: 'culsec', p: i }); }
+      if (p.breath <= 0) {
+        p.breath = 0; p.choke = T.chokeTime; p.chokes++; p.steady = 0; p.bloat = Math.max(0, p.bloat - 0.3);
+        this.events.push({ type: 'choke', p: i });
       }
     }
 
-    // presses: [n0, n1] counts of key presses during this dt (human players).
+    // presses: [n0, n1] counts of key presses during this dt (human players), spread evenly.
     step(dt, presses) {
-      const t0 = this.t;
-      this.t += dt;
+      const t0 = this.t, t1 = t0 + dt, T = TUNE;
       if (!this.over) {
         const list = [];
         for (let i = 0; i < 2; i++) {
           const n = presses && presses[i] | 0;
-          for (let k = 0; k < n; k++) list.push([t0 + dt * (k + 1) / n, i]);
+          for (let k = 0; k < n; k++) list.push(t0 + dt * (k + 1) / n, i);
         }
-        if (this.cpu) {
-          while (this.cpu.next <= this.t) { list.push([Math.max(t0, this.cpu.next), 1]); this._cpuAdvance(); }
+        let h = 0;
+        for (;;) {
+          // earliest of: next human press, each bot's next press
+          let bt = Infinity, bi = -1;
+          for (let i = 0; i < 2; i++) { const b = this.bots[i]; if (b && b.next <= t1 && b.next < bt) { bt = b.next; bi = i; } }
+          const ht = h < list.length ? list[h] : Infinity;
+          if (bi < 0 && ht === Infinity) break;
+          if (ht <= bt) { this.press(list[h + 1], ht); h += 2; } else {
+            const tp = Math.max(t0, bt);
+            this.press(bi, tp);
+            this.bots[bi].advance(tp, this.p[bi]);
+          }
+          if (this.over) break;
         }
-        list.sort((a, b) => a[0] - b[0]);
-        for (const [tp, i] of list) this.press(i, tp);
       }
+      this.t = t1;
       for (let i = 0; i < 2; i++) {
         const p = this.p[i];
-        if (p.hic > 0) { p.hic = Math.max(0, p.hic - dt); if (p.hic === 0) p.rate = 0; }
-        if (this.t - p.lastT > 1.6 / Math.max(p.rate, 3)) p.rate *= Math.exp(-5 * dt);
+        const active = this.t - p.lastT < 0.4;
+        if (p.hic > 0) { p.hic = Math.max(0, p.hic - dt); }
+        if (p.choke > 0) { p.choke = Math.max(0, p.choke - dt); if (p.choke === 0) p.breath = T.chokeRefill; }
+        // gauge needle: shows tempo while drinking, sinks when idle
+        p.rate = active && p.hic <= 0 && p.choke <= 0 ? p.tempo : p.rate * Math.exp(-6 * dt);
         if (p.rate < 0.3) p.rate = 0;
-        if (this.t - p.lastT > 0.5) p.steady = 0;
+        if (this.t - p.lastT > 0.6) p.steady = 0;
+        if (!p.done && p.choke <= 0 && this.t - p.lastT > T.breathDelay) p.breath = Math.min(1, p.breath + T.breathRegen * dt);
         if (!p.done && p.hic <= 0) {
-          if (p.rate > 10) p.bloat += (p.rate - 10) * 0.13 * dt;
-          else p.bloat -= 0.35 * dt;
+          if (active && p.tempo > T.bloatOver) p.bloat += (p.tempo - T.bloatOver) * T.bloatK * dt;
+          else p.bloat -= T.bloatDecay * dt;
           p.bloat = clamp(p.bloat, 0, 1);
           if (p.bloat >= 1) {
-            p.hic = HIC_TIME; p.bloat = 0.35; p.rate = 0; p.steady = 0; p.hiccups++;
+            p.hic = T.hicTime; p.bloat = 0.35; p.steady = 0; p.hiccups++;
             this.events.push({ type: 'hiccup', p: i });
           }
         } else if (p.hic > 0) {
@@ -124,6 +204,21 @@
     }
     drainEvents() { const e = this.events; this.events = []; return e; }
   }
+
+  // Best-of-three bookkeeping (no timing): which round, who has won what.
+  class PintMatch {
+    constructor() { this.reset(); }
+    reset() { this.round = 0; this.score = [0, 0]; this.results = []; }
+    get def() { return ROUNDS[this.round]; }
+    record(winner, times) {
+      this.score[winner]++;
+      this.results.push({ round: this.round, winner, times: times.slice() });
+    }
+    get over() { return this.score[0] >= 2 || this.score[1] >= 2; }
+    get winner() { return this.score[0] >= 2 ? 0 : this.score[1] >= 2 ? 1 : -1; }
+    nextRound() { this.round = Math.min(ROUNDS.length - 1, this.round + 1); }
+  }
+
 
   // ---------------------------------------------------------------- rendering
   let PintGame;
@@ -837,6 +932,9 @@
   }
 
   Rugby.PintSim = PintSim;
-  if (PintGame) Rugby.PintGame = PintGame;
-  if (typeof module !== 'undefined' && module.exports) module.exports = { PintSim, PintGame };
+  Rugby.PintBot = PintBot;
+  Rugby.PintMatch = PintMatch;
+  Rugby.PINT = { ROUNDS, TUNE, DIFF, effOf, mkRand };
+  if (PintGame) { Rugby.PintGame2D = PintGame; Rugby.PintGame = PintGame; } // pint3d.js upgrades PintGame
+  if (typeof module !== 'undefined' && module.exports) module.exports = { PintSim, PintBot, PintMatch, ROUNDS, TUNE, DIFF, effOf, mkRand, PintGame };
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

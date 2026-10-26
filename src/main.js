@@ -199,7 +199,7 @@
   };
 
   // ---------- 3ème mi-temps ----------
-  function startPint(pmode) {
+  function startPint(pmode, pdiff) {
     audio.init();
     if (!R.PintGame) { UI.toast('Mini-game not available'); return; }
     mode = 'pint';
@@ -208,7 +208,7 @@
     stage.classList.remove('hidden');
     music('pint');
     pint = new R.PintGame(stage, {
-      mode: pmode, difficulty: 'normal', audio,
+      mode: pmode, difficulty: pdiff || 'normal', audio,
       names: pmode === 'cpu' ? ['Toi', 'Jean-Mi'] : ['Joueur 1', 'Joueur 2'],
       colors: ['#2f6fe0', '#d8343a'],
       onFinish(res) {

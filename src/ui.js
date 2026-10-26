@@ -196,7 +196,13 @@
         clubFilter = b.dataset.r; renderClub();
       });
       $('playClub').onclick = () => { pick.A = 'myclub'; pick.side = 'B'; show('teams'); };
-      $('pintCpu').onclick = () => ctx.startPint('cpu');
+      let pintDiff = 'normal';
+      $('pintDiff').addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        for (const x of $('pintDiff').querySelectorAll('button')) x.classList.toggle('on', x === b);
+        pintDiff = b.dataset.v;
+      });
+      $('pintCpu').onclick = () => ctx.startPint('cpu', pintDiff);
       $('pintDuo').onclick = () => ctx.startPint('duo');
       R.Save.onChange(refresh);
       refresh();

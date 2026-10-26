@@ -329,3 +329,17 @@
 .wo-name { font-family: 'Unbounded', var(--body); font-weight: 900; text-transform: uppercase; letter-spacing: -.01em; font-size: clamp(22px, 3vw, 34px); }
 .po-foot .btn { border-radius: 14px; }
 @media (max-width: 760px) { .wo-hero { transform: translateX(-50%) !important; opacity: .35 !important; height: 70vh; } .po-stage.has-hero .wo-cardwrap { transform: none; } }
+
+/* =================== upgrade level (upgrade.js) =================== */
+.rc-lv { display: flex; flex-direction: column-reverse; align-items: center; gap: calc(var(--u) * .9); margin-top: calc(var(--u) * 1.6); }
+.rc-lv i { width: calc(var(--u) * 8); height: calc(var(--u) * 2.8); background: rgba(0,0,0,.28); clip-path: polygon(0 100%, 50% 0, 100% 100%, 82% 100%, 50% 38%, 18% 100%); }
+.rc-lv i.on { background: linear-gradient(180deg, #F5D58A, #E8B64C 55%, #B8862A); filter: drop-shadow(0 0 calc(var(--u) * 1) rgba(232,182,76,.7)); }
+.rc-icon .rc-lv i.on, .rc-gold .rc-lv i.on, .rc-elite .rc-lv i.on { background: linear-gradient(180deg, #3b2a08, #1b1405); filter: none; }
+.rc-up .rc-ovr { position: relative; }
+
+/* featured player on the pack: designed silhouette until the portrait has loaded, then a cross-fade */
+.pk-ph { position: absolute; left: 10%; right: 10%; top: 6%; width: 80%; height: 100%; fill: #05070c; filter: drop-shadow(0 0 1.5px var(--rim, rgba(255,255,255,.95))) drop-shadow(0 0 12px var(--glow, rgba(255,255,255,.3))); opacity: .9; transition: opacity .5s ease; animation: pk-ph 2.4s ease-in-out infinite; }
+@keyframes pk-ph { 50% { opacity: .72; } }
+.pk-star.ok .pk-ph { opacity: 0; animation: none; }
+.pk-star .pk-photo { transition: opacity .6s ease .05s; }
+.pk-star:not(.ok) .pk-photo { opacity: 0 !important; }

@@ -87,6 +87,8 @@
     const t = teamOf(c), tr = tier(c);
     const colors = c.rarity === 'icon' ? { primary: '#b8891d', secondary: '#f5d77a' } : (t && t.colors) || c.colors || { primary: '#556', secondary: '#ccd' };
     const surname = surnameOf(c.name);
+    // upgrade level (upgrade.js): gold chevron pips under the position
+    const lvl = c.lv ? `<div class="rc-lv" title="Level ${c.lv} · +${c.lv} on every stat" aria-label="Level ${c.lv}">${Array.from({ length: (R.Upgrade && R.Upgrade.MAX) || 5 }, (_, i) => `<i class="${i < c.lv ? 'on' : ''}"></i>`).join('')}</div>` : '';
     const nk = Math.min(1, 9 / Math.max(6, surname.length));
     const statCell = ([k, l]) => `<div class="rc-stat"><span>${l}</span><b>${c[k] ?? '–'}</b></div>`;
     // bottom badge row: nation · competition · club (icons: nation · ICON)
@@ -98,14 +100,14 @@
         <div class="rc-bk-team">${c.rarity === 'icon' ? `Legend · ${esc(c.era || '')}` : esc(c.team || '')}</div>
         <ul class="rc-bars">${STATS.map(([k, , L], i) => `<li style="--i:${i};--v:${(c[k] || 0) / 100}"><span>${L}</span><i><u></u></i><b>${c[k] ?? '–'}</b></li>`).join('')}</ul>
         ${c.blurb ? `<p class="rc-bk-blurb">${esc(c.blurb)}</p>` : ''}
-        <div class="rc-bk-tier">${TIER_LABEL[tr]} · ${c.ovr} OVR</div></div></div></div>`;
-    return `<div class="rc rc-${tr}${opts.flippable ? ' rc-flippable' : ''}" style="--c1:${colors.primary};--c2:${colors.secondary || '#fff'};--nk:${nk}${opts.size ? `;--w:${opts.size}` : ''}" data-id="${esc(c.id || '')}">
+        <div class="rc-bk-tier">${TIER_LABEL[tr]} · ${c.ovr} OVR${c.lv ? ` · level ${c.lv}` : ''}</div></div></div></div>`;
+    return `<div class="rc rc-${tr}${opts.flippable ? ' rc-flippable' : ''}${c.lv ? ' rc-up' : ''}" style="--c1:${colors.primary};--c2:${colors.secondary || '#fff'};--nk:${nk}${opts.size ? `;--w:${opts.size}` : ''}" data-id="${esc(c.id || '')}">
       <div class="rc-inner">
         <div class="rc-face rc-front"><div class="rc-bezel"></div><div class="rc-plate">
           <div class="rc-fx"></div><div class="rc-halo"></div>
           <div class="rc-art">${bust(c, t)}<img class="rc-photo" data-pid="${esc(c.id || '')}" alt="" decoding="async" draggable="false"></div>
           <svg class="rc-lines" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true"><path class="l1" d="M4 30 Q20 26 26 10"/><path class="l2" d="M96 96 Q78 92 74 104"/><path class="l1" d="M10 124 Q50 134 90 124"/></svg>
-          <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div></div>
+          <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div>${lvl}</div>
           <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>
           <div class="rc-stats">${STATS.map(statCell).join('')}</div>
           ${badges}

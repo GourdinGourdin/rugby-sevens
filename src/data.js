@@ -71,7 +71,8 @@
   // the player's own club, built from the cards they own: the starters picked in My Club (src/squad.js) with chemistry
   // applied, or the best seven picked by the engine when no squad is saved
   R.myClubTeam = function (owned) {
-    const players = owned.map((id) => R.cardById(id)).filter(Boolean);
+    const card = R.ownedCard || R.cardById;   // upgraded cards (upgrade.js) play at their level
+    const players = owned.map((id) => card(id)).filter(Boolean);
     const team = {
       id: 'myclub', name: 'My Club', short: 'MYC', league: 'club', city: 'Home',
       colors: { primary: '#111A2E', secondary: '#E8B64C', shorts: '#0A0E1A', socks: '#111A2E', text: '#E8B64C' },

@@ -39,13 +39,13 @@
           ${rowHTML('Difficulty', 'Used when you open a new match', segHTML('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]))}
           ${rowHTML('Half length', '', segHTML('halfLength', [['120', '2 min'], ['180', '3 min'], ['300', '5 min']]))}
           ${rowHTML('Game speed', '', segHTML('timeScale', [['0.6', 'Slow'], ['0.75', 'Normal'], ['1', 'Fast']]))}
+          ${rowHTML('Weather', 'Auto: about one match in five is played in the rain. A wet ball is harder to hold.', segHTML('weather', [['auto', 'Auto'], ['clear', 'Always dry'], ['rain', 'Always rain']]))}
           ${rowHTML('Instant replays', 'Replay every try', sw('replays'))}
           ${rowHTML('Commentary', 'Live lower-third lines', sw('commentary'))}
         </section>
         <section class="cp-panel"><h3>CAMERA &amp; GRAPHICS</h3>
           ${rowHTML('Camera', 'Close follows the action, High shows more pitch', segHTML('camera', [['broadcast', 'Broadcast'], ['close', 'Close'], ['high', 'High']]))}
           ${rowHTML('Graphics', 'Choose Low on slower devices', segHTML('quality', [['high', 'High'], ['low', 'Low']]))}
-          ${rowHTML('Weather', 'Auto brings the odd wet night match', segHTML('weather', [['auto', 'Auto'], ['clear', 'Clear'], ['rain', 'Rain']]))}
         </section>
         <section class="cp-panel"><h3>DATA</h3>
           ${rowHTML('Reset progress', 'Erases credits, your club, record, cup run and training. Settings are kept.', '<div id="stReset"></div>')}
@@ -110,6 +110,7 @@
         else if (b.id === 'stYes') {
           Save.reset(); resetArmed = false; drawReset();
           if (R.Cup) R.Cup.abandon();
+          if (R.Season) R.Season.abandon();
           sync(); UI.toast('Progress reset');
         } else if (b.id === 'stTrain') UI.show('training');
       });

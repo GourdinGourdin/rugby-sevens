@@ -22,8 +22,8 @@
   }
 
   // ---------- routing ----------
-  const SCREENS = ['hub', 'teams', 'packs', 'club', 'pint', 'cup', 'training', 'settings'];
-  const MUSIC = { hub: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint', cup: 'menu', training: 'menu', settings: 'menu' };
+  const SCREENS = ['hub', 'teams', 'packs', 'club', 'pint', 'cup', 'season', 'training', 'settings'];
+  const MUSIC = { hub: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint', cup: 'menu', season: 'menu', training: 'menu', settings: 'menu' };
   const renderers = {}, refreshers = [], inits = [], syncers = [];   // extra screens register themselves (cupui.js, trainingui.js, settings.js)
   let ctx = null, current = 'hub';
   function show(name) {
@@ -45,7 +45,8 @@
     const d = R.Save.data;
     for (const el of document.querySelectorAll('[data-credits]')) el.textContent = d.credits;
     const n = R.Save.owned().length;
-    for (const el of document.querySelectorAll('[data-club-count]')) el.textContent = `${n} / ${R.CARD_POOL.length} players collected`;
+    const ups = R.Upgrade ? R.Upgrade.ready().length : 0;
+    for (const el of document.querySelectorAll("[data-club-count]")) el.textContent = `${n} / ${R.CARD_POOL.length} players collected${ups ? ` · ${ups} level-up${ups > 1 ? "s" : ""} ready` : ""}`;
     for (const el of document.querySelectorAll('[data-trophies]')) el.textContent = d.trophies || 0;
     for (const f of refreshers) f(d);
     for (const el of document.querySelectorAll('[data-record]')) el.textContent = d.played ? `Record: ${d.won}W ${d.drawn}D ${d.played - d.won - d.drawn}L` : '';
@@ -173,7 +174,8 @@
   }
   function saveSquad(st) { R.Save.set('squad', st.map((c) => (c ? c.id : null))); }
   function renderClub() {
-    const owned = R.Save.owned().map((id) => R.cardById(id)).filter(Boolean);
+    const owned = R.Save.owned().map((id) => (R.ownedCard || R.cardById)(id)).filter(Boolean);
+    const upReady = new Set(R.Upgrade ? R.Upgrade.ready() : []);
     const st = R.Squad.starters(R.Save.owned()), chem = R.Squad.chemistry(st);
     const team = R.myClubTeam(R.Save.owned());
     const ovr = R.Squad.rating(st);
@@ -193,10 +195,83 @@
     $('cardGrid').classList.toggle('picking', slotSel >= 0);
     $('cardGrid').innerHTML = list.length ? list.map((c) => {
       const q = R.Save.data.cards[c.id];
-      const tags = (q > 1 ? `<span class="qty">×${q}</span>` : '') + (starting.has(c.id) ? '<span class="xi">XI</span>' : '');
+      const tags = (q > 1 ? `<span class="qty">×${q}</span>` : '') + (starting.has(c.id) ? '<span class="xi">XI</span>' : '') + (upReady.has(c.id) ? '<span class="up-ready" title="Ready to level up">▲</span>' : '');
       const fit = slotSel >= 0 ? (R.Squad.fits(slotSel, c) ? ' fit' : ' nofit') : '';
-      return `<div class="cg-cell${fit}">${R.Cards.html(c, tags, { flippable: slotSel < 0 })}</div>`;
+      return `<div class="cg-cell${fit}">${R.Cards.html(c, tags, {})}</div>`;
     }).join('') : `<div class="empty">No players here yet. Open packs in the store!</div>`;
+  }
+
+  // ---------- card detail: stats, level, training XP and upgrades (upgrade.js) ----------
+  let detailId = null;
+  function detailHTML(id) {
+    const base = R.cardById(id), U = R.Upgrade;
+    if (!base || !U) return '';
+    const c = R.ownedCard(id), k = U.check(id), lv = k.lv || 0;
+    const C = R.Cards, t = C.teamOf(base);
+    const st = R.Squad.starters(R.Save.owned());
+    const slot = st.findIndex((x) => x && x.id === id);
+    const copies = R.Save.data.cards[id] || 0;
+    const STATS = [['pac', 'Pace'], ['pow', 'Power'], ['tac', 'Tackling'], ['han', 'Handling'], ['kic', 'Kicking']];
+    const next = k.max ? 0 : 1;
+    const stat = ([key, label], i) => {
+      const b = base[key] || 0, v = c[key] || b, add = v - b, nx = Math.min(99, v + next) - v;
+      return `<li style="--i:${i}"><span>${label}</span><i><u class="b" style="--v:${b / 100}"></u><u class="p" style="--o:${b / 100};--v:${add / 100}"></u><u class="n" style="--o:${v / 100};--v:${nx / 100}"></u></i><b>${v}${add ? `<em>+${add}</em>` : ''}</b></li>`;
+    };
+    const pips = Array.from({ length: U.MAX }, (_, i) => `<i class="${i < lv ? 'on' : i === lv && !k.max ? 'next' : ''}"></i>`).join('');
+    const xpPct = k.max ? 1 : Math.min(1, k.xp / k.need);
+    const price = `<span class="cd-price"><i class="coin"></i>${k.price}</span>`;
+    const opt = (via, title, sub, can, why) => `<button class="cd-opt" data-up="${via}" ${can ? '' : 'disabled'}><span><b>${title}</b><small>${can ? sub : why}</small></span>${price}</button>`;
+    const upBlock = k.max
+      ? `<div class="cd-maxed">Fully upgraded · level ${lv} · +${lv} on every stat</div>`
+      : `<div class="cd-opts">
+          ${opt('xp', 'Train up', `Uses ${k.need} training XP`, k.viaXP && k.credits, !k.viaXP ? `${k.need - k.xp} more XP needed` : 'Not enough credits')}
+          ${opt('dupe', 'Use a duplicate', `${copies - 1} spare cop${copies - 1 === 1 ? 'y' : 'ies'}`, k.viaDupe && k.credits, !k.viaDupe ? 'No spare copy: find one in packs' : 'Not enough credits')}
+        </div>`;
+    return `<div class="cd" role="dialog" aria-modal="true" aria-label="${esc(base.name)}">
+      <button class="cd-x" data-cd="close" aria-label="Close">×</button>
+      <div class="cd-card">${C.html(c, '', { flippable: true })}<p class="cd-flip">Tap the card to flip it</p></div>
+      <div class="cd-info">
+        <div class="cd-k"><span class="cd-tier t-${C.tier(base)}">${C.TIER_LABEL[C.tier(base)]}</span>${C.flag(base.nat)}<span>${esc(C.COUNTRY[base.nat] || base.nat)} · ${esc(C.POSITION[base.pos] || base.pos)}</span></div>
+        <h2>${esc(base.name)}</h2>
+        <div class="cd-meta">${t ? `${C.crest(t)}<span>${esc(t.name)}</span>` : `<span>${esc(base.team || '')}</span>`}<span class="dot">·</span><span>${copies} cop${copies === 1 ? 'y' : 'ies'}</span><span class="dot">·</span><span class="${slot >= 0 ? 'xi-on' : ''}">${slot >= 0 ? `Starting · ${R.Squad.SLOTS[slot].label}` : 'Bench'}</span></div>
+        <div class="cd-ovr"><b>${c.ovr}</b><span>OVR${lv ? ` <em>+${lv}</em>` : ''}</span><div class="cd-lv"><small>Level ${lv} / ${U.MAX}</small><div class="cd-pips">${pips}</div></div></div>
+        <ul class="cd-stats">${STATS.map(stat).join('')}</ul>
+        <div class="cd-xp"><div class="cd-xp-h"><b>Training XP</b><span>${k.max ? 'Max level' : `${k.xp} / ${k.need}`}</span></div><i><u style="width:${(xpPct * 100).toFixed(1)}%"></u></i>
+          <small>${slot >= 0 ? 'Earns XP in every My Club match: more for wins, tries, tackles and breaks.' : 'Put this player in your starting seven to earn XP in My Club matches.'}</small></div>
+        <div class="cd-up"><h4>Level up <span>${k.max ? '' : `→ ${lv + 1} · +1 OVR, +1 on every stat`}</span></h4>${upBlock}</div>
+      </div></div>`;
+  }
+  function openDetail(id) {
+    detailId = id;
+    let ov = $('cardDetail');
+    if (!ov) {
+      ov = document.createElement('div'); ov.id = 'cardDetail'; ov.className = 'overlay cd-ov';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', (e) => {
+        if (e.target === ov || e.target.closest('[data-cd="close"]')) { closeDetail(); return; }
+        const b = e.target.closest('[data-up]');
+        if (b && !b.disabled) {
+          const lv = R.Upgrade.upgrade(detailId, b.dataset.up);
+          if (lv) {
+            ctx.audio.play('buy'); bumpCredits();
+            toast(`${R.Cards.surnameOf(R.cardById(detailId).name)} reaches level ${lv}: +1 OVR`);
+            ov.innerHTML = detailHTML(detailId);
+            ov.querySelector('.cd').classList.add('leveled');
+            renderClub(); refresh();
+          } else { ctx.audio.play('error'); }
+        }
+      });
+      addEventListener('keydown', (e) => { if (e.code === 'Escape' && detailId && !ov.classList.contains('hidden')) { e.stopImmediatePropagation(); closeDetail(); } }, true);
+    }
+    ov.innerHTML = detailHTML(id);
+    ov.classList.remove('hidden');
+    ctx.audio.play('menu');
+  }
+  function closeDetail() { const ov = $('cardDetail'); if (ov) ov.classList.add('hidden'); detailId = null; }
+  function cardClick(e) {
+    if (slotSel >= 0) return;
+    const card = e.target.closest('.rc'); if (!card) return;
+    openDetail(card.dataset.id);
   }
   function clubClick(e) {
     const slot = e.target.closest('[data-slot]'), act = e.target.closest('[data-sq]');
@@ -279,7 +354,7 @@
   }
 
   R.UI = {
-    jersey, cardHTML, toast, show, openPack: (id, free) => buy(id, free), hideAll, refresh, bumpCredits, settings, pick, esc, teamFor, renderTeams, syncMatchSettings,
+    jersey, cardHTML, toast, show, openCard: (id) => openDetail(id), openPack: (id, free) => buy(id, free), hideAll, refresh, bumpCredits, settings, pick, esc, teamFor, renderTeams, syncMatchSettings,
     get ctx() { return ctx; }, get current() { return current; },
     // extra screens: render() runs each time the screen opens; refresh(data) runs on every Save change; init(ctx) once
     register(name, o) { if (o.render) renderers[name] = o.render; if (o.refresh) refreshers.push(o.refresh); if (o.init) inits.push(o.init); if (o.sync) syncers.push(o.sync); },
@@ -329,6 +404,7 @@
       });
       $('lineupList').addEventListener('click', clubClick);
       $('cardGrid').addEventListener('click', placeCard, true);
+      $('cardGrid').addEventListener('click', cardClick);
       $('playClub').onclick = () => { pick.mode = 'match'; pick.A = 'myclub'; pick.side = 'B'; show('teams'); };
       let pintDiff = 'normal';
       $('pintDiff').addEventListener('click', (e) => {

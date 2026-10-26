@@ -192,61 +192,164 @@
   function togglePause() {
     if (!game || game.state === 'fulltime' || intro) return;
     paused = !paused;
+    if (paused) renderPause();
     $('pause').classList.toggle('hidden', !paused);
+    if (paused) setTimeout(() => { const b = $('resume'); if (b) b.focus({ preventScroll: true }); }, 30);
+  }
+
+  // ---------- shared bits for the pause and full-time screens ----------
+  const escH = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const lum = (h) => { const [r, g2, b] = rgb(h); return (0.2126 * r + 0.7152 * g2 + 0.0722 * b) / 255; };
+  // a team colour that reads on the navy panels
+  const ink = (t) => { const c = t.colors || {}; const p = c.primary || '#888'; return lum(p) > 0.16 ? p : lum(c.secondary || '#fff') > 0.16 ? c.secondary : '#F4EFE6'; };
+  const crestOf = (t) => (R.Cards ? R.Cards.crest(t) : '');
+  function clock(g) {
+    const m = typeof g.gameMinutes === 'function' ? g.gameMinutes() : g.gameMinutes;
+    return typeof m === 'number' && isFinite(m) ? `${Math.floor(m)}'` : '';
+  }
+
+  // live facts of the match in progress, in the shape progress.js objectives read
+  function liveFacts(g) {
+    const s = g.stats[0], sc = [g.teams[0].score, g.teams[1].score];
+    return { win: sc[0] > sc[1], draw: sc[0] === sc[1], diff: g.diffName, tries: g.teams[0].tries, against: g.teams[1].tries, margin: sc[0] - sc[1],
+      tackles: s.tackles || 0, passes: s.passes || 0, breaks: s.linebreaks || 0, offloads: s.offloads || 0, club: g.teamDefs[0].id === 'myclub', cup: false, season: false };
+  }
+  function objectivesHTML(g) {
+    const P = R.Progress;
+    if (!P || !P.prog || practice) return '';
+    const p = P.prog(), live = liveFacts(g), ctxt = lastMatch && lastMatch.s && lastMatch.s.onEnd ? true : false;
+    if (ctxt) { try { const C = R.Cup, st = C && C.load(); const f = st && C.nextMatch(st); live.cup = !!(f && g.teamDefs.some((t) => t.id === f.a)); } catch (e) { /* ignore */ } try { const S = R.Season, st = S && S.load(); const f = st && S.nextMatch(st); live.season = !!(f && g.teamDefs.some((t) => t.id === f.a)); } catch (e) { /* ignore */ } }
+    const items = p.obj.map((o) => {
+      const od = P.POOL.find((x) => x.id === o.id); if (!od) return '';
+      const done = o.claimed || o.v >= od.n;
+      const add = done || !od.m ? 0 : Math.max(0, od.m(live) || 0);
+      const now = Math.min(od.n, o.v + add), pct = now / od.n, base = o.v / od.n;
+      const state = done ? (o.claimed ? 'Claimed' : 'Complete · claim on the hub') : od.n > 1 ? `${now} / ${od.n}${add ? ` <em>+${add} this match</em>` : ''}` : add ? '<em>On track this match</em>' : 'To do';
+      return `<li class="${done ? 'done' : add ? 'live' : ''}"><div class="pz-ot">${escH(od.t)}</div>
+        <div class="pz-ob"><i style="width:${(base * 100).toFixed(0)}%"></i><u style="left:${(base * 100).toFixed(0)}%;width:${((pct - base) * 100).toFixed(0)}%"></u></div>
+        <div class="pz-or"><span>${state}</span><span class="pz-rw"><i class="coin"></i>${od.c} · ${od.xp} XP</span></div></li>`;
+    }).join('');
+    return `<h3>Daily objectives</h3><ul class="pz-objs">${items}</ul>`;
+  }
+  function statLine(g) {
+    const s = g.stats;
+    const rows = [['Tries', g.teams[0].tries, g.teams[1].tries], ['Tackles', s[0].tackles, s[1].tackles], ['Line breaks', s[0].linebreaks, s[1].linebreaks]];
+    return `<ul class="pz-mini">${rows.map((r) => `<li><b>${r[1]}</b><span>${r[0]}</span><b>${r[2]}</b></li>`).join('')}</ul>`;
+  }
+  function renderPause() {
+    const g = game; if (!g) return;
+    const A = g.teamDefs[0], B = g.teamDefs[1];
+    const comp = lastMatch && lastMatch.s && lastMatch.s.onEnd ? (R.Season && R.Season.load() && R.Season.nextMatch(R.Season.load()) && g.teamDefs.some((t) => t.id === R.Season.nextMatch(R.Season.load()).a) ? 'Top 14 Season' : 'Sevens Cup') : practice ? 'Training' : 'Quick match';
+    $('pauseScore').innerHTML = `<div class="pz-comp">${comp} · ${escH(g.diffName)}${clock(g) ? ` · ${clock(g)}` : ''}</div>
+      <div class="pz-sb"><span class="pz-t" style="--c:${ink(A)}">${crestOf(A)}<b>${escH(A.short || A.name)}</b></span><span class="pz-n">${g.teams[0].score}<i>–</i>${g.teams[1].score}</span><span class="pz-t r" style="--c:${ink(B)}"><b>${escH(B.short || B.name)}</b>${crestOf(B)}</span></div>
+      ${practice ? '' : statLine(g)}`;
+    $('pauseNote').textContent = practice ? 'Quitting returns you to the drill list.' : lastMatch && lastMatch.s && lastMatch.s.onEnd ? 'If you quit, this fixture stays unplayed: you can play it later.' : 'Quitting ends the match without a result.';
+    const side = $('pauseSide');
+    side.innerHTML = objectivesHTML(g) + (practice ? '' : `<div class="pz-keys"><h3>Controls</h3><p><kbd>Space</kbd> pass / switch · <kbd>E</kbd> sidestep · <kbd>F</kbd> hand-off · hold <kbd>L</kbd> kick · <kbd>L</kbd> dive tackle · <kbd>Shift</kbd> sprint</p></div>`);
+    side.classList.toggle('hidden', !side.innerHTML.trim());
+  }
+
+  // ---------- full-time screen ----------
+  function potmCard(g) {
+    const p = BC.playerOfMatch(g);
+    if (!p) return '';
+    const s = p.st || {}, t = g.teamDefs[p.team], c = t.colors || {};
+    let url = null;
+    try {
+      if (R.Portraits && R.Portraits.hero) url = R.Portraits.hero({ pose: 'Idle_Loop', t: 0.9, yaw: -0.3, name: p.name, nat: p.nat, pos: p.pos, w: 420, h: 600, zoom: 1.02, num: p.num || 7,
+        kit: { main: c.primary, stripe: c.secondary || '#fff', shorts: c.shorts || '#1c1c22', socks: c.socks || c.primary }, team: t, smile: 0.4 });
+    } catch (e) { url = null; }
+    const chips = [[s.tries || 0, 'Tries'], [Math.round(Math.max(0, s.metres || 0)), 'Metres'], [s.tackles || 0, 'Tackles'], [s.breaks || 0, 'Breaks'], [s.offloads || 0, 'Offloads'], [s.turnovers || 0, 'Turnovers']]
+      .filter((x, i) => i < 3 || x[0] > 0).slice(0, 4);
+    const card = R.cardById && R.slug && (R.cardById(R.slug(p.name)) || R.cardById('icon-' + R.slug(p.name)));
+    return `<div class="pm-art" style="--c:${ink(t)}">${url ? `<img class="pm-img" src="${url}" alt="">` : `<div class="pm-ph">${crestOf(t)}</div>`}<span class="pm-num">${p.num || ''}</span></div>
+      <div class="pm-info"><div class="pm-k"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z" fill="currentColor"/></svg>Player of the match</div>
+        <div class="pm-n">${escH(p.name)}</div>
+        <div class="pm-t">${crestOf(t)}<span>${escH(t.name)} · ${escH(p.pos)}${card ? ` · ${card.ovr} OVR` : ''}</span></div>
+        <ul class="pm-chips">${chips.map((x) => `<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join('')}</ul></div>`;
+  }
+  function statsHTML(g) {
+    const s = g.stats, tot = s[0].possession + s[1].possession || 1, terr = (s[0].territory || 0) + (s[1].territory || 0) || 1;
+    const pc = (v, t) => Math.round((v / t) * 100);
+    const rows = [
+      ['Possession', pc(s[0].possession, tot), pc(s[1].possession, tot), '%'],
+      ['Territory', pc(s[0].territory || 0, terr), pc(s[1].territory || 0, terr), '%'],
+      ['Tries', g.teams[0].tries, g.teams[1].tries],
+      ['Metres gained', Math.round(Math.max(0, s[0].metres)), Math.round(Math.max(0, s[1].metres))],
+      ['Passes', s[0].passes, s[1].passes],
+      ['Line breaks', s[0].linebreaks, s[1].linebreaks],
+      ['Tackles made', s[0].tackles, s[1].tackles],
+      ['Tackles missed', s[0].missed, s[1].missed],
+      ['Turnovers won', s[0].turnovers, s[1].turnovers],
+      ['Penalties won', s[0].penalties, s[1].penalties],
+    ].filter((r) => r[0] !== 'Territory' || (s[0].territory || s[1].territory));
+    const A = g.teamDefs[0], B = g.teamDefs[1];
+    return `<div class="fs-head"><span style="--c:${ink(A)}">${crestOf(A)}${escH(A.short || A.name)}</span><span class="r" style="--c:${ink(B)}">${escH(B.short || B.name)}${crestOf(B)}</span></div>
+      <ul class="fs-rows" style="--ca:${ink(A)};--cb:${ink(B)}">${rows.map((r, i) => {
+        const a = +r[1] || 0, b = +r[2] || 0, sum = a + b || 1;
+        return `<li style="--i:${i}"><div class="fs-l"><b class="${a > b ? 'hi' : ''}">${a}${r[3] || ''}</b><span>${r[0]}</span><b class="${b > a ? 'hi' : ''}">${b}${r[3] || ''}</b></div>
+          <div class="fs-bar"><i class="a" style="--v:${(a / sum).toFixed(3)}"></i><i class="b" style="--v:${(b / sum).toFixed(3)}"></i></div></li>`;
+      }).join('')}</ul>`;
   }
 
   function showEnd() {
     endShown = true;
-    const g = game, s = g.stats;
+    const g = game;
     const [a, b] = [g.teams[0].score, g.teams[1].score];
-    $('sA').textContent = a; $('sB').textContent = b;
-    $('nA').textContent = g.teamDefs[0].short; $('nB').textContent = g.teamDefs[1].short;
-    $('endTitle').textContent = g.autopilot ? 'FULL TIME' : a > b ? 'VICTORY!' : a < b ? 'DEFEAT' : 'DRAW';
-    if (audio.stinger) audio.stinger(g.autopilot ? 'win' : a > b ? 'win' : a < b ? 'loss' : 'draw');
+    const A = g.teamDefs[0], B = g.teamDefs[1];
+    const result = a > b ? 'win' : a < b ? 'loss' : 'draw';
+    const title = g.autopilot ? 'FULL TIME' : result === 'win' ? 'VICTORY' : result === 'loss' ? 'DEFEAT' : 'DRAW';
+    $('ft').className = 'ft ' + (g.autopilot ? 'r-exh' : 'r-' + result);
+    $('endKicker').textContent = `Full time · ${practice ? 'Training' : g.autopilot ? 'Exhibition' : 'Quick match'} · ${g.diffName}`;
+    $('endTitle').textContent = title;
+    $('endScore').innerHTML = `<div class="fts-t" style="--c:${ink(A)}">${crestOf(A)}<div><b>${escH(A.name)}</b><small>${g.autopilot ? '' : 'You'}</small></div></div>
+      <div class="fts-n"><b class="${a >= b ? 'w' : ''}">${a}</b><i>–</i><b class="${b >= a ? 'w' : ''}">${b}</b><small>${g.teams[0].tries} tr${g.teams[0].tries === 1 ? 'y' : 'ies'} · ${g.teams[1].tries} tr${g.teams[1].tries === 1 ? 'y' : 'ies'}</small></div>
+      <div class="fts-t r" style="--c:${ink(B)}">${crestOf(B)}<div><b>${escH(B.name)}</b><small>${g.autopilot ? '' : 'Opponent'}</small></div></div>`;
+    if (audio.stinger) audio.stinger(g.autopilot ? 'win' : result);
     // rewards
     const rw = $('reward');
+    rw.innerHTML = '';
     if (!g.autopilot) {
-      const result = a > b ? 'win' : a < b ? 'loss' : 'draw';
       const r = R.matchReward({ won: a > b, draw: a === b, tries: g.teams[0].tries, difficulty: g.diffName });
       Save.record(result);
       Save.addCredits(r.total);
       rw.classList.remove('hidden');
-      rw.innerHTML = `<div class="rw-total"><i class="coin"></i>+<span id="rwNum">0</span> credits</div>
-        <div class="rw-parts">${r.parts.map((p) => `${p[0]} ${p[1]}`).join(' · ')}${r.mult !== 1 ? ` · ×${r.mult} ${g.diffName}` : ''} — balance ${Save.credits}</div>`;
+      rw.innerHTML = `<div class="rw-head"><span>Match rewards</span><b class="rw-total"><i class="coin"></i>+<span id="rwNum">0</span></b></div>
+        <ul class="rw-list">${r.parts.map((p) => `<li><span>${escH(p[0])}</span><b>+${p[1]}</b></li>`).join('')}${r.mult !== 1 ? `<li class="mult"><span>${escH(g.diffName)} difficulty</span><b>×${r.mult}</b></li>` : ''}</ul>
+        <div class="rw-bal">Balance <i class="coin"></i><b>${Save.credits}</b></div>`;
       let n = 0; const step = Math.max(1, Math.round(r.total / 30));
       const tick = setInterval(() => { n = Math.min(r.total, n + step); const el = $('rwNum'); if (el) el.textContent = n; if (n >= r.total) clearInterval(tick); }, 30);
       setTimeout(() => audio.play('coin'), 400);
     } else rw.classList.add('hidden');
-    // optional per-match hook (tournament): may override the title, add a note and turn "Play again" into "Continue"
+    // My Club: training XP for the seven who played (upgrade.js)
+    const tr = $('endTrain'); tr.innerHTML = '';
+    if (!g.autopilot && R.Upgrade && A.id === 'myclub') {
+      const got = R.Upgrade.awardMatch(g);
+      if (got.length) {
+        const ready = got.filter((x) => x.ready).length;
+        tr.innerHTML = `<div class="tx-box"><div class="tx-head"><span>Squad training</span><b>+${got.reduce((s2, x) => s2 + x.xp, 0)} XP</b></div>
+          <ul class="tx-list">${got.map((x) => `<li class="${x.ready ? 'ready' : ''}"><span>${escH(R.Cards ? R.Cards.surnameOf(x.name) : x.name)}</span><i><u style="--v:${Math.min(1, x.total / x.need).toFixed(3)}"></u></i><b>+${x.xp}</b></li>`).join('')}</ul>
+          ${ready ? `<div class="tx-ready">${ready} card${ready > 1 ? 's' : ''} ready to level up in My Club</div>` : ''}</div>`;
+      }
+    }
+    // optional per-match hook (tournament / season): may override the title, add a note and turn "Play again" into "Continue"
     endInfo = null;
     if (!g.autopilot && lastMatch && lastMatch.onEnd) {
       try { endInfo = lastMatch.onEnd({ scores: [a, b], tries: [g.teams[0].tries, g.teams[1].tries], teams: g.teamDefs, game: g }) || null; } catch (err) { console.error(err); }
     }
     if (endInfo && endInfo.title) $('endTitle').textContent = endInfo.title;
+    if (endInfo && endInfo.note) { const m = /<div class="en-stage">([^<]*)<\/div>/.exec(endInfo.note); if (m) $('endKicker').innerHTML = 'Full time · ' + m[1]; }
     $('again').textContent = endInfo && endInfo.button || 'PLAY AGAIN';
     const note = $('endNote');
-    note.classList.toggle('hidden', !(endInfo && endInfo.note));
-    note.innerHTML = endInfo && endInfo.note || '';
-    const tot = s[0].possession + s[1].possession || 1;
-    const rows = [
-      ['Tries', g.teams[0].tries, g.teams[1].tries],
-      ['Possession', Math.round((s[0].possession / tot) * 100) + '%', Math.round((s[1].possession / tot) * 100) + '%'],
-      ['Passes', s[0].passes, s[1].passes],
-      ['Tackles made', s[0].tackles, s[1].tackles],
-      ['Tackles missed', s[0].missed, s[1].missed],
-      ['Metres gained', Math.round(Math.max(0, s[0].metres)), Math.round(Math.max(0, s[1].metres))],
-      ['Line breaks', s[0].linebreaks, s[1].linebreaks],
-      ['Broken tackles', s[0].breaks, s[1].breaks],
-      ['Penalties won', s[0].penalties, s[1].penalties],
-      ['Turnovers won', s[0].turnovers, s[1].turnovers],
-    ];
-    const c0 = g.teamDefs[0].colors.primary, c1 = g.teamDefs[1].colors.primary;
-    $('stats').innerHTML = `<tr><td style="color:${c0}">${g.teamDefs[0].short}</td><td></td><td style="color:${c1}">${g.teamDefs[1].short}</td></tr>` +
-      rows.map((r) => `<tr><td>${r[1]}</td><td>${r[0]}</td><td>${r[2]}</td></tr>`).join('');
-    let pm = $('potm');
-    if (!pm) { pm = document.createElement('div'); pm.id = 'potm'; $('stats').before(pm); }
-    pm.innerHTML = BC.potmHTML(g);
-    $('end').classList.remove('hidden');
+    const noteBody = endInfo && endInfo.note ? endInfo.note.replace(/<div class="en-stage">[^<]*<\/div>/, '') : '';
+    note.classList.toggle('hidden', !noteBody);
+    note.innerHTML = noteBody;
+    $('stats').innerHTML = statsHTML(g);
+    $('potm').innerHTML = potmCard(g);
+    const end = $('end');
+    end.classList.remove('hidden', 'go'); void end.offsetWidth;
+    requestAnimationFrame(() => end.classList.add('go'));
+    end.scrollTop = 0;
   }
 
   $('resume').onclick = () => togglePause();

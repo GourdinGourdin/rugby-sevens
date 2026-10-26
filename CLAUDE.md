@@ -8,7 +8,9 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - `src/engine.js` — all game rules and AI. **No DOM access.** Exposes `Rugby.Game` on `globalThis` and `module.exports`, so it runs headless in Node.
 - `src/render.js` — draws the field, players, ball, HUD, overlays from a `Game` instance. Reads state only.
 - `src/audio.js` — WebAudio synth sounds (no audio files).
-- `src/main.js` — input (keyboard + gamepad), menu, fixed-step loop, wiring events → sounds/popups.
+- `src/main.js` — input (keyboard + gamepad), menu, fixed-step loop, wiring events → sounds/popups/commentary, replays, slow-mo on big hits.
+- `src/render3d.js` — three.js renderer (default; `?2d` forces render.js). `setOptions({camera:'broadcast'|'close'|'high', quality:'high'|'low'})`, `setTimeOfDay('day'|'dusk'|'night')` (picked per fixture), `replayCam`, `commentary(text)`. Player looks (skin/hair/cap) are seeded from the player name.
+- `src/broadcast.js` — `Rugby.Broadcast`: `Replay` (rolling snapshot buffer → proxy Game objects with `__base`, played back after each try), `Commentary` lines from engine events, pre-match line-up card, player of the match.
 - `tests/human.js` — scripted dumb-human strategies (straight sprint, zig-zag, idle, passer) v CPU; catches exploits. A dumb strategy should score ≲1 try/match.
 - `tests/sim.js` — headless AI-vs-AI simulation: `node tests/sim.js [matches]`. Checks for NaN, stuck states, and prints balance stats. Run it after every engine change.
 
@@ -31,9 +33,16 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - Game `state`: `kickoff → play ⇄ ruck/restart → try → conversion → kickoff …`, plus `halftime`, `fulltime`.
 - Engine emits events (`game.drainEvents()`) that main.js turns into sounds and popups.
 
+## Match rules & features (engine)
+- Sevens clock shown as two 7-minute halves (`gameMinutes`), whatever the real half length. The team that scored kicks off.
+- Hand-off (`inp.fend`, F / gamepad Y): beats front-on tacklers for 0.45 s. AI strong carriers use it too.
+- `checkLineBreak`: carrier with no defender goal-side within 11 m → `linebreak` event (once per possession).
+- Scrums and lineouts form up (`p.bind = 'scrum'|'lineout'`, packs = slots 2–4); ruck penalties (~3 % of rucks) restart as `PENALTY` with a 10 m gap.
+- Per-player stats in `p.st` (tries, tackles, missed, breaks, metres, passes, offloads, turnovers); team stats include `linebreaks`, `penalties`, `metres`.
+
 ## Controls
 Move: arrows / WASD (physical keys, AZERTY ok) · Sprint: Shift
-Attack: Space smart pass · J pass up-screen · K pass down-screen · E sidestep · hold L kick
+Attack: Space smart pass · J pass up-screen · K pass down-screen · E sidestep · F hand-off · hold L kick
 Defence: Space switch player · L dive tackle · Conversion: Space to strike · P / Esc pause
 
 ## Working rules

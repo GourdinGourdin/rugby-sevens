@@ -118,6 +118,21 @@
       if (!CLIPS[n]) continue;
       CLIPS[n + '@upper'] = new THREE.AnimationClip(n + '@upper', CLIPS[n].duration, CLIPS[n].tracks.filter((t) => UPPER.test(t.name)));
     }
+    // synthetic static arm poses for the ball carry (built, not mocap): one key per bone, looped forever.
+    // Model space: +z forward, +x the body's left; swinging an arm forward = -x rotation (arm hangs along -y at rest).
+    const rx = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
+    const pose = (name, parts) => {
+      const tracks = [];
+      for (const [bone, q] of Object.entries(parts)) tracks.push(new THREE.QuaternionKeyframeTrack(bone + '.quaternion', [0], [q.x, q.y, q.z, q.w]));
+      CLIPS[name] = new THREE.AnimationClip(name, 1, tracks);
+    };
+    // one-hand tuck: right arm pins the ball at the hip, elbow bent, so the free arm can pump
+    pose('Tuck_R', { shoulder_R: rx(-0.12), upper_arm_R: rx(-0.55), forearm_R: rx(-0.9), hand_R: rx(-0.2) });
+    // full extension: both arms straight forward (grounding the ball on a dive, offload reach)
+    pose('Reach', {
+      shoulder_L: rx(-0.12), upper_arm_L: rx(-1.5), forearm_L: rx(-0.08), hand_L: rx(-0.08),
+      shoulder_R: rx(-0.12), upper_arm_R: rx(-1.5), forearm_R: rx(-0.08), hand_R: rx(-0.08),
+    });
     return CLIPS;
   }
 
@@ -405,15 +420,14 @@
     // rotate a bone about an axis given in the rig's (character) space, after the mixer has run
     turn(name, axis, ang) {
       const b = this.bone[name]; if (!b || !ang) return;
-      const pq = this._q2;
+      const pq = this._q2, inv = this._q3 || (this._q3 = new THREE.Quaternion());
       b.parent.updateMatrixWorld(true);
       // parent orientation relative to the mesh
       const m = this._m || (this._m = new THREE.Matrix4());
       pq.setFromRotationMatrix(m.copy(this.mesh.matrixWorld).invert().multiply(b.parent.matrixWorld));
       const r = this._q.setFromAxisAngle(this._v.copy(axis).normalize(), ang);
       // local' = pq^-1 * r * pq * local
-      const inv = pq.clone().invert();
-      b.quaternion.premultiply(inv.multiply(r).multiply(pq));
+      b.quaternion.premultiply(inv.copy(pq).invert().multiply(r).multiply(pq));
     }
   }
 

@@ -68,15 +68,25 @@
     return { parts, mult, total };
   };
 
-  // the player's own club, built from the cards they own (best seven picked by the engine)
+  // the player's own club, built from the cards they own: the starters picked in My Club (src/squad.js) with chemistry
+  // applied, or the best seven picked by the engine when no squad is saved
   R.myClubTeam = function (owned) {
     const players = owned.map((id) => R.cardById(id)).filter(Boolean);
-    return {
+    const team = {
       id: 'myclub', name: 'My Club', short: 'MYC', league: 'club', city: 'Home',
-      colors: { primary: '#f2c230', secondary: '#111827', shorts: '#111827', socks: '#f2c230', text: '#111827' },
+      colors: { primary: '#111A2E', secondary: '#E8B64C', shorts: '#0A0E1A', socks: '#111A2E', text: '#E8B64C' },
       rating: players.length ? Math.round(players.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 7).reduce((a, p) => a + p.ovr, 0) / Math.min(7, players.length)) : 50,
       players,
     };
+    if (R.Squad && players.length) {
+      const st = R.Squad.starters(owned), chem = R.Squad.chemistry(st);
+      team.lineup = st.map((c, i) => (c ? R.Squad.withChem(c, i, chem.per[i]) : null));
+      const used = new Set(st.filter(Boolean).map((c) => c.id));
+      team.players = team.lineup.filter(Boolean).concat(players.filter((c) => !used.has(c.id)));
+      team.rating = R.Squad.rating(team.lineup);
+      team.chemistry = chem.total;
+    }
+    return team;
   };
 
   // team by id, including the player's own club (built from the cards they own)

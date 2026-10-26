@@ -33,7 +33,7 @@
     if (name === 'teams') renderTeams();
     if (name === 'packs') renderPacks();
     if (name === 'hub' && R.Daily) R.Daily.check();
-    if (name === 'club') renderClub();
+    if (name === 'club') { slotSel = -1; renderClub(); }
     if (renderers[name]) renderers[name]();
     refresh();
     const sc = $(name); if (sc) sc.scrollTop = 0;
@@ -131,24 +131,69 @@
     });
   }
 
-  // ---------- club ----------
-  let clubFilter = 'all';
-  const SLOT_LABEL = ['WING', 'SH', 'FWD', 'FWD', 'FWD', 'FH/CE', 'WING'];
+  // ---------- club: squad builder (pick the seven starters on a pitch) + collection ----------
+  let clubFilter = 'all', slotSel = -1;
+  const PITCH = [[15, 67], [30, 35], [21, 7], [50, 4], [79, 7], [68, 41], [85, 67]];   // x, y % per engine slot
+  function slotHTML(c, i, ch) {
+    const S = R.Squad.SLOTS[i], sel = slotSel === i ? ' sel' : '';
+    if (!c) return `<button class="sq-slot empty${sel}" data-slot="${i}" style="left:${PITCH[i][0]}%;top:${PITCH[i][1]}%"><b>+</b><span>${S.label}</span></button>`;
+    const out = !R.Squad.fits(i, c);
+    return `<button class="sq-slot sq-${R.Cards.tier(c)}${sel}${out ? ' out' : ''}" data-slot="${i}" style="left:${PITCH[i][0]}%;top:${PITCH[i][1]}%" title="${esc(c.name)} · ${c.pos}">
+      <span class="sq-ovr">${c.ovr}</span><span class="sq-pos">${c.pos}</span>
+      <span class="sq-nm">${esc(R.Cards.surnameOf(c.name))}</span>
+      <span class="sq-chem" aria-label="Chemistry ${ch} of 3">${[0, 1, 2].map((k) => `<i class="${k < ch ? 'on' : ''}"></i>`).join('')}</span>
+      <span class="sq-lbl">${S.label}</span></button>`;
+  }
+  function saveSquad(st) { R.Save.set('squad', st.map((c) => (c ? c.id : null))); }
   function renderClub() {
     const owned = R.Save.owned().map((id) => R.cardById(id)).filter(Boolean);
+    const st = R.Squad.starters(R.Save.owned()), chem = R.Squad.chemistry(st);
     const team = R.myClubTeam(R.Save.owned());
-    const lu = R.buildLineup(team.players);
-    const order = [1, 5, 0, 6, 2, 3, 4];
-    $('lineupList').innerHTML = order.map((i) => {
-      const p = lu[i], real = owned.includes(p);
-      return `<div class="lu-row ${real ? '' : 'sub'}"><span class="pos">${SLOT_LABEL[i]}</span><span class="nm">${real ? esc(p.name) : 'Amateur'}</span>${real ? `<span class="ov ${p.rarity}">${p.ovr}</span>` : ''}</div>`;
-    }).join('') + `<div class="team-ovr">Team rating ${team.rating}${owned.length < 7 ? ` · sign ${7 - owned.length} more to field a full seven` : ''}</div>`;
+    const ovr = R.Squad.rating(st);
+    $('lineupList').innerHTML = `<div class="sq-head"><div><small>Rating</small><b>${ovr}</b></div><div><small>Chemistry</small><b>${chem.total}<em>/21</em></b></div>
+        <div class="sq-actions"><button class="sq-btn" data-sq="auto">Auto-pick</button><button class="sq-btn" data-sq="clear">Clear</button></div></div>
+      <div class="sq-pitch${slotSel >= 0 ? ' picking' : ''}"><i class="sq-line l1"></i><i class="sq-line l2"></i><i class="sq-line l3"></i>${st.map((c, i) => slotHTML(c, i, chem.per[i])).join('')}</div>
+      <div class="sq-hint">${slotSel >= 0 ? `Pick a player for <b>${R.Squad.SLOTS[slotSel].label}</b> from your collection${st[slotSel] ? ' · <button class="link" data-sq="remove">remove</button>' : ''}` : owned.length ? 'Tap a position, then a card. Same nation, same club and playing in position raise chemistry.' : 'Open packs to sign your first players.'}</div>
+      ${owned.length < 7 ? `<div class="team-ovr">Sign ${7 - owned.length} more to field a full seven · amateurs fill the gaps</div>` : ''}`;
+    void team;
     $('playClub').disabled = !owned.length;
     const rank = (r) => R.RARITIES.indexOf(r);
-    const list = owned.filter((c) => clubFilter === 'all' || c.rarity === clubFilter).sort((a, b) => rank(b.rarity) - rank(a.rarity) || b.ovr - a.ovr);
+    const starting = new Set(st.filter(Boolean).map((c) => c.id));
+    let list = owned.filter((c) => clubFilter === 'all' || c.rarity === clubFilter);
+    // while picking a slot, players who fit it come first
+    list.sort((a, b) => (slotSel >= 0 ? R.Squad.fits(slotSel, b) - R.Squad.fits(slotSel, a) : 0) || rank(b.rarity) - rank(a.rarity) || b.ovr - a.ovr);
     $('clubCount').textContent = `${owned.length} / ${R.CARD_POOL.length} collected`;
-    $('cardGrid').innerHTML = list.length ? list.map((c) => { const q = R.Save.data.cards[c.id]; return R.Cards.html(c, q > 1 ? `<span class="qty">×${q}</span>` : '', { flippable: true }); }).join('')
-      : `<div class="empty">No players here yet. Open packs in the store!</div>`;
+    $('cardGrid').classList.toggle('picking', slotSel >= 0);
+    $('cardGrid').innerHTML = list.length ? list.map((c) => {
+      const q = R.Save.data.cards[c.id];
+      const tags = (q > 1 ? `<span class="qty">×${q}</span>` : '') + (starting.has(c.id) ? '<span class="xi">XI</span>' : '');
+      const fit = slotSel >= 0 ? (R.Squad.fits(slotSel, c) ? ' fit' : ' nofit') : '';
+      return `<div class="cg-cell${fit}">${R.Cards.html(c, tags, { flippable: slotSel < 0 })}</div>`;
+    }).join('') : `<div class="empty">No players here yet. Open packs in the store!</div>`;
+  }
+  function clubClick(e) {
+    const slot = e.target.closest('[data-slot]'), act = e.target.closest('[data-sq]');
+    if (act) {
+      const st = R.Squad.starters(R.Save.owned());
+      if (act.dataset.sq === 'auto') { saveSquad(R.Squad.auto(R.Save.owned())); slotSel = -1; toast('Best seven picked'); }
+      if (act.dataset.sq === 'clear') { R.Save.set('squad', [null, null, null, null, null, null, null]); slotSel = -1; }
+      if (act.dataset.sq === 'remove' && slotSel >= 0) { const sv = R.Squad.saved() || st; sv[slotSel] = null; saveSquad(sv); slotSel = -1; }
+      ctx.audio.play('menu'); renderClub(); return;
+    }
+    if (slot) { const i = +slot.dataset.slot; slotSel = slotSel === i ? -1 : i; ctx.audio.play('menu'); renderClub(); }
+  }
+  function placeCard(e) {
+    if (slotSel < 0) return;
+    const card = e.target.closest('.rc'); if (!card) return;
+    e.stopPropagation(); e.preventDefault();
+    const c = R.cardById(card.dataset.id); if (!c) return;
+    const st = R.Squad.saved() || R.Squad.starters(R.Save.owned());
+    const prev = st.findIndex((x) => x && x.id === c.id);
+    if (prev >= 0) st[prev] = st[slotSel];   // already starting: swap the two places
+    st[slotSel] = c;
+    saveSquad(st);
+    if (!R.Squad.fits(slotSel, c)) toast(`${R.Cards.surnameOf(c.name)} is out of position: chemistry drops`);
+    slotSel = -1; ctx.audio.play('menu'); renderClub();
   }
 
   // ---------- hub dressing: brand lockup, 3D hero renders, a fan of cards on the packs tile; loading screen ----------
@@ -255,6 +300,8 @@
         for (const x of $('clubFilters').querySelectorAll('button')) x.classList.toggle('on', x === b);
         clubFilter = b.dataset.r; renderClub();
       });
+      $('lineupList').addEventListener('click', clubClick);
+      $('cardGrid').addEventListener('click', placeCard, true);
       $('playClub').onclick = () => { pick.mode = 'match'; pick.A = 'myclub'; pick.side = 'B'; show('teams'); };
       let pintDiff = 'normal';
       $('pintDiff').addEventListener('click', (e) => {

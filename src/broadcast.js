@@ -115,10 +115,20 @@
     counterruck: ['{team} counter-ruck, driving over the ball!', '{team} hammer over the ball — big counter-ruck!'],
     poppass: ['Off the floor and gone — {team} sweep it wide!', 'Pop pass off the deck — the defence is nowhere!', 'Quick ball off the top — {team} are out of the gate!'],
     slowball: ['Slow ball — {opp} fly up off the line.', 'No pace on it, and {opp} come hard around the corner.', '{team} keep it slow, and {opp} are all over the ruck.'],
+    spill_dive: ['{tackler} jars it loose in the dive — ball\'s to ground!', 'The hit knocks it free — {name} has spilled it!', 'Loose ball! {tackler} rips it away in the dive!'],
+    spill_wet: ['It squirts out of {name}\'s hands — wet leather!', 'Slippery out there — {name} can\'t gather it!', 'Through the fingers of {name} — it skids on!'],
+    offside_gate: ['Not through the gate — {name} takes the lazy line!', '{name} is caught on the wrong side of the tackle!', 'In from the corner, {name} — the referee\'s seen it!'],
+    offside_tail: ['{name} is caught offside at the tail of the ruck!', 'Ahead of the ball — {name} has to retreat!', 'Too keen — {name} is on the wrong side!'],
+    mark: ['Brilliant take under the chase — that\'s the mark!', '{name} calls the mark — free kick inside the 22!', 'Clean catch, hands straight up — the mark to {name}!'],
+    quickthrow: ['{name} doesn\'t wait — the quick throw is on!', 'Slung straight back in by {name} — the lineout never forms!', 'Quick throw from {name} — {team} are up and running!'],
+    scrumwheel: ['The scrum\'s gone — they spin it away!', 'It\'s wheeling — the whole pack turns!', 'The set piece revolves — slow ball coming away!'],
+    scrumsteal: ['Against the head! {name} hooks it back and {team} have it!', 'Stolen at the scrum — {name} strikes against the feed!', 'Pinched at the set piece — {name} is onto it for {team}!'],
+    dropout: ['{name} drops it away from the 22 — back underway.', 'The drop-out from {name}, long and deep.', '{name} puts the drop-out downfield.'],
   };
   const PRIORITY = { try: 3, intercept: 3, linebreak: 2, penalty: 2, fend: 1, break: 1, tackle: 1, turnover: 2, scrum: 0, lineout: 0, kick: 0,
     chip: 1, grubber: 1, cross: 2, box: 0, touch: 1, offload: 2, gang: 0, dominant: 2, steal: 3, jackal: 1, blitz: 1, yellow: 3, warning: 2, return: 1, quicktap: 2, regather: 2, momentum: 2, golden: 3, counter: 2, counterruck: 1, poppass: 1, slowball: 0,
-    lineoutsteal: 3, notstraight: 2, fifty22: 3, dropkick: 2, dropgoal: 3, dropgolden: 3, dropmiss_short: 2, dropmiss_wide: 2, chargedown: 3, conversion: 0 };
+    lineoutsteal: 3, notstraight: 2, fifty22: 3, dropkick: 2, dropgoal: 3, dropgolden: 3, dropmiss_short: 2, dropmiss_wide: 2, chargedown: 3, conversion: 0,
+    spill_dive: 2, spill_wet: 0, offside_gate: 1, offside_tail: 1, mark: 2, quickthrow: 2, scrumwheel: 1, scrumsteal: 3, dropout: 0 };
   class Commentary {
     constructor() { this.next = 0; this.last = ''; this.creator = null; this.rnd = Math.random; }
     line(e, g, now) {
@@ -138,6 +148,10 @@
       if (key === 'pass' && g && g.players && e.team != null && g.players.some((p) => p.team === e.team && p.fromRuck > 1 && p.passAnim > 0.2)) key = 'poppass';
       // the half-back sweeps up slow ball: the defence will be flying up
       if (key === 'catch' && e.how === 'ruck' && g && g.tempo && g.tempo.slow && g.tempo.team === e.team) key = 'slowball';
+      // the loose ball: jolted out in a dive tackle (the tackler does the ripping), or a wet pick-up fumble
+      if (key === 'spill') key = e.kind === 'dive' ? 'spill_dive' : 'spill_wet';
+      // offside comes in kinds — at the ruck gate or the tail of the play (unknown kinds stay silent)
+      if (key === 'offside' && e.kind) key = 'offside_' + e.kind;
       // creator memory: the last break or offload, to share the credit when a support runner scores
       if ((e.type === 'linebreak' || e.type === 'offload' || (e.type === 'break' && e.name) || (e.type === 'counter' && e.name)) && e.name != null && e.team != null) {
         this.creator = { name: e.name, team: e.team, t: now };
@@ -165,7 +179,7 @@
       if (s === this.last) s = lines[(lines.indexOf(s) + 1) % lines.length];
       this.last = s;
       this.next = now + (pr >= 2 ? 3.2 : 2.6);
-      return s.replace('{name}', surname(e.name || 'The carrier')).replace('{carrier}', surname(e.carrier || 'the carrier'))
+      return s.replace('{name}', surname(e.name || 'The carrier')).replace('{carrier}', surname(e.carrier || 'the carrier')).replace('{tackler}', surname(e.tackler || ''))
         .replace('{team}', teamName(e.team)).replace('{reason}', (e.reason || '').toLowerCase())
         .replace('{opp}', e.team == null ? 'the opposition' : teamName(1 - e.team)).replace('{call}', ['front', 'middle', 'back'][e.call] || 'middle')
         .replace('{creator}', creator ? surname(creator.name) : '');

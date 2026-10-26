@@ -1,0 +1,60 @@
+<!doctype html><meta charset="utf-8"><title>Athlete lab</title>
+<body style="margin:0;background:#2a3140;overflow:hidden">
+<script src="../../vendor/three.min.js"></script>
+<script src="../../src/data/athlete.js"></script>
+<script src="../../src/athlete3d.js"></script>
+<script>
+// Dev bench: ?clip=Jog_Fwd_Loop&t=0.3&cam=full|head|side&n=3
+const q = new URLSearchParams(location.search);
+const W = innerWidth, H = innerHeight;
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(W, H); r.setPixelRatio(1); document.body.appendChild(r.domElement);
+r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.physicallyCorrectLights = false;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x2a3140);
+s.add(new THREE.HemisphereLight(0xcfe0ff, 0x3a3020, 0.9));
+const key = new THREE.DirectionalLight(0xfff0dc, 2.2); key.position.set(2.5, 4, 3.5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -1, near: 0.5, far: 15 }); s.add(key);
+const rim = new THREE.DirectionalLight(0x9fc0ff, 1.2); rim.position.set(-3, 2.5, -3); s.add(rim);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color: 0x3b6d34, roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
+const n = +(q.get('n') || 3);
+const kits = [{ main: '#c8102e', stripe: '#111111', shorts: '#111111', socks: '#c8102e' }, { main: '#0a2a6b', stripe: '#ffffff', shorts: '#ffffff', socks: '#0a2a6b' }, { main: '#f2f2f2', stripe: '#1a7a3a', shorts: '#0f3f20', socks: '#f2f2f2' }];
+const names = [['Antoine Dupont', 'FRA', 'SH'], ['Semi Radradra', 'FIJ', 'CE'], ['Uini Atonio', 'FRA', 'PR'], ['Siya Kolisi', 'RSA', 'FL'], ['Kenki Fukuoka', 'JPN', 'WG']];
+const rigs = [];
+for (let i = 0; i < n; i++) {
+  const rig = Rugby.Athlete.create();
+  const kit = kits[i % kits.length];
+  const c = rig.shirtCanvas.getContext('2d'); c.fillStyle = kit.main; c.fillRect(0, 0, 512, 512); c.fillStyle = kit.stripe; c.fillRect(0, 150, 512, 30);
+  c.fillStyle = '#fff'; c.font = '160px Impact'; c.textAlign = 'center'; c.fillText(String(9 + i), 384, 300); rig.shirtTex.needsUpdate = true;
+  rig.setKit(kit);
+  const [nm, nat, pos] = names[i % names.length];
+  const look = Rugby.Athlete.lookFor({ name: q.get('name') || nm, nat, pos });
+  if (q.get('style')) look.style = q.get('style');
+  if (q.get('beard')) look.beard = q.get('beard');
+  rig.setLook(look);
+  rig.group.position.x = (i - (n - 1) / 2) * 1.1;
+  if (q.get('rot')) rig.group.rotation.y = +q.get('rot');
+  s.add(rig.group); rigs.push(rig);
+}
+const clipList = (q.get('clips') || '').split(',').filter(Boolean);
+const clip = q.get('clip');
+const t = +(q.get('t') || 0);
+rigs.forEach((rig, ri) => {
+  const clip = clipList[ri] || q.get('clip');
+  if (clip && clip !== 'loco') rig.play(clip, { loop: true, fade: 0.0001, at: t });
+  if (q.get('upper')) rig.layer(q.get('upper'), 1, { at: 0.2 });
+  rig.update(0.0); 
+  if (clip === 'loco') { rig.phase = t; rig.locomote(+(q.get('speed') || 4), 0.0001); } else rig.locomote(0, 1);
+  for (let k = 0; k < 5; k++) { if (clip !== 'loco') rig.locomote(0, 0.05); rig.update(0.05); }
+  if (clip && clip !== 'loco') { rig.over.a.time = t * rig.over.a.getClip().duration; }
+  rig.update(0);
+});
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 100);
+const cm = q.get('cam') || 'full';
+if (cm === 'head') { cam.fov = 14; cam.position.set(0.3, 1.72, 1.9); cam.lookAt(rigs[Math.floor(n / 2)].group.position.x, 1.66, 0); }
+else if (cm === 'feet') { cam.fov = 16; cam.position.set(0.8, 0.5, 1.4); cam.lookAt(rigs[Math.floor(n / 2)].group.position.x, 0.08, 0); }
+else if (cm === 'wide') { cam.position.set(0, 1.6, 11); cam.lookAt(0, 0.9, 0); }
+else if (cm === 'side') { cam.position.set(4.2, 1.2, 2.2); cam.lookAt(0, 0.95, 0); }
+else { cam.position.set(0, 1.25, 4.8); cam.lookAt(0, 0.95, 0); }
+cam.updateProjectionMatrix();
+r.render(s, cam);
+setTimeout(() => { r.render(s, cam); window.done = true; }, 300);
+</script>

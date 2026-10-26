@@ -1,1 +1,3 @@
 .DS_Store
+tools/athlete/__pycache__/
+tools/athlete/mask_preview.png

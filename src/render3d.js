@@ -1298,7 +1298,13 @@
       this.blobTex = this.radialTex('rgba(0,0,0,0.62)', 'rgba(0,0,0,0)');
       this.blobGeo = new THREE.CircleGeometry(0.62, 20).rotateX(-Math.PI / 2);
       this.rigs = [];
-      for (let i = 0; i < 14; i++) this.rigs.push(this.buildRig());
+      // realistic mocap athletes (src/athlete3d.js) when their data is loaded; the older procedural rig otherwise
+      this.athletes = !!(R.Athlete && R.Athlete.available());
+      for (let i = 0; i < 14; i++) {
+        let r = null;
+        if (this.athletes) { try { r = this.buildAthleteRig(); } catch (e) { console.warn('athlete rig failed, using the procedural one', e); this.athletes = false; } }
+        this.rigs.push(r || this.buildRig());
+      }
     }
 
     // standard PBR material; the per-vertex slot picks the colour/roughness (skin, kit, hair, boots...)
@@ -1359,6 +1365,113 @@
         root: rootG, mesh, pose: bones.pose, hips: bones.hips, torso: bones.torso, chest: bones.chest, head: bones.head, arms: bones.arms, legs: bones.legs, hairB: bones.hairB,
         anchor, mat, U: mat.userData.U, shirtCanvas, shirtTex, blob, num, tag, heading: 0, fall: 0, crouch: 0, kick: 0, lean: 0, twist: 0, look: 0, brake: 0, prevSp: 0, numKey: '', tagKey: '', shirtKey: '',
       };
+    }
+
+    buildAthleteRig() {
+      const a = R.Athlete.create();
+      a.U.uRim.value = this.rimU.value;
+      a.mat.userData.envK = 0.9;
+      const rootG = new THREE.Group(), tilt = new THREE.Group(), inner = new THREE.Group();
+      inner.rotation.y = Math.PI / 2; // the model faces +z, the game's rigs face +x
+      inner.add(a.group); tilt.add(inner); rootG.add(tilt);
+      rootG.scale.setScalar(PS);
+      this.scene.add(rootG);
+      const blob = new THREE.Mesh(this.blobGeo, new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, depthWrite: false, toneMapped: false }));
+      blob.position.y = 0.015; blob.renderOrder = 1;
+      this.scene.add(blob);
+      const num = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+      num.scale.set(0.62, 0.62, 1); num.renderOrder = 20;
+      this.scene.add(num);
+      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+      tag.renderOrder = 21; tag.visible = false;
+      this.scene.add(tag);
+      return {
+        ath: a, root: rootG, tilt, inner, U: a.U, shirtCanvas: a.shirtCanvas, shirtTex: a.shirtTex, blob, num, tag,
+        heading: 0, fall: 0, lean: 0, twist: 0, look: 0, kick: 0, vis: 0, lastX: undefined, lastZ: undefined, mode: '', upperMode: '', numKey: '', tagKey: '', shirtKey: '',
+      };
+    }
+
+    // mocap-driven animation: locomotion blend by visible ground speed, full-body states, upper-body layers, procedural touches
+    animateAthlete(g, p, r, dt) {
+      const a = r.ath, b = g.ball;
+      const X = this._axX || (this._axX = new THREE.Vector3(1, 0, 0)), Y = this._axY || (this._axY = new THREE.Vector3(0, 1, 0));
+      // visible speed from the rendered position (works in slow motion and replays), in model metres
+      const px = r.root.position.x, pz = r.root.position.z;
+      if (r.lastX !== undefined && dt > 0) {
+        const jump = Math.hypot(px - r.lastX, pz - r.lastZ);
+        const v = jump > 6 ? 0 : jump / dt;
+        r.vis += (Math.min(v, 11) - r.vis) * Math.min(1, dt * 9);
+      }
+      r.lastX = px; r.lastZ = pz;
+      const scale = PS * ((a.look && a.look.height) || 1);
+      const speed = r.vis / scale;
+      // full-body state
+      const inRuck = g.state === 'ruck' && g.ruck && p.down <= 0 && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
+      const scrum = p.bind === 'scrum' && g.state === 'restart', lineout = p.bind === 'lineout' && g.state === 'restart';
+      const celebrate = g.state === 'try' && g.tryInfo && p.team === g.tryInfo.team && p.down <= 0 && Math.hypot(p.x - g.tryInfo.scorer.x, p.y - g.tryInfo.scorer.y) < 5;
+      let mode = '';
+      if (p.down > 0) mode = 'down';
+      else if (p.dive > 0) mode = 'dive';
+      else if (inRuck || scrum) mode = 'push';
+      else if (lineout) mode = 'lineout';
+      else if (celebrate) mode = p === g.tryInfo.scorer ? 'score' : 'cheer';
+      if (mode !== r.mode) {
+        if (mode === 'down') a.play('Death01', { fade: 0.12, speed: 1.6 });
+        else if (mode === 'dive') a.play('Swim_Fwd_Loop', { fade: 0.12, loop: true, at: 0.2, speed: 0.5 });
+        else if (mode === 'push') a.play('Push_Loop', { fade: 0.25, loop: true, at: (p.id * 0.37) % 2 });
+        else if (mode === 'lineout') a.play('Jump_Loop', { fade: 0.3, loop: true });
+        else if (mode === 'score') a.play('Jump_Loop', { fade: 0.25, loop: true });
+        else if (mode === 'cheer') a.play('Dance_Loop', { fade: 0.3, loop: true, at: p.id * 0.13 });
+        else a.stop(r.mode === 'down' ? 0.45 : 0.25);
+        r.mode = mode;
+      }
+      a.locomote(mode ? 0 : speed, dt, { sprint: p.sprint });
+      // upper-body layer
+      const carrying = b.carrier === p;
+      const receiving = b.state === 'air' && !b.kicked && b.target === p && Math.hypot(b.x - p.x, b.y - p.y) < 7;
+      const catching = b.state === 'air' && b.kicked && Math.hypot(b.tx - p.x, b.ty - p.y) < 2.5 && b.z > 1.2 && b.vz < 0;
+      let up = '';
+      if (!mode) {
+        if (p.fend > 0) up = 'fend';
+        else if (p.passAnim > 0) up = 'pass';
+        else if (carrying) up = 'carry';
+        else if (receiving || catching) up = 'catch';
+      }
+      if (up !== r.upperMode) {
+        if (up === 'fend') a.layer('Spell_Simple_Shoot', 1, { at: 0.18, speed: 0.0001 });
+        else if (up === 'pass' || up === 'catch') a.layer('Pistol_Aim_Neutral', 1);
+        else if (up === 'carry') a.layer('Pistol_Idle_Loop', 0.9);
+        else a.layer(null);
+        r.upperMode = up;
+      }
+      a.update(dt);
+      // procedural touches on top of the mocap
+      // kick: swing the right leg (charge = wind back, negative = follow-through)
+      let kc = p.kickCharge > 0 ? p.kickCharge : 0;
+      if (g.state === 'conversion' && g.conv && p === g.conv.kicker) kc = g.conv.phase === 'aim' ? 0.35 : g.conv.ft < 0.5 ? -1.4 : 0;
+      r.kick += (kc - r.kick) * Math.min(1, dt * 12);
+      if (Math.abs(r.kick) > 0.02 && !mode) {
+        a.turn('thigh_R', X, r.kick * 0.9);
+        a.turn('shin_R', X, -Math.max(0, r.kick) * 1.3);
+        a.turn('spine_002', X, -r.kick * 0.15);
+      }
+      // pass: shoulders swing toward the receiver
+      let twist = 0;
+      if (p.passAnim > 0) { const u = 1 - p.passAnim / 0.35; twist = (p.passSide || 1) * -0.75 * Math.sin(u * Math.PI); }
+      r.twist += (twist - r.twist) * Math.min(1, dt * 16);
+      if (Math.abs(r.twist) > 0.01) { a.turn('spine_002', Y, r.twist * 0.5); a.turn('spine_003', Y, r.twist * 0.5); }
+      // head tracks the ball
+      if (!mode && !carrying) {
+        const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+        const toBall = wrap(Math.atan2(-(b.y - p.y), b.x - p.x) - r.heading);
+        r.look += (clamp(toBall, -1.1, 1.1) * 0.8 - r.look) * Math.min(1, dt * 6);
+        a.turn('head', Y, r.look * 0.7); a.turn('neck', Y, r.look * 0.3);
+      }
+      // lean into turns
+      const lat = (-p.fy * p.vx + p.fx * p.vy) / 8;
+      r.lean += (clamp(lat, -0.4, 0.4) * (p.step > 0 ? 1.2 : 0.5) * (mode ? 0 : 1) - r.lean) * Math.min(1, dt * 10);
+      r.tilt.rotation.x = r.lean;
+      r.fall += ((p.down > 0 || p.dive > 0 ? 1 : 0) - r.fall) * Math.min(1, dt * 10);
     }
 
     // jersey texture per player. Torso: u wraps the body (front u=0.25, back u=0.75), v 0.25..1 hem..collar.
@@ -1453,6 +1566,14 @@
         const pat = patternOf(def);
         const skey = `${k.main}|${k.stripe}|${pat}|${p.num}|${p.name}|${this.fontGen}`;
         if (r.shirtKey !== skey) { r.shirtKey = skey; this.drawShirt(r.shirtCanvas.getContext('2d'), k, pat, p, def); r.shirtTex.needsUpdate = true; }
+        if (r.ath) {
+          const hsh = hashStr(p.name || String(p.id)), bt = BOOTS[(hsh >>> 15) % BOOTS.length];
+          r.ath.setKit({ shorts: k.shorts, socks: k.socks, stripe: k.stripe, boot: bt[0], sole: bt[1] });
+          r.ath.setLook(R.Athlete.lookFor(p));
+          r.root.scale.setScalar(PS);
+          r.numKey = ''; r.tagKey = '';
+          continue;
+        }
         const C = r.U.uCol.value;
         setLin(C[SLOT.stripe], k.stripe); setLin(C[SLOT.shorts], k.shorts); setLin(C[SLOT.socks], k.socks);
         // a stable look per player, seeded by name: skin, hair style/colour, beard, boots, scrum cap for some forwards
@@ -1880,94 +2001,98 @@
         const dh = wrap(target - r.heading);
         r.heading += dh * Math.min(1, dt * 14);
         r.root.rotation.y = r.heading;
-        const sp = Math.hypot(p.vx, p.vy);
-        const run = clamp(sp / 7, 0, 1.25);
-        const ph = p.phase * 2.2, s = Math.sin(ph), c2 = Math.cos(ph);
-        // braking / accelerating (lean back when decelerating hard)
-        if (dt > 0) { const acc = (sp - r.prevSp) / dt; r.brake += (clamp(-acc / 18, -0.6, 1) - r.brake) * Math.min(1, dt * 6); }
-        r.prevSp = sp;
-        // fall (tackled / diving), ruck crouch, kick wind-up
-        const falling = p.down > 0 || p.dive > 0 ? 1 : 0;
-        r.fall += (falling - r.fall) * Math.min(1, dt * (falling ? 14 : 5));
-        const inRuck = g.state === 'ruck' && g.ruck && p.down <= 0 && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
-        const scrum = p.bind === 'scrum' && g.state === 'restart', lineout = p.bind === 'lineout' && g.state === 'restart';
-        r.crouch += ((inRuck || scrum ? 1 : 0) - r.crouch) * kr;
-        r.lift = (r.lift || 0) + ((lineout ? 1 : 0) - (r.lift || 0)) * kr;
-        r.fend = (r.fend || 0) + ((p.fend > 0 ? 1 : 0) - (r.fend || 0)) * Math.min(1, dt * 18);
-        let kc = p.kickCharge > 0 ? p.kickCharge : 0;
-        // conversion kicker: wind-up while aiming, follow-through after the strike
-        if (g.state === 'conversion' && g.conv && p === g.conv.kicker) kc = g.conv.phase === 'aim' ? 0.35 : g.conv.ft < 0.5 ? -1.4 : 0;
-        r.kick += (kc - r.kick) * kr;
         const carrying = b.carrier === p;
-        const idle = clamp(1 - run * 3, 0, 1), breath = Math.sin(this.time * 2.1 + p.id * 1.7);
-        // legs: stride with a high back-kick when sprinting, soft knees at rest
-        const lAmp = (0.78 + (p.sprint ? 0.14 : 0)) * run, cr = r.crouch;
-        r.legs[0].hp.rotation.z = s * lAmp + cr * 0.95 + idle * 0.04;
-        r.legs[1].hp.rotation.z = -s * lAmp + cr * 0.95 - r.kick * 0.9 + idle * 0.04;
-        r.legs[0].kn.rotation.z = -(0.15 + (1.1 + (p.sprint ? 0.35 : 0)) * Math.max(0, Math.sin(ph + 1.4))) * run - cr * 1.5 - idle * 0.1;
-        r.legs[1].kn.rotation.z = -(0.15 + (1.1 + (p.sprint ? 0.35 : 0)) * Math.max(0, Math.sin(ph + 1.4 + Math.PI))) * run - cr * 1.5 - Math.max(0, r.kick) * 0.9 - idle * 0.1;
-        // arms: counter-swing to the legs, elbows bent more at speed; slight hang and sway at rest
-        const aAmp = (0.7 + (p.sprint ? 0.25 : 0)) * run;
-        if (carrying) {
-          r.arms[0].sh.rotation.z = 0.55 + s * 0.08 * run; r.arms[0].el.rotation.z = 1.5;
-          r.arms[1].sh.rotation.z = 0.25 - s * 0.35 * run; r.arms[1].el.rotation.z = 1.1;
-        } else {
-          r.arms[0].sh.rotation.z = -s * aAmp + cr * 1.4 + idle * (0.08 + breath * 0.03);
-          r.arms[1].sh.rotation.z = s * aAmp + cr * 1.4 + idle * (0.08 - breath * 0.03);
-          r.arms[0].el.rotation.z = r.arms[1].el.rotation.z = 0.3 + (0.85 + (p.sprint ? 0.3 : 0)) * run + idle * 0.15;
+        if (r.ath) this.animateAthlete(g, p, r, dt);
+        else {
+          const sp = Math.hypot(p.vx, p.vy);
+          const run = clamp(sp / 7, 0, 1.25);
+          const ph = p.phase * 2.2, s = Math.sin(ph), c2 = Math.cos(ph);
+          // braking / accelerating (lean back when decelerating hard)
+          if (dt > 0) { const acc = (sp - r.prevSp) / dt; r.brake += (clamp(-acc / 18, -0.6, 1) - r.brake) * Math.min(1, dt * 6); }
+          r.prevSp = sp;
+          // fall (tackled / diving), ruck crouch, kick wind-up
+          const falling = p.down > 0 || p.dive > 0 ? 1 : 0;
+          r.fall += (falling - r.fall) * Math.min(1, dt * (falling ? 14 : 5));
+          const inRuck = g.state === 'ruck' && g.ruck && p.down <= 0 && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
+          const scrum = p.bind === 'scrum' && g.state === 'restart', lineout = p.bind === 'lineout' && g.state === 'restart';
+          r.crouch += ((inRuck || scrum ? 1 : 0) - r.crouch) * kr;
+          r.lift = (r.lift || 0) + ((lineout ? 1 : 0) - (r.lift || 0)) * kr;
+          r.fend = (r.fend || 0) + ((p.fend > 0 ? 1 : 0) - (r.fend || 0)) * Math.min(1, dt * 18);
+          let kc = p.kickCharge > 0 ? p.kickCharge : 0;
+          // conversion kicker: wind-up while aiming, follow-through after the strike
+          if (g.state === 'conversion' && g.conv && p === g.conv.kicker) kc = g.conv.phase === 'aim' ? 0.35 : g.conv.ft < 0.5 ? -1.4 : 0;
+          r.kick += (kc - r.kick) * kr;
+          const idle = clamp(1 - run * 3, 0, 1), breath = Math.sin(this.time * 2.1 + p.id * 1.7);
+          // legs: stride with a high back-kick when sprinting, soft knees at rest
+          const lAmp = (0.78 + (p.sprint ? 0.14 : 0)) * run, cr = r.crouch;
+          r.legs[0].hp.rotation.z = s * lAmp + cr * 0.95 + idle * 0.04;
+          r.legs[1].hp.rotation.z = -s * lAmp + cr * 0.95 - r.kick * 0.9 + idle * 0.04;
+          r.legs[0].kn.rotation.z = -(0.15 + (1.1 + (p.sprint ? 0.35 : 0)) * Math.max(0, Math.sin(ph + 1.4))) * run - cr * 1.5 - idle * 0.1;
+          r.legs[1].kn.rotation.z = -(0.15 + (1.1 + (p.sprint ? 0.35 : 0)) * Math.max(0, Math.sin(ph + 1.4 + Math.PI))) * run - cr * 1.5 - Math.max(0, r.kick) * 0.9 - idle * 0.1;
+          // arms: counter-swing to the legs, elbows bent more at speed; slight hang and sway at rest
+          const aAmp = (0.7 + (p.sprint ? 0.25 : 0)) * run;
+          if (carrying) {
+            r.arms[0].sh.rotation.z = 0.55 + s * 0.08 * run; r.arms[0].el.rotation.z = 1.5;
+            r.arms[1].sh.rotation.z = 0.25 - s * 0.35 * run; r.arms[1].el.rotation.z = 1.1;
+          } else {
+            r.arms[0].sh.rotation.z = -s * aAmp + cr * 1.4 + idle * (0.08 + breath * 0.03);
+            r.arms[1].sh.rotation.z = s * aAmp + cr * 1.4 + idle * (0.08 - breath * 0.03);
+            r.arms[0].el.rotation.z = r.arms[1].el.rotation.z = 0.3 + (0.85 + (p.sprint ? 0.3 : 0)) * run + idle * 0.15;
+          }
+          // shoulders twist against the hips while running
+          r.hips.rotation.y = s * 0.16 * run;
+          let twist = -s * 0.2 * run;
+          // passing: both arms sweep across the body toward the receiver; receiving: hands up for the ball
+          if (p.passAnim > 0) {
+            const u = 1 - p.passAnim / 0.35, sw = Math.sin(u * Math.PI);
+            for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 1.25, sw); a.el.rotation.z = lerp(a.el.rotation.z, 0.35, sw); }
+            twist += (p.passSide || 1) * -0.55 * sw;
+          }
+          r.twist += (twist - r.twist) * Math.min(1, dt * 16);
+          r.chest.rotation.y = r.twist;
+          if (b.state === 'air' && !b.kicked && b.target === p && Math.hypot(b.x - p.x, b.y - p.y) < 7) {
+            for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 1.45, 0.85); a.el.rotation.z = lerp(a.el.rotation.z, 0.45, 0.85); }
+          }
+          if (b.state === 'air' && b.kicked && Math.hypot(b.tx - p.x, b.ty - p.y) < 2.2 && b.z > 1.5 && b.vz < 0) {
+            for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 2.6, 0.9); a.el.rotation.z = 0.5; }
+          }
+          // lineout: arms up for the throw; hand-off: stiff arm out front
+          if (r.lift > 0.02) for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 3.0, r.lift); a.el.rotation.z = lerp(a.el.rotation.z, 0.15, r.lift); }
+          if (r.fend > 0.02) { r.arms[1].sh.rotation.z = lerp(r.arms[1].sh.rotation.z, 1.55, r.fend); r.arms[1].el.rotation.z = lerp(r.arms[1].el.rotation.z, 0.05, r.fend); }
+          // try celebration: scorer and the nearest team-mates throw their arms up
+          if (g.state === 'try' && g.tryInfo && p.team === g.tryInfo.team && p.down <= 0 && Math.hypot(p.x - g.tryInfo.scorer.x, p.y - g.tryInfo.scorer.y) < 4) {
+            const wave = 2.6 + Math.sin(this.time * 9 + p.id) * 0.35;
+            for (const a of r.arms) { a.sh.rotation.z = wave; a.el.rotation.z = 0.3; }
+          }
+          // torso: lean into the run (more when sprinting), back when braking, bind low in rucks/scrums
+          const leanT = -(0.12 * run + (p.sprint ? 0.14 : 0)) - cr * 0.95 + r.kick * 0.25 + r.brake * 0.22 * clamp(run * 2, 0, 1) + idle * breath * 0.015;
+          r.torso.rotation.z += (leanT - r.torso.rotation.z) * kr;
+          r.chest.scale.y = 1 + idle * breath * 0.012;
+          const lat = (-p.fy * p.vx + p.fx * p.vy) / 8; // lateral velocity relative to facing
+          r.lean += (clamp(lat, -0.45, 0.45) * (p.step > 0 ? 1.4 : 0.6) - r.lean) * kr;
+          r.pose.rotation.x = r.lean;
+          r.hips.position.y = 0.95 - cr * 0.3 - idle * 0.015;
+          // head: eyes up, tracking the ball
+          const toBall = wrap(Math.atan2(-(b.y - p.y), b.x - p.x) - r.heading);
+          const lookT = carrying || r.fall > 0.3 ? 0 : clamp(toBall, -1.1, 1.1) * (b.carrier === p ? 0 : 0.8);
+          r.look += (lookT - r.look) * Math.min(1, dt * 6);
+          r.head.rotation.y = r.look - r.twist * 0.6;
+          r.head.rotation.z = cr * 0.7 - leanT * 0.4;
+          // falling: rotate the whole body forward about the feet; arms reach out, knees fold
+          const f = r.fall;
+          r.pose.rotation.z = -f * 1.42;
+          r.pose.position.x = -f * 0.85;
+          r.pose.position.y = f * 0.16 + (1 - f) * Math.abs(c2) * 0.07 * run;
+          if (f > 0.05) {
+            r.arms[0].sh.rotation.z = lerp(r.arms[0].sh.rotation.z, 2.8, f);
+            r.arms[1].sh.rotation.z = lerp(r.arms[1].sh.rotation.z, 2.6, f);
+            r.arms[0].el.rotation.z = lerp(r.arms[0].el.rotation.z, 0.2, f);
+            r.arms[1].el.rotation.z = lerp(r.arms[1].el.rotation.z, 0.35, f);
+            r.legs[0].kn.rotation.z = lerp(r.legs[0].kn.rotation.z, -0.5, f);
+            r.legs[1].kn.rotation.z = lerp(r.legs[1].kn.rotation.z, -0.9, f);
+          }
         }
-        // shoulders twist against the hips while running
-        r.hips.rotation.y = s * 0.16 * run;
-        let twist = -s * 0.2 * run;
-        // passing: both arms sweep across the body toward the receiver; receiving: hands up for the ball
-        if (p.passAnim > 0) {
-          const u = 1 - p.passAnim / 0.35, sw = Math.sin(u * Math.PI);
-          for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 1.25, sw); a.el.rotation.z = lerp(a.el.rotation.z, 0.35, sw); }
-          twist += (p.passSide || 1) * -0.55 * sw;
-        }
-        r.twist += (twist - r.twist) * Math.min(1, dt * 16);
-        r.chest.rotation.y = r.twist;
-        if (b.state === 'air' && !b.kicked && b.target === p && Math.hypot(b.x - p.x, b.y - p.y) < 7) {
-          for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 1.45, 0.85); a.el.rotation.z = lerp(a.el.rotation.z, 0.45, 0.85); }
-        }
-        if (b.state === 'air' && b.kicked && Math.hypot(b.tx - p.x, b.ty - p.y) < 2.2 && b.z > 1.5 && b.vz < 0) {
-          for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 2.6, 0.9); a.el.rotation.z = 0.5; }
-        }
-        // lineout: arms up for the throw; hand-off: stiff arm out front
-        if (r.lift > 0.02) for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 3.0, r.lift); a.el.rotation.z = lerp(a.el.rotation.z, 0.15, r.lift); }
-        if (r.fend > 0.02) { r.arms[1].sh.rotation.z = lerp(r.arms[1].sh.rotation.z, 1.55, r.fend); r.arms[1].el.rotation.z = lerp(r.arms[1].el.rotation.z, 0.05, r.fend); }
-        // try celebration: scorer and the nearest team-mates throw their arms up
-        if (g.state === 'try' && g.tryInfo && p.team === g.tryInfo.team && p.down <= 0 && Math.hypot(p.x - g.tryInfo.scorer.x, p.y - g.tryInfo.scorer.y) < 4) {
-          const wave = 2.6 + Math.sin(this.time * 9 + p.id) * 0.35;
-          for (const a of r.arms) { a.sh.rotation.z = wave; a.el.rotation.z = 0.3; }
-        }
-        // torso: lean into the run (more when sprinting), back when braking, bind low in rucks/scrums
-        const leanT = -(0.12 * run + (p.sprint ? 0.14 : 0)) - cr * 0.95 + r.kick * 0.25 + r.brake * 0.22 * clamp(run * 2, 0, 1) + idle * breath * 0.015;
-        r.torso.rotation.z += (leanT - r.torso.rotation.z) * kr;
-        r.chest.scale.y = 1 + idle * breath * 0.012;
-        const lat = (-p.fy * p.vx + p.fx * p.vy) / 8; // lateral velocity relative to facing
-        r.lean += (clamp(lat, -0.45, 0.45) * (p.step > 0 ? 1.4 : 0.6) - r.lean) * kr;
-        r.pose.rotation.x = r.lean;
-        r.hips.position.y = 0.95 - cr * 0.3 - idle * 0.015;
-        // head: eyes up, tracking the ball
-        const toBall = wrap(Math.atan2(-(b.y - p.y), b.x - p.x) - r.heading);
-        const lookT = carrying || r.fall > 0.3 ? 0 : clamp(toBall, -1.1, 1.1) * (b.carrier === p ? 0 : 0.8);
-        r.look += (lookT - r.look) * Math.min(1, dt * 6);
-        r.head.rotation.y = r.look - r.twist * 0.6;
-        r.head.rotation.z = cr * 0.7 - leanT * 0.4;
-        // falling: rotate the whole body forward about the feet; arms reach out, knees fold
         const f = r.fall;
-        r.pose.rotation.z = -f * 1.42;
-        r.pose.position.x = -f * 0.85;
-        r.pose.position.y = f * 0.16 + (1 - f) * Math.abs(c2) * 0.07 * run;
-        if (f > 0.05) {
-          r.arms[0].sh.rotation.z = lerp(r.arms[0].sh.rotation.z, 2.8, f);
-          r.arms[1].sh.rotation.z = lerp(r.arms[1].sh.rotation.z, 2.6, f);
-          r.arms[0].el.rotation.z = lerp(r.arms[0].el.rotation.z, 0.2, f);
-          r.arms[1].el.rotation.z = lerp(r.arms[1].el.rotation.z, 0.35, f);
-          r.legs[0].kn.rotation.z = lerp(r.legs[0].kn.rotation.z, -0.5, f);
-          r.legs[1].kn.rotation.z = lerp(r.legs[1].kn.rotation.z, -0.9, f);
-        }
         // contact shadow (ambient occlusion under the feet)
         r.blob.position.set(p.x + (f > 0.5 ? p.fx * 0.3 : 0), 0.015, p.y + (f > 0.5 ? p.fy * 0.3 : 0));
         r.blob.scale.setScalar((0.9 + f * 0.7) * (r.root.scale.x / PS));
@@ -1997,7 +2122,12 @@
       if (b.state === 'carried' && b.carrier) {
         const r = this.rigs[b.carrier.id];
         r.root.updateMatrixWorld(true);
-        r.anchor.getWorldPosition(m.position);
+        if (r.ath) {
+          // between the hands, pushed a little forward of the palms
+          r.ath.bone.hand_L.getWorldPosition(m.position); r.ath.bone.hand_R.getWorldPosition(this._v2);
+          m.position.add(this._v2).multiplyScalar(0.5);
+          m.position.x += Math.cos(r.heading) * 0.12; m.position.z -= Math.sin(r.heading) * 0.12;
+        } else r.anchor.getWorldPosition(m.position);
         m.rotation.set(0, r.heading, 0.5);
         this.ballBlob.visible = false;
         this.updateTrail(g, m.position);

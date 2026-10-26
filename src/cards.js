@@ -73,7 +73,9 @@
       <path d="M41 50 L41 62 Q50 67 59 62 L59 50Z" fill="url(#${id}s)"/>
       <g clip-path="url(#${id}c)"><rect width="100" height="100" fill="${p}"/>${stripes}<rect width="100" height="100" fill="url(#${id}k)"/><rect width="100" height="100" fill="url(#${id}r)"/></g>
       <path d="M38 60 Q50 70 62 60 L60 58 Q50 66 40 58Z" fill="${s2}"/>
-      <ellipse cx="50" cy="35" rx="16" ry="19" fill="url(#${id}s)"/>
+      <path d="M50 15 C62 15 66.5 24.5 66 35 C65.5 44.5 61 51.5 54 54.5 L46 54.5 C39 51.5 34.5 44.5 34 35 C33.5 24.5 38 15 50 15Z" fill="url(#${id}s)"/>
+      <path d="M50 15 C62 15 66.5 24.5 66 35 C65.5 44.5 61 51.5 54 54.5" fill="none" stroke="color-mix(in srgb, var(--c1) 45%, #fff)" stroke-width="1.1" opacity=".75"/>
+      <path d="M60 60 Q68 63 80 68 Q94 74 96 100" fill="none" stroke="color-mix(in srgb, var(--c1) 45%, #fff)" stroke-width="1.2" opacity=".6"/>
       <ellipse cx="34.5" cy="37" rx="2.6" ry="4.5" fill="#1a1e29"/><ellipse cx="65.5" cy="37" rx="2.6" ry="4.5" fill="#1a1e29"/>
       ${hair ? `<path d="${hair}" fill="#07090e"/>` : ''}
       <ellipse cx="56" cy="28" rx="6" ry="9" fill="#fff" opacity=".07"/>

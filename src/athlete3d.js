@@ -189,7 +189,8 @@
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vAo) * kitSpec;')
         .replace('#include <tonemapping_fragment>', [
           '{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);',
-          '  gl_FragColor.rgb += uRim * pow(fr, 3.0) * 0.6; }',
+          '  gl_FragColor.rgb += uRim * pow(fr, 3.0) * 0.6;',
+          '  if (vKind > 1.5 && vKind < 2.5) gl_FragColor.rgb *= mix(1.0, 0.55, pow(fr, 1.6)); }',
           '#include <tonemapping_fragment>',
         ].join('\n'));
     };

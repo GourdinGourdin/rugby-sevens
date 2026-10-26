@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="src/theme.css">
 <link rel="stylesheet" href="src/menus.css">
 <link rel="stylesheet" href="src/pint.css">
+<link rel="stylesheet" href="src/achievements.css">
 </head>
 <body>
 <div class="boot" id="boot" aria-hidden="true"><div class="boot-in"><svg class="sv-mark" viewBox="0 0 100 100"><clipPath id="bootc"><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z"/></clipPath><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z" fill="#E8B64C"/><g clip-path="url(#bootc)" fill="#0A0D14"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g></svg><div class="boot-bar"><i></i></div><div class="boot-tip">Warming up…</div></div></div>
@@ -73,6 +74,12 @@
       <span class="tile-kicker">Objectifs</span>
       <span class="tile-title">Défis</span>
       <span class="tile-sub" data-chal-sub>Build your seven · win · collect</span>
+    </button>
+    <button class="tile tile-ach" data-go="achievements">
+      <svg class="tile-art" viewBox="0 0 200 140" aria-hidden="true"><g class="ta-medal"><circle cx="100" cy="52" r="34" fill="none" stroke="#E8B64C" stroke-width="3"/><circle cx="100" cy="52" r="24" fill="#E8B64C" opacity=".92"/><path d="M100 42v20M92 52h16" stroke="#0A0E1A" stroke-width="4" stroke-linecap="round"/><path d="M74 76l-14 40M126 76l14 40M86 78l-4 38M114 78l4 38" stroke="#B8862A" stroke-width="4" stroke-linecap="round"/></g></svg>
+      <span class="tile-kicker">Palmarès</span>
+      <span class="tile-title">Trophées</span>
+      <span class="tile-sub" data-ach-sub>Every honour in one place</span>
     </button>
     <button class="tile tile-train" data-go="training">
       <svg class="tile-art" viewBox="0 0 200 140"><path d="M20 118H180" stroke="rgba(255,255,255,.3)" stroke-width="2"/><g class="ta-cone"><path d="M60 118L76 50h8l16 68z" fill="#ff8a3d"/><path d="M66 90h28M70 74h20" stroke="#fff" stroke-width="5"/></g><g class="ta-cone2"><path d="M120 118l12-38h6l12 38z" fill="#ff8a3d"/><path d="M125 100h20" stroke="#fff" stroke-width="4"/></g></svg>
@@ -331,6 +338,7 @@
 <script src="src/trainingui.js"></script>
 <script src="src/settings.js"></script>
 <script src="src/pintui.js"></script>
+<script src="src/achievements.js"></script>
 <script src="src/main.js"></script>
 <script>if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>

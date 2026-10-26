@@ -117,11 +117,11 @@
     const { gl, canvas, scene, cam, rig } = ctx;
     const w = o.w || 600, h = o.h || 800;
     gl.setSize(w, h, false); cam.aspect = w / h;
-    const kit = Object.assign({ main: '#0A0D14', stripe: '#C8FF2E', shorts: '#0A0D14', socks: '#0A0D14' }, o.kit || {});
+    const kit = Object.assign({ main: '#111A2E', stripe: '#E8B64C', shorts: '#0A0E1A', socks: '#111A2E' }, o.kit || {});
     const sc = rig.shirtCanvas.getContext('2d');
     R.Kit.drawShirt(sc, Object.assign({ text: '#fff' }, kit), o.pattern || 'band', { name: o.name || 'Sevens', num: o.num || 7 }, o.team || { short: o.crest || '7S' });
     rig.shirtTex.needsUpdate = true;
-    rig.setKit({ shorts: kit.shorts, socks: kit.socks, stripe: kit.stripe, boot: o.boot || '#C8FF2E', sole: '#0A0D14' });
+    rig.setKit({ shorts: kit.shorts, socks: kit.socks, stripe: kit.stripe, boot: o.boot || '#E8B64C', sole: '#0A0D14' });
     const look = R.Athlete.lookFor({ name: o.name || 'Sevens Hero', nat: o.nat || 'FRA', pos: o.pos || 'CE' });
     look.height = 1; if (o.style) look.style = o.style; if (o.beard) look.beard = o.beard; look.smile = o.smile || 0;
     rig.setLook(look);
@@ -145,7 +145,7 @@
     const top = hp.y + 0.3, bottom = -0.05, cy = (top + bottom) / 2;
     const dist = ((top - bottom) / 2) / Math.tan((cam.fov / 2) * Math.PI / 180) * (o.zoom || 1.08);
     cam.position.set(0.15, cy + 0.15, dist); cam.lookAt(0, cy, 0); cam.updateProjectionMatrix();
-    ctx.rimR.color.setHex(0xC8FF2E);
+    ctx.rimR.color.setHex(0xE8B64C);
     gl.clear(); gl.render(scene, cam);
     let url = null;
     try { url = canvas.toDataURL('image/webp', 0.9); if (!url.startsWith('data:image/webp')) url = canvas.toDataURL('image/png'); } catch (e) { /* ignore */ }

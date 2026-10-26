@@ -32,6 +32,7 @@
     for (const s of SCREENS) $(s).classList.toggle('hidden', s !== name);
     if (name === 'teams') renderTeams();
     if (name === 'packs') renderPacks();
+    if (name === 'hub' && R.Daily) R.Daily.check();
     if (name === 'club') renderClub();
     if (renderers[name]) renderers[name]();
     refresh();

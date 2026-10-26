@@ -18,9 +18,10 @@
   function modal(html, onClick) {
     const o = document.createElement('div');
     o.className = 'overlay dl-ov';
-    o.innerHTML = `<div class="panel dl-panel">${html}</div>`;
+    o.innerHTML = `<div class="panel dl-panel"><button class="dl-x" data-act="close" aria-label="Close">×</button>${html}</div>`;
     document.body.appendChild(o);
-    o.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) onClick(b.dataset.act, () => { o.classList.add('out'); setTimeout(() => o.remove(), 250); }); });
+    const close = () => { o.classList.add('out'); setTimeout(() => o.remove(), 250); };
+    o.addEventListener('click', (e) => { if (e.target === o) return close(); const b = e.target.closest('[data-act]'); if (!b) return; if (b.dataset.act === 'close') return close(); onClick(b.dataset.act, close); });
     return o;
   }
 
@@ -33,7 +34,7 @@
       if (act !== 'open') return;
       R.Save.set('welcomed', true);
       R.Save.set('daily', { last: today(), streak: 1 });
-      close();
+      close(); check();
       setTimeout(() => R.UI.openPack('gold', true), 260);
     });
   }
@@ -52,17 +53,27 @@
       <button class="btn" data-act="claim">${prize.pack ? 'Open my pack' : 'Claim'}</button>`, (act, close) => {
       if (act !== 'claim') return;
       R.Save.set('daily', { last: today(), streak: st.streak });
-      close();
+      close(); check();
       if (prize.pack) setTimeout(() => R.UI.openPack(prize.pack, true), 260);
       else { R.Save.addCredits(prize.c); R.UI.bumpCredits(); R.UI.toast(`+${prize.c} credits`); }
     });
   }
 
-  // called when the hub is first shown
+  // called when the hub is shown: never pops anything up by itself. A gift chip in the hub top bar
+  // lights up when the welcome pack or the daily reward is waiting; the player opens it when they want.
   function check() {
-    if (document.querySelector('.dl-ov, .po')) return;
-    if (!R.Save.data.welcomed) welcome();
-    else daily();
+    const bar = document.querySelector('#hub .top-chips');
+    if (!bar) return;
+    let chip = bar.querySelector('.gift-chip');
+    if (!chip) {
+      chip = document.createElement('button');
+      chip.className = 'chip gift-chip';
+      chip.title = 'Rewards';
+      chip.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7c-1.5-3-5.5-3.5-5.5-1S10 7 12 7zm0 0c1.5-3 5.5-3.5 5.5-1S14 7 12 7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Rewards</span>';
+      chip.onclick = () => { if (document.querySelector('.dl-ov, .po')) return; if (!R.Save.data.welcomed) welcome(); else if (state().due) daily(); else R.UI.toast('Come back tomorrow for your next daily reward'); };
+      bar.insertBefore(chip, bar.firstChild);
+    }
+    chip.classList.toggle('ready', !R.Save.data.welcomed || state().due);
   }
   R.Daily = { check, state };
 })(globalThis);

@@ -49,7 +49,10 @@ rigs.forEach((rig, ri) => {
 });
 const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 100);
 const cm = q.get('cam') || 'full';
-if (cm === 'head') { cam.fov = 14; cam.position.set(0.3, 1.72, 1.9); cam.lookAt(rigs[Math.floor(n / 2)].group.position.x, 1.66, 0); }
+if (cm === 'head') {
+  const hr = rigs[Math.floor(n / 2)]; hr.group.updateMatrixWorld(true); const hp = hr.bone.head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.09, 0));
+  cam.fov = n > 1 ? 22 : 9; cam.position.set(hp.x + 0.35, hp.y + 0.03, hp.z + 2.1); cam.lookAt(hp);
+}
 else if (cm === 'feet') { cam.fov = 16; cam.position.set(0.8, 0.5, 1.4); cam.lookAt(rigs[Math.floor(n / 2)].group.position.x, 0.08, 0); }
 else if (cm === 'wide') { cam.position.set(0, 1.6, 11); cam.lookAt(0, 0.9, 0); }
 else if (cm === 'side') { cam.position.set(4.2, 1.2, 2.2); cam.lookAt(0, 0.95, 0); }

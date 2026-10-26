@@ -47,6 +47,10 @@ for (const weather of runs) {
   const per = (v) => (v / N).toFixed(1);
   summary.push(`AVG ${weather === 'rain' ? 'WET' : 'DRY'} per match: tries ${per(agg.tries)} | pts ${per(agg.pts[0])}-${per(agg.pts[1])} | tackles ${per(agg.tackles)} missed ${per(agg.missed)} | passes ${per(agg.passes)} | kicks ${per(agg.kicks)} | turnovers ${per(agg.turnovers)} | rucks ${per(agg.rucks)} | outs ${per(agg.outs)} | knock-ons ${per(agg.knock)}` +
     (weather === 'rain' ? ` (wet ${per(agg.wetKnock)}) | slips ${per(agg.slips)}` : '') + ` | longest stoppage ${agg.maxStuck.toFixed(1)}s`);
+  const ev = (k) => agg.events[k] || 0;
+  summary.push(`    set pieces & kicks: drop goals ${per(ev('dropgoal'))} of ${per(ev('dropgoal') + ev('dropmiss'))} tried (charged down ${per(ev('chargedown'))}) | 50:22 ${per(ev('fifty22'))} | lineouts ${per(ev('lineoutthrow') + ev('notstraight'))} (stolen ${per(ev('lineoutsteal'))}, not straight ${per(ev('notstraight'))})`);
+  if (ev('dropgoal') + ev('dropmiss') > N * 3) { console.log('too many drop goals'); fail++; }
+  if (ev('fifty22') > N * 1.5) { console.log('too many 50:22s'); fail++; }
 }
 console.log('\n' + summary.join('\n'));
 console.log(fail ? `FAILURES: ${fail}` : 'OK');

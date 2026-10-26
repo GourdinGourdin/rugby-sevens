@@ -6,14 +6,24 @@
   const F = { L: 120, W: 70, TRY_LO: 10, TRY_HI: 110, MID: 60 };
   const SLOT_Y = [7, 17, 27, 35, 43, 53, 63];
   const KO_DEPTH = [24, 14, 11, 30, 11, 14, 24];
+  // per-difficulty opponent: speed, tackle success, intercepts, breakdown steals, decision delay, goal kicking,
+  // jackal / blitz appetite, line speed and discipline (chance of conceding at a ruck)
   const DIFF = {
-    easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55 },
-    normal: { spd: 1.0, tackle: 0.77, intercept: 0.18, turnover: 0.035, react: 0.33, conv: 0.7 },
-    hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82 },
+    easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55, jackal: 0.05, blitz: 0.08, lineSpeed: 0.6, offload: 0.12, kickIQ: 0.4 },
+    normal: { spd: 1.0, tackle: 0.74, intercept: 0.18, turnover: 0.035, react: 0.33, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 1.0, offload: 0.22, kickIQ: 1 },
+    hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82, jackal: 0.26, blitz: 0.5, lineSpeed: 1.45, offload: 0.32, kickIQ: 1.5 },
   };
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
   // balance knobs (tuned with tests/sim.js and tests/human.js)
-  const TUNE = { mateTackle: 0.82, humanTackle: 0.88, lineStep: 1.5, breakSprint: 0.04 };
+  const TUNE = {
+    mateTackle: 0.77, humanTackle: 0.88, lineStep: 1.5, breakSprint: 0.04,
+    contact: 0.5,      // seconds a tackle takes from first contact to the ground (leg drive, offload window)
+    offloadWin: 0.32,  // the first part of the contact where the arms are still free
+    buffer: 0.2,       // one-shot inputs are remembered this long (game seconds)
+    hitStop: 0.06,     // real seconds the simulation freezes on a big hit
+    momentum: 0.5,     // above this the team gets a lift
+  };
+  const BUF_KEYS = ['passSmart', 'passUp', 'passDown', 'sidestep', 'fend', 'grubber'];
 
   // ---------- teams & ratings ----------
   const GENERIC = (prefix) => ['WG', 'SH', 'PR', 'HK', 'FL', 'FH', 'WG'].map((pos, i) => ({ name: `${prefix} ${i + 1}`, pos, ovr: 75, pac: [88, 75, 55, 60, 70, 74, 88][i], pow: [62, 60, 88, 82, 78, 62, 62][i], tac: 75, han: 75, kic: [55, 70, 40, 45, 50, 82, 55][i] }));
@@ -23,7 +33,13 @@
   ];
   const FWD = ['PR', 'HK', 'LK', 'FL', 'N8'];
   // pick a sevens line-up from a squad: slots 0/6 wings, 1 scrum-half, 2-4 forwards, 5 fly-half/centre
-  function buildLineup(squad) {
+  // `fixed` (optional): 7 player objects by slot (a squad builder's choice); empty slots are filled from the rest
+  function buildLineup(squad, fixed) {
+    if (Array.isArray(fixed) && fixed.length === 7) {
+      const chosen = fixed.filter(Boolean);
+      const auto = buildLineup((squad || []).filter((p) => !chosen.includes(p) && !chosen.some((c) => c && p && c.name === p.name)));
+      return fixed.map((p, i) => p || auto[i]);
+    }
     const pool = (squad || []).slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0));
     const take = (pred, score) => {
       const c = pool.filter(pred).sort((a, b) => (score ? score(b) - score(a) : 0));
@@ -69,12 +85,26 @@
       this.halfLength = o.halfLength || 180;
       this.rand = rng(o.seed != null ? o.seed : Math.floor(Math.random() * 1e9));
       this.autopilot = !!o.autopilot;
+      // knockout matches cannot end level: golden-point extra time
+      this.knockout = !!o.knockout;
+      this.golden = false;
+      // player-assist: auto-switch to the best defender when the opponents pass
+      this.assist = o.assist !== false;
+      this.momentum = [0, 0];
+      this.pens = [0, 0];          // penalties conceded this half (discipline -> warning -> yellow card)
+      this.warned = [false, false];
+      this.cards = [0, 0];
+      this.defStyle = ['drift', 'drift'];
+      this.buf = {};
+      this.contact = null;
+      this.hitStop = 0;
+      this.prompts = [];
       // physics runs at timeScale of real time; the match clock stays real-time
       this.timeScale = o.timeScale || 1;
       this.teamDefs = [o.teams && o.teams[0] || DEFAULT_TEAMS[0], o.teams && o.teams[1] || DEFAULT_TEAMS[1]];
       this.teams = this.teamDefs.map((t, i) => ({ name: t.short || t.name, fullName: t.name, score: 0, dir: i === 0 ? 1 : -1, tries: 0 }));
-      const lineups = this.teamDefs.map((t) => buildLineup(t.players));
-      this.stats = [0, 1].map(() => ({ tackles: 0, missed: 0, passes: 0, kicks: 0, turnovers: 0, possession: 0, breaks: 0, linebreaks: 0, penalties: 0, metres: 0 }));
+      const lineups = this.teamDefs.map((t) => buildLineup(t.players, t.lineup));
+      this.stats = [0, 1].map(() => ({ tackles: 0, missed: 0, passes: 0, kicks: 0, turnovers: 0, possession: 0, breaks: 0, linebreaks: 0, penalties: 0, metres: 0, offloads: 0, conceded: 0, yellows: 0, territory: 0 }));
       this.players = [];
       for (let t = 0; t < 2; t++) {
         for (let s = 0; s < 7; s++) {
@@ -83,7 +113,8 @@
             tx: 0, ty: 0, sprint: false, down: 0, cooldown: 0, dive: 0, stamina: 1,
             ...ratingsFor(lineups[t][s], s), phase: 0, fx: 1, fy: 0, decT: 0, kickCharge: 0, step: 0, stepCd: 0, juke: 0, offloadT: 0,
             hdx: 0, hdy: 0, svx: 0, svy: 0, fend: 0, fendCd: 0, bind: null,
-            st: { tries: 0, tackles: 0, missed: 0, breaks: 0, metres: 0, passes: 0, offloads: 0, turnovers: 0 },
+            off: 0, held: false, maxSt: 1, kickType: '', kickSide: 0,
+            st: { tries: 0, tackles: 0, missed: 0, breaks: 0, metres: 0, passes: 0, offloads: 0, turnovers: 0, kicks: 0 },
           });
         }
       }
@@ -111,8 +142,31 @@
     dir(team) { return this.teams[team].dir; }
     attackLine(team) { return this.dir(team) > 0 ? F.TRY_HI : F.TRY_LO; }
     ownLine(team) { return this.dir(team) > 0 ? F.TRY_LO : F.TRY_HI; }
-    teamPlayers(team) { return this.players.filter((p) => p.team === team); }
+    // players on the field (a sin-binned player is not)
+    teamPlayers(team) { return this.players.filter((p) => p.team === team && !p.off); }
     isHuman(p) { return !this.autopilot && p === this.controlled; }
+    // the length of the current period: two halves, then shorter golden-point periods
+    periodLen() { return this.half <= 2 ? this.halfLength : Math.max(30, this.halfLength * 5 / 7); }
+    // 0..1 lift for a team on a roll
+    momK(team) { return clamp((this.momentum[team] - TUNE.momentum) / (1 - TUNE.momentum), 0, 1); }
+    bump(team, amt) {
+      if (team == null || team < 0) return;
+      const m = this.momentum, was = m[team];
+      m[team] = clamp(m[team] + amt, 0, 1);
+      m[1 - team] = Math.max(0, m[1 - team] - amt * 0.6);
+      if (was < 0.8 && m[team] >= 0.8) { this.ev('momentum', { team }); this.ev('popup', { text: 'MOMENTUM!', team }); }
+    }
+    // one-shot inputs survive a few frames, so a press slightly early still counts
+    bufferInput(inp, dt) {
+      const B = this.buf, out = Object.assign({}, inp);
+      for (const k of BUF_KEYS) {
+        if (inp[k]) B[k] = TUNE.buffer;
+        else if (B[k] > 0) B[k] -= dt;
+        if (B[k] > 0) out[k] = true;
+      }
+      return out;
+    }
+    consume(...keys) { for (const k of keys) this.buf[k] = 0; }
     nearest(list, pt, filter) {
       let best = null, bd = 1e9;
       for (const p of list) {
@@ -123,9 +177,16 @@
       return best;
     }
     possessionTeam() { return this.ball.carrier ? this.ball.carrier.team : this.ball.lastTeam; }
-    gameMinutes() { return (this.half - 1) * 7 + Math.min(7, (this.clock / this.halfLength) * 7); } // sevens: two 7-minute halves
+    // sevens: two 7-minute halves, then 5-minute golden-point periods
+    gameMinutes() {
+      if (this.half <= 2) return (this.half - 1) * 7 + Math.min(7, (this.clock / this.halfLength) * 7);
+      return 14 + (this.half - 3) * 5 + Math.min(5, (this.clock / this.periodLen()) * 5);
+    }
 
-    place(p, x, y) { p.x = p.tx = x; p.y = p.ty = y; p.vx = p.vy = 0; p.down = 0; p.dive = 0; p.cooldown = 0; p.sprint = false; }
+    place(p, x, y) { p.x = p.tx = x; p.y = p.ty = y; p.vx = p.vy = 0; p.down = 0; p.dive = 0; p.cooldown = 0; p.sprint = false; p.held = false; p.step = 0; }
+    // the sin bin: the bench in front of the near stand
+    benchSpot(p) { return { x: F.MID + (p.team === 0 ? -9 : 9) + (p.slot - 3) * 0.9, y: F.W + 3.4 }; }
+    placeBenched() { for (const p of this.players) if (p.off) { const s = this.benchSpot(p); this.place(p, s.x, s.y); p.fx = 0; p.fy = -1; } }
 
     // ---------- restarts ----------
     startKickoff(k) {
@@ -143,18 +204,22 @@
         }
         p.fx = p.team === k ? dk : -dk; p.fy = 0;
       }
-      Object.assign(this.ball, { x: F.MID, y: 35, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: k });
+      this.placeBenched();
+      this.contact = null;
+      Object.assign(this.ball, { x: F.MID, y: 35, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: k, penTouch: -1 });
       this.setControlled(this.nearest(this.teamPlayers(0), this.ball));
       this.ev('whistle', { short: true });
+      this.ev('kickoffset', { team: k });
     }
 
     doKickoff() {
       const k = this.kickoffTeam, dk = this.dir(k);
       const tx = F.MID + dk * (14 + this.rand() * 10), ty = 12 + this.rand() * 46;
       const b = this.ball, t = 2.7;
-      Object.assign(b, { x: F.MID, y: 35, z: 0.2, state: 'air', kicked: true, target: null, lastTeam: k, carrier: null, tx, ty });
+      Object.assign(b, { x: F.MID, y: 35, z: 0.2, state: 'air', kicked: true, target: null, lastTeam: k, carrier: null, tx, ty, kickType: 'kickoff', penTouch: -1 });
       b.vx = (tx - b.x) / t; b.vy = (ty - b.y) / t; b.vz = (G * t * t) / 2 / t;
       b.noCatch = null; b.noCatchT = 0; b.rolled = new Set();
+      this.setDefStyle();
       this.state = 'play';
       this.stateT = 0;
       this.stats[k].kicks++;
@@ -169,10 +234,54 @@
       const b = this.ball;
       Object.assign(b, { x, y, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: c.team });
       const sh = this.nearest(this.teamPlayers(c.team), { x: x - d, y }, (p) => p !== c && p.down <= 0);
-      this.ruck = { x, y, team: c.team, tackled: c, sh: sh || c };
+      for (const p of this.players) p.held = false;
+      this.contact = null;
+      // breakdown contest: the defence may jackal (one player over the ball) or counter-ruck (two drive over it);
+      // the attack may secure it (an extra body) or play quick ball. Human choices come from input in the first moments.
+      this.ruck = { x, y, team: c.team, tackled: c, sh: sh || c, def: null, att: null, jackal: null, window: 0.9 };
       if (this.timeUp) { this.endHalf(); return; }
       if (c.team === 0) this.setControlled(this.ruck.sh);
       else this.setControlled(this.nearest(this.teamPlayers(0), b, (p) => p.down <= 0) || this.controlled);
+      this.aiBreakdown();
+    }
+
+    // the opponents (and both sides in autopilot) pick a breakdown option when the ruck forms
+    aiBreakdown() {
+      const r = this.ruck;
+      const defTeam = 1 - r.team, defHuman = defTeam === 0 && !this.autopilot, attHuman = r.team === 0 && !this.autopilot;
+      const near = (team, rad) => this.players.filter((p) => p.team === team && !p.off && p.down <= 0 && p !== r.tackled && dist(p, r) < rad).length;
+      if (!defHuman) {
+        const jk = defTeam === 1 ? this.diff.jackal : 0.12;
+        const close = this.nearest(this.teamPlayers(defTeam), r, (p) => p.down <= 0);
+        const u = this.rand();
+        if (close && dist(close, r) < 3 && u < jk) { r.def = 'jackal'; r.jackal = close; }
+        else if (near(defTeam, 4) >= 2 && u < jk + 0.06) r.def = 'counter';
+      }
+      if (!attHuman) {
+        const threat = near(defTeam, 3.5) > near(r.team, 3.5);
+        r.att = threat && this.rand() < 0.35 ? 'secure' : null;
+      }
+      if (r.def === 'jackal' && r.jackal) this.ev('jackal', { team: defTeam, name: r.jackal.name });
+    }
+
+    // a human breakdown choice (E jackal / F counter-ruck in defence; F secure / SPACE quick ball in attack)
+    humanBreakdown(inp) {
+      const r = this.ruck;
+      if (this.autopilot || this.stateT > r.window) return;
+      if (r.team === 1 && !r.def) {
+        if (inp.sidestep) {
+          const c = this.controlled && dist(this.controlled, r) < 3.6 && this.controlled.down <= 0 ? this.controlled : this.nearest(this.teamPlayers(0), r, (p) => p.down <= 0);
+          if (c && dist(c, r) < 4.2) { r.def = 'jackal'; r.jackal = c; c.tx = r.x; c.ty = r.y; this.ev('jackal', { team: 0, name: c.name }); this.ev('popup', { text: 'JACKAL!', team: 0 }); }
+          else this.ev('popup', { text: 'TOO FAR TO JACKAL', team: 0 });
+          this.consume('sidestep');
+        } else if (inp.fend) {
+          r.def = 'counter'; this.ev('popup', { text: 'COUNTER-RUCK!', team: 0 }); this.ev('counter', { team: 0 });
+          this.consume('fend');
+        }
+      } else if (r.team === 0 && !r.att) {
+        if (inp.fend) { r.att = 'secure'; this.ev('popup', { text: 'BALL SECURED', team: 0 }); this.consume('fend'); }
+        else if (inp.passSmart && this.stateT > 0.12) { r.att = 'quick'; this.ev('popup', { text: 'QUICK BALL!', team: 0 }); this.consume('passSmart'); }
+      }
     }
 
     startRestart(team, x, y, kind) {
@@ -181,9 +290,10 @@
       y = clamp(y, 4, 66);
       this.state = 'restart';
       this.stateT = 0;
-      Object.assign(this.ball, { x, y, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: team });
+      Object.assign(this.ball, { x, y, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: team, penTouch: -1 });
       const d = this.dir(team);
-      for (const p of this.players) { p.down = 0; p.dive = 0; p.bind = null; }
+      this.contact = null;
+      for (const p of this.players) { p.down = 0; p.dive = 0; p.bind = null; p.held = false; p.step = 0; }
       // scrums and lineouts: the three forwards of each side form up at the mark
       const packs = [[], []];
       if (kind === 'SCRUM' || kind === 'LINEOUT') {
@@ -193,27 +303,81 @@
       let rec;
       if (kind === 'LINEOUT') rec = packs[team][1];
       else rec = this.nearest(this.teamPlayers(team), { x, y }, (p) => !p.bind);
-      this.restart = { team, x, y, kind, rec, packs, gap: kind === 'PENALTY' ? 10 : kind === 'SCRUM' ? 5 : 6 };
+      this.restart = { team, x, y, kind, rec, packs, gap: kind === 'PENALTY' ? 10 : kind === 'SCRUM' ? 5 : 6, choice: null };
       this.setControlled(team === 0 ? rec : this.nearest(this.teamPlayers(0), { x, y }, (p) => !p.bind));
       this.ev('whistle', { short: true });
-      this.ev('popup', { text: kind, team });
+      if (kind !== 'PENALTY') this.ev('popup', { text: kind, team });
+    }
+
+    // a penalty against `team` (the offenders); repeated offences bring a warning, then a yellow card
+    concede(team, reason, x, y, culprit) {
+      const to = 1 - team;
+      this.stats[to].penalties++; this.stats[team].conceded++;
+      this.pens[team]++;
+      this.bump(to, 0.12);
+      this.ev('penalty', { team: to, reason });
+      this.startRestart(to, x, y, 'PENALTY');
+      this.ev('popup', { text: `PENALTY — ${reason}`, team: to });
+      if (this.pens[team] >= 4 && this.warned[team]) this.yellow(team, culprit);
+      else if (this.pens[team] >= 3 && !this.warned[team]) {
+        this.warned[team] = true;
+        this.ev('warning', { team });
+        this.ev('popup', { text: 'FINAL WARNING', team });
+      }
+    }
+
+    // yellow card: the offender spends 2 minutes of sevens time (2/7 of a half) in the sin bin
+    yellow(team, culprit) {
+      const onField = this.teamPlayers(team);
+      if (onField.length <= 5) return;
+      let p = culprit && !culprit.off && culprit.team === team ? culprit : null;
+      if (!p) p = this.nearest(onField, this.ball);
+      if (!p) return;
+      if (this.controlled === p) this.controlled = null;
+      p.off = this.halfLength * 2 / 7;
+      p.held = false; p.down = 0; p.bind = null;
+      this.cards[team]++; this.stats[team].yellows++;
+      this.pens[team] = 2;
+      const s = this.benchSpot(p); this.place(p, s.x, s.y);
+      this.ev('yellow', { team, name: p.name, id: p.id });
+      this.ev('popup', { text: `YELLOW CARD — ${String(p.name).split(' ').slice(-1)[0].toUpperCase()}`, team: 1 - team });
+      if (team === 0 && !this.autopilot) this.setControlled(this.nearest(this.teamPlayers(0), this.ball));
     }
 
     endHalf() {
       this.ball.state = 'dead';
       this.ball.carrier = null;
-      if (this.half === 1) { this.state = 'halftime'; this.ev('whistle', { long: true }); this.ev('popup', { text: 'HALF TIME' }); }
-      else { this.state = 'fulltime'; this.ev('whistle', { long: true }); this.ev('fulltime'); }
+      this.contact = null;
+      for (const p of this.players) p.held = false;
+      const level = this.teams[0].score === this.teams[1].score;
+      if (this.half === 1 || (this.half >= 2 && this.knockout && level)) {
+        this.state = 'halftime'; this.ev('whistle', { long: true });
+        if (this.half === 1) this.ev('popup', { text: 'HALF TIME' });
+        else { this.ev('popup', { text: 'LEVEL — GOLDEN POINT', big: true }); this.ev('golden'); }
+      } else { this.state = 'fulltime'; this.ev('whistle', { long: true }); this.ev('fulltime'); }
       this.stateT = 0;
     }
 
-    startSecondHalf() {
-      this.half = 2;
+    // a fresh period: clock, ends, a breather for the legs, discipline slate wiped at half time
+    newPeriod() {
       this.clock = 0;
       this.timeUp = false;
       for (const t of this.teams) t.dir *= -1;
-      for (const p of this.players) p.stamina = 1;
+      for (const p of this.players) { p.maxSt = Math.min(1, p.maxSt + 0.5 * (1 - p.maxSt)); p.stamina = p.maxSt; }
+    }
+    startSecondHalf() {
+      this.half = 2;
+      this.newPeriod();
+      this.pens = [0, 0]; this.warned = [false, false];
       this.startKickoff(1 - this.firstKicker);
+    }
+    // knockouts level after 14 minutes: 5-minute periods, the first score wins
+    startExtraTime() {
+      this.half++;
+      this.golden = true;
+      this.newPeriod();
+      this.startKickoff(this.rand() < 0.5 ? 0 : 1);
+      this.ev('popup', { text: 'GOLDEN POINT — NEXT SCORE WINS', big: false });
     }
 
     scoreTry(c) {
@@ -223,9 +387,12 @@
       this.stateT = 0;
       this.tryInfo = { team: c.team, x: c.x, y: clamp(c.y, 1, 69), scorer: c };
       Object.assign(this.ball, { x: c.x + this.dir(c.team) * 0.6, y: c.y, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null });
+      this.contact = null;
+      for (const p of this.players) p.held = false;
       c.down = 1.2; c.st.tries++;
-      this.ev('try', { team: c.team, x: c.x, y: c.y, name: c.name });
-      this.ev('popup', { text: 'TRY!', team: c.team, big: true });
+      this.bump(c.team, 0.35);
+      this.ev('try', { team: c.team, x: c.x, y: c.y, name: c.name, golden: this.golden });
+      this.ev('popup', { text: this.golden ? 'GOLDEN POINT!' : 'TRY!', team: c.team, big: true });
     }
 
     startConversion() {
@@ -246,6 +413,7 @@
         else this.place(p, line + d * (1.5 + this.rand() * 3), 24 + p.slot * 3.6);
         p.fx = p.team === team ? d : -d; p.fy = 0;
       }
+      this.placeBenched();
       Object.assign(this.ball, { x: kx, y: ky, z: 0.3, state: 'dead', carrier: null });
     }
 
@@ -273,13 +441,19 @@
         this.lastPossTeam = poss;
         if (poss === 1 || b.state !== 'carried') this.controlled = this.nearest(mine, ref) || this.controlled;
       }
-      if (inp.switch) {
-        const sorted = mine.slice().sort((a, c) => dist(a, ref) - dist(c, ref));
-        const next = sorted[0] === this.controlled ? sorted[1] : sorted[0];
-        if (next) { this.controlled = next; this.ev('switch'); }
+      this.switchTo = this.switchCandidate(mine, ref);
+      if (inp.switch && this.state === 'play' || inp.switch && poss === 1) {
+        const next = this.switchTo;
+        if (next) { this.controlled = next; this.ev('switch'); this.consume('passSmart'); this.switchTo = this.switchCandidate(mine, ref); }
       }
       const c = this.controlled;
-      if (!c || c.down > 1.0) { this.controlled = this.nearest(mine, ref) || c; return; }
+      if (!c || c.down > 1.0 || c.off) { this.controlled = this.nearest(mine, ref) || c; return; }
+      // assist: when the opponents pass, hand control to the defender best placed for the catcher
+      if (this.assist && b.state === 'air' && !b.kicked && b.target && b.target.team === 1 && this.state === 'play' && this.autoSwitchFor !== b.target) {
+        this.autoSwitchFor = b.target;
+        const tgt = { x: b.tx, y: b.ty }, best = this.switchCandidate(mine, tgt, true);
+        if (best && best !== c && dist(c, tgt) > 9 && dist(best, tgt) < dist(c, tgt) - 4) { this.controlled = best; this.ev('switch', { auto: true }); }
+      }
       // auto-switch when clearly out of the play
       const best = this.nearest(mine, ref);
       if (best && best !== c && dist(c, ref) > 16 && dist(best, ref) < dist(c, ref) - 8) {
@@ -288,18 +462,49 @@
       } else this.switchT = 0;
     }
 
+    // the defender a switch would pick: quickest to the ball, goal-side defenders preferred over chasers from behind
+    switchCandidate(mine, ref, includeCurrent) {
+      const b = this.ball, c = b.carrier;
+      const cv = c ? { x: c.svx, y: c.svy } : { x: 0, y: 0 };
+      const dAtt = c ? this.dir(c.team) : 0;
+      let best = null, bs = 1e9;
+      for (const p of mine) {
+        if (p === this.controlled && !includeCurrent) continue;
+        let s;
+        if (c && c.team === 1) {
+          s = this.intercept(p, c, cv, SPRINT_SPEED * p.spd).t;
+          if ((p.x - c.x) * dAtt < -0.5) s += 0.7; // behind the carrier: a chase, not a tackle
+        } else s = dist(p, ref) / SPRINT_SPEED;
+        if (s < bs) { bs = s; best = p; }
+      }
+      return best;
+    }
+
     // ---------- main update ----------
     update(realDt, inp = {}) {
       const dt = realDt * this.timeScale;
+      inp = this.bufferInput(inp, dt);
+      // hit-stop: the world holds its breath for a few frames on a big impact (inputs stay buffered)
+      if (this.hitStop > 0) { this.hitStop -= realDt; return; }
       this.time += dt;
       this.stateT += dt;
       const s = this.state;
       if (s === 'kickoff' || s === 'play' || s === 'ruck' || s === 'restart') {
         this.clock += realDt;
-        if (!this.timeUp && this.clock >= this.halfLength) { this.timeUp = true; this.ev('siren'); this.ev('popup', { text: 'TIME UP – NEXT STOPPAGE' }); }
+        if (!this.timeUp && this.clock >= this.periodLen()) { this.timeUp = true; this.ev('siren'); this.ev('popup', { text: 'TIME UP – NEXT STOPPAGE' }); }
+        // sin bin: the clock runs down the suspension
+        for (const p of this.players) {
+          if (p.off > 0 && (p.off -= realDt) <= 0) {
+            p.off = 0; p.x = F.MID + (p.team === 0 ? -6 : 6); p.y = F.W + 0.5;
+            this.ev('return', { team: p.team, name: p.name }); this.ev('popup', { text: `${String(p.name).split(' ').slice(-1)[0].toUpperCase()} IS BACK ON`, team: p.team });
+          }
+        }
+        for (let t = 0; t < 2; t++) this.momentum[t] = Math.max(0, this.momentum[t] - realDt * 0.01);
+        const bx = this.ball.x;
+        for (let t = 0; t < 2; t++) if ((bx - F.MID) * this.dir(t) > 0) this.stats[t].territory += realDt;
       }
       if (this.passRead) this.passRead.t -= dt;
-      for (const p of this.players) { if (p.cooldown > 0) p.cooldown -= dt; if (p.stepCd > 0) p.stepCd -= dt; if (p.juke > 0) p.juke -= dt; if (p.fend > 0) p.fend -= dt; if (p.fendCd > 0) p.fendCd -= dt; if (p.passAnim > 0) p.passAnim -= dt; }
+      for (const p of this.players) { if (p.cooldown > 0) p.cooldown -= dt; if (p.stepCd > 0) p.stepCd -= dt; if (p.juke > 0) p.juke -= dt; if (p.fend > 0) p.fend -= dt; if (p.fendCd > 0) p.fendCd -= dt; if (p.passAnim > 0) p.passAnim -= dt; if (p.kickAnim > 0) p.kickAnim -= dt; if (p.fromRuck > 0) p.fromRuck -= dt; }
 
       if (s === 'kickoff') {
         this.idleTargets();
@@ -317,12 +522,17 @@
         const sc = this.tryInfo.scorer;
         for (const p of this.teamPlayers(sc.team)) if (p !== sc && this.stateT > 0.4) { p.tx = sc.x - this.dir(sc.team) * 1.5 + (p.slot - 3) * 0.7; p.ty = sc.y + (p.slot - 3) * 0.9; p.sprint = dist(p, sc) > 8; }
         this.moveAll(dt, {}, false);
-        if (this.stateT > 2.4) this.startConversion();
+        if (this.stateT > 2.4) {
+          // golden point: the try wins it, no conversion
+          if (this.golden) { this.state = 'fulltime'; this.stateT = 0; this.ev('whistle', { long: true }); this.ev('fulltime'); }
+          else this.startConversion();
+        }
       } else if (s === 'conversion') {
         this.convUpdate(dt, inp);
       } else if (s === 'halftime') {
-        if (this.stateT > 2.5 && (inp.confirm || this.autopilot || this.stateT > 10)) this.startSecondHalf();
+        if (this.stateT > 2.5 && (inp.confirm || this.autopilot || this.stateT > 10)) { if (this.half === 1) this.startSecondHalf(); else this.startExtraTime(); }
       }
+      this.updatePrompts();
     }
 
     playUpdate(dt, inp) {
@@ -334,7 +544,11 @@
       if (this.state !== 'play') return;
       const mc = this.ball.carrier, mx0 = mc ? mc.x : 0;
       this.moveAll(dt, inp, false);
-      if (mc && this.ball.carrier === mc) { const gain = (mc.x - mx0) * this.dir(mc.team); mc.st.metres += gain; this.stats[mc.team].metres += gain; }
+      if (mc && this.ball.carrier === mc && !this.contact) {
+        const gain = (mc.x - mx0) * this.dir(mc.team); mc.st.metres += gain; this.stats[mc.team].metres += gain;
+        if (gain > 0) this.bump(mc.team, gain * 0.0012);
+      }
+      if (this.contact) { this.contactUpdate(dt, inp); if (this.state !== 'play') return; }
       this.updateBall(dt);
       if (this.state !== 'play') return;
       this.checkTackles();
@@ -343,7 +557,34 @@
       this.checkBounds();
       if (this.state !== 'play') return;
       this.aiCarrier(dt);
-      if (this.clock > this.halfLength + 40 && this.timeUp) this.endHalf();
+      if (this.clock > this.periodLen() + 40 && this.timeUp) this.endHalf();
+    }
+
+    // what the human can do right now (the renderer shows these as button prompts over the player)
+    updatePrompts() {
+      const out = this.prompts; out.length = 0;
+      const h = this.controlled;
+      if (this.autopilot || !h || h.off) return;
+      const b = this.ball, s = this.state;
+      if (s === 'play') {
+        if (b.carrier === h) {
+          if (this.contact && this.contact.c === h) { if (this.contact.t < this.contact.offT) out.push('offload'); out.push('drive'); return; }
+          if (h.kickCharge > 0) { out.push(h.kickType === 'cross' ? 'crossSet' : 'cross'); return; }
+          const opp = this.nearest(this.teamPlayers(1 - h.team), h, (o) => o.down <= 0);
+          const nd = opp ? dist(opp, h) : 99;
+          if (nd < 5.5) { if (h.stepCd <= 0) out.push('step'); if (h.fendCd <= 0) out.push('fend'); }
+          if (this.pickReceiver(h, 0, 'human')) out.push('pass');
+          if (nd > 4 || out.length < 2) out.push('kick');
+        } else if (b.carrier && b.carrier.team !== h.team) {
+          if (dist(h, b.carrier) < 4.5) out.push('dive');
+          out.push('switch');
+        } else if (b.state === 'loose' || (b.state === 'air' && b.kicked)) out.push('switch');
+      } else if (s === 'ruck' && this.ruck && this.stateT < this.ruck.window) {
+        if (this.ruck.team === 1 && !this.ruck.def) out.push('jackal', 'counter');
+        else if (this.ruck.team === 0 && !this.ruck.att) out.push('quick', 'secure');
+      } else if (s === 'restart' && this.restart && this.restart.kind === 'PENALTY' && this.restart.team === 0 && !this.restart.choice) {
+        out.push('tap', 'touch');
+      } else if (s === 'conversion' && this.conv && this.conv.human && this.conv.phase === 'aim') out.push('strike');
     }
 
     // ---------- AI targets ----------
@@ -351,23 +592,41 @@
       for (const p of this.players) { p.tx = p.x + p.vx * 0.3 * slow; p.ty = p.y + p.vy * 0.3 * slow; p.sprint = false; }
     }
 
+    // attacking shape around the ball: a blind-side winger holding width, an inside support runner on the carrier's
+    // shoulder (the offload option), a flat decoy runner, then the open-side line spreading to the touchline with depth
     supportTargets(team, c, exclude) {
       // c: {x,y} reference (ball carrier or receiver point)
       const d = this.dir(team);
-      const mates = this.teamPlayers(team).filter((p) => p !== c && !exclude.has(p) && p.down <= 0);
-      mates.sort((a, b) => a.y - b.y);
+      const mates = this.teamPlayers(team).filter((p) => p !== c && !exclude.has(p) && p.down <= 0 && !p.held);
+      if (!mates.length) return mates;
+      const open = c.y < 35 ? 1 : -1;               // the side with more pitch
+      const blindW = open > 0 ? c.y : F.W - c.y;    // metres to the blind-side touchline
+      const edge = open > 0 ? F.W - 4 : 4;
+      // order from the blind touchline across to the open one
+      mates.sort((a, b) => (a.y - b.y) * open);
       const n = mates.length;
-      const nu = clamp(Math.round((n * c.y) / 70), 0, n);
-      mates.forEach((p, i) => {
-        const k = i < nu ? i - nu : i - nu + 1;
-        const ty = clamp(c.y + k * 7.2, 2.5, 67.5);
-        const depth = 2.0 + Math.abs(k) * 1.3;
-        // stay out of our own in-goal where possible
-        p.tx = clamp(c.x - d * depth, F.TRY_LO + 0.5, F.TRY_HI - 0.5);
-        p.ty = ty;
+      const set = (p, x, y) => {
+        p.tx = clamp(x, F.TRY_LO + 0.5, F.TRY_HI - 0.5);
+        p.ty = clamp(y, 2.5, 67.5);
         const behind = (c.x - p.x) * d;
         p.sprint = dist(p, { x: p.tx, y: p.ty }) > 6 || behind < 1.5;
-      });
+      };
+      let i = 0;
+      // blind-side width when there is real space there
+      if (blindW > 16 && n >= 5) { set(mates[0], c.x - d * 6, c.y - open * Math.min(blindW - 5, 14)); i = 1; }
+      // inside support runner: the offload option, tight on the carrier's inside shoulder
+      if (i < n) { set(mates[i], c.x - d * 2.3, c.y - open * 2.4); i++; }
+      // decoy: a flat hard line just outside the carrier, then the rest spread wider and deeper
+      const rest = n - i;
+      const span = Math.max(8, Math.abs(edge - c.y) - 2);
+      const gap = clamp(span / Math.max(1, rest), 5.5, 10.5);
+      for (let k = 0; k < rest; k++) {
+        const p = mates[i + k];
+        const decoy = k === 0 && rest >= 3;
+        const depth = decoy ? 1.4 : 2.6 + k * 1.15;
+        set(p, c.x - d * depth, c.y + open * (decoy ? 4.6 : 4.6 + gap * k));
+        if (decoy) p.sprint = true;
+      }
       return mates;
     }
 
@@ -428,22 +687,40 @@
       const atts = this.teamPlayers(attTeam).filter((p) => p !== c && p !== this.ball.carrier && p.down <= 0);
       atts.sort((a, b) => a.y - b.y);
       const ms = markers.slice().sort((a, b) => a.y - b.y);
+      // drift: hold a line and slide out with the ball, showing the attack the touchline;
+      // blitz: rush up flat and fast on your man to smother the play before it gets wide
+      const blitz = this.defStyle[defTeam] === 'blitz';
+      const ls = (defTeam === 1 ? this.diff.lineSpeed : 1) * (blitz ? 1.9 : 1) * TUNE.lineStep;
       ms.forEach((m, i) => {
         const a = atts[Math.min(atts.length - 1, Math.round((i * (atts.length - 1)) / Math.max(1, ms.length - 1)))] || c;
         // hold a line just goal-side of the carrier, drifting toward the ball the closer the carrier gets
-        const lineX = c.x + d * 2.5;
-        let tx = a.x + d * 3.2;
+        const lineX = c.x + d * (blitz ? 1.8 : 2.5);
+        let tx = a.x + d * (blitz ? 1.9 : 3.2);
         if ((tx - lineX) * d < 0) tx = lineX;
         // line speed: once set goal-side, step up to meet the attack instead of backpedalling
         const ahead = (m.x - c.x) * d;
-        if (ahead > 2 && (tx - m.x) * d > 0) tx = m.x - d * Math.min(TUNE.lineStep, (ahead - 2) * 0.5);
+        if (ahead > 2 && (tx - m.x) * d > 0) tx = m.x - d * Math.min(ls, (ahead - 2) * 0.5);
         const lat = Math.abs(a.y - c.y);
-        const pull = clamp(0.32 - lat / 40, 0.08, 0.32);
+        const pull = blitz ? 0.1 : clamp(0.32 - lat / 40, 0.08, 0.32);
         m.tx = tx;
-        m.ty = a.y + (c.y - a.y) * pull;
+        // drift shades the attacker's outside shoulder
+        const out = Math.sign(a.y - c.y) || 0;
+        m.ty = a.y + (c.y - a.y) * pull + (blitz ? -out * 0.4 : out * 0.7);
         const offside = (m.x - c.x) * d < 0; // on the wrong side of the ball
-        m.sprint = offside || dist(m, { x: m.tx, y: m.ty }) > 6;
+        m.sprint = offside || dist(m, { x: m.tx, y: m.ty }) > 6 || (blitz && ahead > 3 && dist(m, c) < 16);
       });
+    }
+
+    // each phase the defence chooses how to defend: drift (default) or a blitz, more likely near their own line
+    setDefStyle() {
+      for (let t = 0; t < 2; t++) {
+        const toOwn = Math.abs(this.ball.x - this.ownLine(t));
+        let p = t === 1 ? this.diff.blitz : 0.25;
+        if (toOwn < 25) p += 0.2;
+        const was = this.defStyle[t];
+        this.defStyle[t] = this.rand() < p ? 'blitz' : 'drift';
+        if (this.defStyle[t] === 'blitz' && was !== 'blitz' && this.possessionTeam() !== t) this.ev('blitz', { team: t });
+      }
     }
 
     aiTargets() {
@@ -491,23 +768,37 @@
       if (!h || this.autopilot) return;
       const b = this.ball;
       if (b.carrier === h) {
-        if (inp.sidestep && h.stepCd <= 0) { this.sidestep(h, Math.sign(inp.my || 0) || this.awaySide(h)); return; }
-        if (inp.fend && h.fendCd <= 0) this.handOff(h);
-        if (h.offloadT > 0) h.offloadT -= dt;
-        if (inp.passSmart) { const r = this.pickReceiver(h, 0, 'human'); if (r) { this.pass(h, r); return; } h.offloadT = 0.5; this.ev('nopass'); }
-        if (inp.passUp) { const r = this.pickReceiver(h, -1, 'side'); if (r) { this.pass(h, r); return; } }
-        if (inp.passDown) { const r = this.pickReceiver(h, 1, 'side'); if (r) { this.pass(h, r); return; } }
+        if (h.held) return; // in contact: offload / leg drive are handled by contactUpdate
+        // kicking: hold L for a punt (stick aims), tap L for a chip, J/K while holding for a cross-field kick, G grubber
         if (!inp.kickHeld) h.kickArmed = true;
+        if (inp.grubber) { this.consume('grubber'); h.kickCharge = 0; this.kick(h, 0.5, clamp(inp.my || 0, -1, 1), 'grubber'); return; }
         if (inp.kickHeld && h.kickArmed) {
           h.kickCharge = Math.min(1, h.kickCharge + dt * 0.9);
+          if (inp.passUp || inp.passDown) { h.kickType = 'cross'; h.kickSide = inp.passUp ? -1 : 1; this.consume('passUp', 'passDown'); }
+          return;
         } else if (h.kickCharge > 0) {
-          const pw = Math.max(0.15, h.kickCharge);
+          const pw = h.kickCharge;
           h.kickCharge = 0;
-          this.kick(h, pw, clamp(inp.my || 0, -1, 1) * this.dir(h.team) * 0 + clamp(inp.my || 0, -1, 1));
+          let type = h.kickType || (pw < 0.24 ? 'chip' : 'punt');
+          if (type === 'punt' && h.fromRuck > 0 && h.slot === 1) type = 'box';
+          this.kick(h, Math.max(0.15, pw), clamp(inp.my || 0, -1, 1), type, h.kickSide);
+          h.kickType = ''; h.kickSide = 0;
           return;
         }
+        if (inp.sidestep && h.stepCd <= 0) { this.consume('sidestep'); this.sidestep(h, Math.sign(inp.my || 0) || this.awaySide(h)); return; }
+        if (inp.fend && h.fendCd <= 0) { this.consume('fend'); this.handOff(h); }
+        if (inp.passSmart) {
+          this.consume('passSmart');
+          const r = this.pickReceiver(h, 0, 'human');
+          if (r) { this.pass(h, r); return; }
+          this.ev('nopass');
+        }
+        if (inp.passUp) { this.consume('passUp'); const r = this.pickReceiver(h, -1, 'side'); if (r) { this.pass(h, r); return; } }
+        if (inp.passDown) { this.consume('passDown'); const r = this.pickReceiver(h, 1, 'side'); if (r) { this.pass(h, r); return; } }
       } else {
-        h.kickCharge = 0;
+        h.kickCharge = 0; h.kickType = '';
+        // a buffered pass press is only kept while the ball is on its way to us
+        if (!(b.state === 'air' && b.target === h)) this.consume('passSmart', 'passUp', 'passDown', 'sidestep', 'fend', 'grubber');
         if (inp.dive && h.down <= 0 && h.dive <= 0 && h.cooldown <= 0) {
           let fx = inp.mx || 0, fy = inp.my || 0;
           const m = Math.hypot(fx, fy);
@@ -543,13 +834,14 @@
     // the carrier has nobody goal-side who can reach him: a clean line break (once per possession)
     checkLineBreak() {
       const c = this.ball.carrier;
-      if (!c || c.lbDone) return;
+      if (!c || c.lbDone || this.contact) return;
       const d = this.dir(c.team), toTry = Math.abs(this.attackLine(c.team) - c.x);
       if (toTry < 12) return;
-      const cover = this.players.some((o) => o.team !== c.team && o.down <= 0 && (o.x - c.x) * d > -1 && dist(o, c) < 11);
+      const cover = this.players.some((o) => o.team !== c.team && !o.off && o.down <= 0 && (o.x - c.x) * d > -1 && dist(o, c) < 11);
       if (cover) return;
       c.lbDone = true; c.st.breaks++;
       this.stats[c.team].linebreaks++;
+      this.bump(c.team, 0.18);
       this.ev('linebreak', { x: c.x, y: c.y, team: c.team, name: c.name });
       this.ev('popup', { text: 'LINE BREAK!', team: c.team });
     }
@@ -559,6 +851,8 @@
       this.humanIdle = Math.hypot(inp.mx || 0, inp.my || 0) < 0.1 ? (this.idleT = (this.idleT || 0) + dt) > 0.25 : (this.idleT = 0, false);
       for (const p of this.players) {
         p.phase += Math.hypot(p.vx, p.vy) * dt * 1.6;
+        if (p.off) { p.vx = p.vy = 0; continue; }
+        if (p.held) continue; // locked in a tackle: moved by contactUpdate
         if (p.down > 0) {
           p.down -= dt;
           const f = Math.exp(-7 * dt);
@@ -592,7 +886,9 @@
           const d = this.dir(bc.team), behind = (bc.x - p.x) * d;
           if (behind > 0 && dist(p, bc) < 8) mult *= 1.06;
         }
-        if (p.stamina < 0.15) mult *= 0.9;
+        // tired legs: below 45 % stamina the top speed drops (up to 12 %); a team on a roll finds a little extra
+        mult *= 0.88 + 0.12 * Math.min(1, p.stamina / 0.45);
+        mult *= 1 + 0.03 * this.momK(p.team);
         let sprinting = false;
         if (human) {
           let mx = inp.mx || 0, my = inp.my || 0;
@@ -610,8 +906,12 @@
             dvx = (dx / d) * sp; dvy = (dy / d) * sp;
           }
         }
-        if (sprinting) p.stamina = Math.max(0, p.stamina - dt * (this.ball.carrier === p ? 0.24 : human ? 0.15 : 0.12));
-        else p.stamina = Math.min(1, p.stamina + dt * 0.12);
+        // stamina: sprinting drains it (carriers most), easing off refills it; every sprint also chips at the
+        // ceiling a little, so a player flogged all half has less in the tank (half time gives some back)
+        if (sprinting) {
+          p.stamina = Math.max(0, p.stamina - dt * (this.ball.carrier === p ? 0.24 : human ? 0.15 : 0.12));
+          p.maxSt = Math.max(0.55, p.maxSt - dt * 0.0035);
+        } else p.stamina = Math.min(p.maxSt, p.stamina + dt * (Math.hypot(p.vx, p.vy) < 3 ? 0.2 : 0.12));
         p.isSprinting = sprinting;
         const acc = this.ball.carrier === p ? (sprinting ? 13 : 18) : ACC; // ball carriers can't cut as sharply
         const ax = dvx - p.vx, ay = dvy - p.vy, am = Math.hypot(ax, ay), maxA = acc * dt;
@@ -630,7 +930,7 @@
       for (let i = 0; i < ps.length; i++) {
         for (let j = i + 1; j < ps.length; j++) {
           const a = ps[i], c = ps[j];
-          if (a.down > 0 || c.down > 0) continue;
+          if (a.down > 0 || c.down > 0 || a.off || c.off || a.held || c.held) continue;
           const dx = c.x - a.x, dy = c.y - a.y, d2 = dx * dx + dy * dy;
           if (d2 < 0.81 && d2 > 1e-6) {
             const d = Math.sqrt(d2), push = (0.9 - d) / 2;
@@ -651,22 +951,39 @@
         return;
       }
       if (b.state !== 'air' && b.state !== 'loose') return;
-      b.spin += dt * (b.state === 'air' ? 12 : Math.hypot(b.vx, b.vy) * 2);
+      const hs = Math.hypot(b.vx, b.vy);
+      b.spin += dt * (b.state === 'air' ? (b.kickType === 'grubber' ? 16 : 12) : hs * 2);
       b.vz -= G * dt;
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
       if (b.z <= 0) {
         b.z = 0;
-        if (b.state === 'air') { b.state = 'loose'; b.target = null; this.ev('bounce', { x: b.x, y: b.y }); }
-        if (b.vz < -1.5) {
-          b.vz = -b.vz * 0.42;
-          b.vx = b.vx * 0.55 + (this.rand() - 0.5) * 2.5;
-          b.vy = b.vy * 0.55 + (this.rand() - 0.5) * 2.5;
+        if (b.state === 'air') { b.state = 'loose'; b.target = null; this.ev('bounce', { x: b.x, y: b.y, v: -b.vz }); }
+        if (b.vz < -1.2) {
+          // an oval ball: it can sit up on its point, skid on its belly or kick off sideways
+          const u = this.rand();
+          let up, keep, dev;
+          if (u < 0.25) { up = 0.6; keep = 0.42; dev = 1.1; }        // lands on the point: pops up, dies, deflects
+          else if (u < 0.6) { up = 0.22; keep = 0.86; dev = 0.25; }  // flat on the belly: skids on
+          else { up = 0.4; keep = 0.62; dev = 0.65; }
+          b.vz = -b.vz * up;
+          const ang = (this.rand() - 0.5) * dev, ca = Math.cos(ang), sa = Math.sin(ang);
+          const vx = b.vx * keep, vy = b.vy * keep;
+          b.vx = vx * ca - vy * sa; b.vy = vx * sa + vy * ca;
+          b.hop = u < 0.25 ? 1 : 0;
         } else b.vz = 0;
       }
-      if (b.z === 0) { const f = Math.exp(-2.2 * dt); b.vx *= f; b.vy *= f; }
+      if (b.z === 0) {
+        const f = Math.exp(-(b.kickType === 'grubber' ? 1.1 : 2.2) * dt); b.vx *= f; b.vy *= f;
+        // rolling end over end, a running ball takes odd little hops
+        if (hs > 3 && this.rand() < dt * 2.2) {
+          b.vz = 0.8 + this.rand() * hs * 0.14;
+          const ang = (this.rand() - 0.5) * 0.7, ca = Math.cos(ang), sa = Math.sin(ang), vx = b.vx;
+          b.vx = vx * ca - b.vy * sa; b.vy = vx * sa + b.vy * ca;
+        }
+      }
 
       for (const p of this.players) {
-        if (p.down > 0 || p.dive > 0 || p.step > 0 || (b.noCatchT > 0 && p === b.noCatch)) continue;
+        if (p.off || p.held || p.down > 0 || p.dive > 0 || p.step > 0 || (b.noCatchT > 0 && p === b.noCatch)) continue;
         const d = Math.hypot(p.x - b.x, p.y - b.y);
         if (b.state === 'air') {
           if (d > (p.team === b.lastTeam || b.kicked ? 1.3 : 0.95) || b.z > 2.6 || b.z < 0.15 || b.rolled.has(p.id)) continue;
@@ -699,16 +1016,29 @@
     giveBall(p, how) {
       const b = this.ball;
       const prevTeam = b.lastTeam;
+      const kt = b.kickType;
       b.state = 'carried'; b.carrier = p; b.target = null; b.kicked = false; b.rolled = new Set();
-      b.noCatch = null; b.noCatchT = 0;
+      b.noCatch = null; b.noCatchT = 0; b.kickType = ''; b.penTouch = -1;
       b.lastTeam = p.team;
-      p.kickCharge = 0; p.kickArmed = false; p.lbDone = false;
+      p.kickCharge = 0; p.kickArmed = false; p.lbDone = false; p.kickType = ''; p.held = false;
+      p.fromRuck = how === 'ruck' ? 1.2 : 0;
       if (p.team === 0) this.setControlled(p);
       if (prevTeam !== p.team || how === 'kickoff') this.ev('possession', { team: p.team });
       if (how === 'intercept' || (prevTeam !== p.team && how === 'pickup')) p.st.turnovers++;
-      if (how === 'intercept') { this.stats[p.team].turnovers++; this.ev('popup', { text: 'INTERCEPT!', team: p.team }); this.ev('cheer', { team: p.team }); this.ev('intercept', { team: p.team, name: p.name }); }
-      else if (prevTeam !== p.team && how === 'pickup') { this.stats[p.team].turnovers++; this.ev('popup', { text: 'TURNOVER!', team: p.team }); }
-      this.ev('catch', { how, team: p.team });
+      if (how === 'intercept') { this.stats[p.team].turnovers++; this.bump(p.team, 0.2); this.ev('popup', { text: 'INTERCEPT!', team: p.team }); this.ev('cheer', { team: p.team }); this.ev('intercept', { team: p.team, name: p.name }); }
+      else if (prevTeam !== p.team && how === 'pickup') { this.stats[p.team].turnovers++; this.bump(p.team, 0.12); this.ev('popup', { text: 'TURNOVER!', team: p.team }); }
+      else if (prevTeam === p.team && (how === 'pickup' || how === 'catch') && (kt === 'chip' || kt === 'grubber' || kt === 'cross')) {
+        // the kicking side won its own kick back
+        this.bump(p.team, 0.12); this.ev('regather', { team: p.team, name: p.name, kind: kt }); this.ev('popup', { text: kt === 'cross' ? 'CROSS-KICK TAKEN!' : 'REGATHERED!', team: p.team });
+      }
+      this.ev('catch', { how, team: p.team, kick: kt });
+      if (how === 'ruck' || how === 'restart' || how === 'tap') this.setDefStyle();
+      // gathering an opposition kick in your own in-goal: touched down, 22 drop-out
+      const d = this.dir(p.team), own = this.ownLine(p.team);
+      if (kt && prevTeam !== p.team && (p.x - own) * d < 0 && this.state === 'play') {
+        this.ev('popup', { text: 'TOUCHED DOWN', team: p.team });
+        this.startRestart(p.team, own + d * 22, 35, '22 DROP-OUT');
+      }
     }
 
     pickReceiver(p, side, mode) {
@@ -766,26 +1096,59 @@
       this.ev('pass', { team: p.team });
     }
 
-    kick(p, power, lateral) {
+    // where a kick of this type would land (the renderer uses it for the aim arc): {tx, ty, t, z0, type}
+    kickPlan(p, power, lateral, type = 'punt', side = 0) {
+      const d = this.dir(p.team), skill = 0.85 + p.kic / 400;
+      let range, ang = clamp(lateral, -1, 1) * 0.55, t, tx, ty;
+      if (type === 'chip') { range = (7 + power * 10) * skill; ang *= 0.4; t = 1.05; }
+      else if (type === 'grubber') { range = (10 + power * 12) * skill; ang *= 0.6; t = 0.35; }
+      else if (type === 'box') { range = (14 + power * 18) * skill; ang *= 0.5; t = 2.2 + power * 0.9; }
+      else if (type === 'cross') {
+        // to the far wing, landing just inside the touchline
+        ty = side < 0 ? 6 : F.W - 6;
+        const lat = Math.abs(ty - p.y);
+        const fwd = clamp((6 + power * 16) * skill, 4, Math.max(4, Math.abs(this.attackLine(p.team) + d * 4 - p.x)));
+        tx = p.x + d * fwd;
+        t = clamp(0.9 + Math.hypot(lat, fwd) / 26, 1.2, 2.2);
+        return { tx, ty, t, z0: 0.8, type };
+      } else { range = (14 + power * 38) * skill; t = 1.3 + power * 1.6; }
+      tx = p.x + d * range * Math.cos(ang); ty = p.y + range * Math.sin(ang);
+      return { tx, ty, t, z0: type === 'grubber' ? 0.3 : 0.8, type };
+    }
+
+    kick(p, power, lateral, type = 'punt', side = 0) {
+      const k = this.kickPlan(p, power, lateral, type, side);
+      // a little error, more for poorer kickers
+      const err = (1.2 - p.kic / 100) * (type === 'grubber' ? 1.5 : 2.5);
+      k.tx += (this.rand() - 0.5) * err; k.ty += (this.rand() - 0.5) * err;
+      this.kickTo(p, k.tx, k.ty, k.t, type, k.z0);
+    }
+
+    kickTo(p, tx, ty, t, type, z0 = 0.8) {
       const b = this.ball, d = this.dir(p.team);
-      const range = (14 + power * 38) * (0.85 + p.kic / 400);
-      const ang = clamp(lateral, -1, 1) * 0.55;
-      const tx = p.x + d * range * Math.cos(ang), ty = p.y + range * Math.sin(ang);
-      const t = 1.3 + power * 1.6;
-      Object.assign(b, { x: p.x + d * 0.4, y: p.y, z: 0.8, state: 'air', carrier: null, target: null, kicked: true, lastTeam: p.team, tx, ty });
-      b.vx = (tx - b.x) / t; b.vy = (ty - b.y) / t; b.vz = (-0.8 + (G * t * t) / 2) / t;
+      Object.assign(b, { x: p.x + d * 0.4, y: p.y, z: z0, state: 'air', carrier: null, target: null, kicked: true, lastTeam: p.team, tx, ty, kickType: type });
+      if (type === 'grubber') {
+        // driven into the ground: a short skim, then it bounces and rolls
+        const sp = Math.hypot(tx - b.x, ty - b.y) / 1.25;
+        const ux = (tx - b.x) / Math.max(0.01, Math.hypot(tx - b.x, ty - b.y)), uy = (ty - b.y) / Math.max(0.01, Math.hypot(tx - b.x, ty - b.y));
+        b.vx = ux * sp; b.vy = uy * sp; b.vz = -2.2;
+        b.tx = b.x + ux * sp * 0.9; b.ty = b.y + uy * sp * 0.9;
+      } else {
+        b.vx = (tx - b.x) / t; b.vy = (ty - b.y) / t; b.vz = (-z0 + (G * t * t) / 2) / t;
+      }
       b.rolled = new Set();
-      b.noCatch = p; b.noCatchT = 0.8;
-      this.stats[p.team].kicks++;
-      this.ev('kick', { x: p.x, y: p.y, team: p.team });
+      b.noCatch = p; b.noCatchT = type === 'chip' ? 0.5 : type === 'grubber' ? 0.3 : 0.8;
+      p.kickAnim = 0.45;
+      this.stats[p.team].kicks++; p.st.kicks++;
+      this.ev('kick', { x: p.x, y: p.y, team: p.team, kind: type, name: p.name });
     }
 
     // ---------- contact ----------
     checkTackles() {
       const c = this.ball.carrier;
-      if (!c) return;
+      if (!c || this.contact || c.held) return;
       for (const p of this.players) {
-        if (p.team === c.team || p.down > 0 || p.cooldown > 0) continue;
+        if (p.team === c.team || p.off || p.held || p.down > 0 || p.cooldown > 0) continue;
         const r = p.dive > 0 ? 1.75 : 1.15;
         if (dist(p, c) > r) continue;
         let base = p.team === 1 ? this.diff.tackle : this.isHuman(p) ? TUNE.humanTackle : TUNE.mateTackle;
@@ -794,6 +1157,8 @@
         if (c.juke > 0 && (p.x - c.x) * this.dir(c.team) > -0.3) base -= 0.35 * Math.min(1, c.juke / 0.4);
         base += (p.str - c.str) * 0.25 + (p.tac - 75) * 0.004;
         if (c.isSprinting) base -= TUNE.breakSprint;
+        // fresh legs win collisions; momentum lifts a side
+        base += (p.stamina - c.stamina) * 0.1 + 0.05 * (this.momK(p.team) - this.momK(c.team));
         const fended = c.fend > 0 && (p.x - c.x) * this.dir(c.team) > -0.3;
         if (fended) base -= 0.3 + (c.str - p.str) * 0.3;
         // tackles from behind are easier
@@ -803,28 +1168,141 @@
         p.cooldown = 1.3;
         if (this.rand() < base) {
           const dived = p.dive > 0;
-          c.down = 1.3; p.down = 0.9; p.dive = 0;
-          this.stats[p.team].tackles++; p.st.tackles++;
-          this.ev('tackle', { x: c.x, y: c.y, team: p.team, big: dived || Math.hypot(c.vx, c.vy) > 8, name: p.name, carrier: c.name });
-          // offload in the tackle to a supporting team-mate
-          const d2 = this.dir(c.team);
-          const mate = this.nearest(this.teamPlayers(c.team), c, (q) => q !== c && q.down <= 0 && dist(q, c) < 3.2 && (q.x - c.x) * d2 < 0.5);
-          if (mate && this.rand() < (this.isHuman(c) && c.offloadT > 0 ? 0.75 : 0.22)) {
-            this.pass(c, mate);
-            this.stats[c.team].passes--; c.st.passes--; c.st.offloads++; // counted as an offload instead
-            this.ev('popup', { text: 'OFFLOAD!', team: c.team });
+          // a flying dive can catch the carrier high
+          if (dived && this.rand() < 0.05) {
+            p.down = 0.9; p.dive = 0;
+            this.ev('tackle', { x: c.x, y: c.y, team: p.team, big: true, name: p.name, carrier: c.name, high: true });
+            this.concede(p.team, 'HIGH TACKLE', c.x, c.y, p);
             return;
           }
-          this.startRuck(c);
+          this.startContact(c, p, dived);
           return;
         }
         p.down = fended ? 1.1 : 0.75; p.dive = 0;
         c.vx *= fended ? 0.85 : 0.7; c.vy *= fended ? 0.85 : 0.7;
         this.stats[c.team].breaks++; p.st.missed++;
         this.stats[p.team].missed++;
+        this.bump(c.team, 0.06);
+        if (fended) this.hitStop = Math.max(this.hitStop, TUNE.hitStop * 0.8);
         this.ev('break', { x: c.x, y: c.y, team: c.team, name: c.name, fend: fended });
         this.ev('popup', { text: fended ? 'HAND-OFF!' : 'BROKEN TACKLE!', team: c.team });
       }
+    }
+
+    // ---------- the tackle itself: leg drive, offload window, gang tackles ----------
+    startContact(c, p, dived) {
+      const d = this.dir(c.team);
+      const sp = Math.hypot(c.vx, c.vy), front = (p.x - c.x) * d > -0.3;
+      // metres after contact: speed, power and fresh legs drive on; a front-on hit from a bigger man drives back
+      let drive = 0.9 + sp * 0.2 + (c.str - p.str) * 5 + (c.stamina - 0.5) * 0.8 + 0.8 * (this.momK(c.team) - this.momK(p.team));
+      if (!front) drive += 0.8;
+      const dominant = front && (p.str - c.str > 0.12 || dived) && this.rand() < 0.45 + (p.str - c.str) * 1.5;
+      if (dominant) drive = -1.4 - this.rand() * 1.2;
+      drive = clamp(drive, -2.6, 3.4);
+      this.contact = { c, tk: [p], t: 0, dur: TUNE.contact + this.rand() * 0.15, drive, d, offT: TUNE.offloadWin, dominant, gang: false, aiOff: -1, ox: [] };
+      // the tackler wraps the carrier: in front (or behind) at arm's length
+      const side = front ? 1 : -1;
+      this.contact.ox.push({ x: side * d * 0.65, y: clamp(p.y - c.y, -0.5, 0.5) });
+      p.x = c.x + side * d * 0.65; p.y = c.y + clamp(p.y - c.y, -0.5, 0.5);
+      p.fx = -side * d; p.fy = 0;
+      c.held = true; p.held = true; p.dive = 0; c.step = 0; c.sprint = false;
+      c.vx = d * Math.max(0, drive); c.vy = 0; p.vx = c.vx; p.vy = 0;
+      this.stats[p.team].tackles++; p.st.tackles++;
+      const big = dived || sp > 8 || dominant;
+      if (big) this.hitStop = Math.max(this.hitStop, TUNE.hitStop * (dominant ? 1.5 : 1));
+      this.bump(p.team, dominant ? 0.1 : big ? 0.05 : 0.015);
+      this.ev('tackle', { x: c.x, y: c.y, team: p.team, big, dominant, name: p.name, carrier: c.name });
+      if (dominant) this.ev('popup', { text: 'DOMINANT TACKLE!', team: p.team });
+      // the AI carrier decides now whether (and when) to look for an offload
+      if (!this.isHuman(c)) {
+        const want = c.team === 1 ? this.diff.offload : 0.22;
+        if (this.rand() < want * (dominant ? 0.4 : 1)) this.contact.aiOff = 0.06 + this.rand() * (TUNE.offloadWin - 0.08);
+      }
+    }
+
+    contactUpdate(dt, inp) {
+      const ct = this.contact, c = ct.c, d = ct.d;
+      ct.t += dt;
+      const u = Math.min(1, ct.t / ct.dur);
+      // leg drive decays as the tackle bites; a human carrier pumping forward adds a little
+      let v = ct.drive * (1 - u) * (ct.gang ? 0.35 : 1);
+      if (this.isHuman(c) && (inp.mx || 0) * d > 0.4 && c.stamina > 0.05 && v > -0.5) { v += 1.1 * (1 - u); c.stamina = Math.max(0, c.stamina - dt * 0.3); }
+      const step = v * dt;
+      c.x += d * step;
+      c.vx = d * v; c.vy = 0;
+      ct.tk.forEach((p, i) => { p.x = c.x + ct.ox[i].x; p.y = c.y + ct.ox[i].y; p.vx = c.vx; p.vy = 0; });
+      if (step > 0) { c.st.metres += step; this.stats[c.team].metres += step; }
+      // gang tackle: a second (and third) defender arriving piles in
+      if (ct.t < ct.dur * 0.6 && ct.tk.length < 3) {
+        for (const o of this.teamPlayers(1 - c.team)) {
+          if (o.held || o.down > 0 || o.cooldown > 0 || dist(o, c) > 1.25) continue;
+          // only a committed hit joins the tackle (others stay on their feet for the ruck)
+          o.cooldown = 0.5;
+          if (this.rand() > 0.4) continue;
+          const side = Math.sign(o.y - c.y) || 1;
+          ct.ox.push({ x: -d * 0.2 * ct.tk.length, y: side * 0.62 });
+          ct.tk.push(o); o.held = true; o.dive = 0; o.fx = Math.sign(c.x - o.x) || -d; o.fy = 0;
+          if (!ct.gang) { ct.gang = true; this.ev('gang', { team: o.team, name: o.name }); }
+          break;
+        }
+      }
+      // over the line in the drive: a try
+      if ((d > 0 && c.x > F.TRY_HI) || (d < 0 && c.x < F.TRY_LO)) {
+        if (c.y >= 0 && c.y <= F.W) { this.endContact(false); this.scoreTry(c); this.ev('popup', { text: 'DRIVEN OVER!', team: c.team }); return; }
+      }
+      // offload: the arms must still be free (early in the contact), a team-mate close enough and not in front
+      const humanOff = this.isHuman(c) && inp.passSmart;
+      if (humanOff) this.consume('passSmart');
+      const aiOff = ct.aiOff >= 0 && ct.t >= ct.aiOff && !ct.gang;
+      if ((humanOff || aiOff) && !ct.tried) {
+        ct.tried = true;
+        const mate = this.nearest(this.teamPlayers(c.team), c, (q) => q !== c && !q.held && q.down <= 0 && dist(q, c) < 4.6 && (q.x - c.x) * d < 0.6);
+        if (!mate) { if (humanOff) this.ev('popup', { text: 'NO SUPPORT FOR THE OFFLOAD', team: c.team }); }
+        else {
+          // timing: arms free early in the tackle, pinned once it bites or a second tackler arrives
+          const free = ct.t < ct.offT ? 1 - (ct.t / ct.offT) * 0.35 : 0.3;
+          const prob = clamp(free * (ct.gang ? 0.45 : 1) * (0.88 + (c.han - 75) * 0.006) * (ct.dominant ? 0.6 : 1), 0.1, 0.95);
+          this.endContact(true);
+          if (this.rand() < prob) {
+            this.pass(c, mate);
+            this.stats[c.team].passes--; c.st.passes--; c.st.offloads++; this.stats[c.team].offloads++;
+            this.bump(c.team, 0.06);
+            this.ev('offload', { team: c.team, name: c.name });
+            this.ev('popup', { text: 'OFFLOAD!', team: c.team });
+            return;
+          }
+          // forced: usually the tackle simply wins (ball held, ruck); sometimes it goes to ground forward
+          if (this.rand() < 0.35) {
+            this.ev('popup', { text: 'KNOCK-ON!', team: c.team });
+            this.ev('fumble', { x: c.x, y: c.y });
+            this.startRestart(1 - c.team, c.x, c.y, 'SCRUM');
+          } else {
+            if (humanOff) this.ev('popup', { text: 'OFFLOAD SMOTHERED', team: 1 - c.team });
+            this.startRuck(c);
+          }
+          return;
+        }
+      }
+      if (ct.t >= ct.dur) {
+        this.endContact(true);
+        // a dominant or gang tackle can leave the tackler on his feet over the ball (fed into the ruck contest)
+        this.startRuck(c);
+        if (this.ruck && (ct.dominant || ct.gang) && !(this.ruck.team === 1 && !this.autopilot) && !this.ruck.def && this.rand() < 0.3) {
+          const j = ct.tk.find((p) => p.down <= 0.5);
+          if (j) { this.ruck.def = 'jackal'; this.ruck.jackal = j; j.down = 0; this.ev('jackal', { team: j.team, name: j.name }); }
+        }
+      }
+    }
+
+    // the tackle finishes: everyone goes to ground (or the carrier got the ball away)
+    endContact(ground) {
+      const ct = this.contact;
+      if (!ct) return;
+      this.contact = null;
+      const c = ct.c;
+      c.held = false;
+      for (const p of ct.tk) { p.held = false; if (ground) { p.down = 0.8 + (ct.gang ? 0.2 : 0); p.cooldown = 1.0; } }
+      if (ground) { c.down = 1.25; c.vx *= 0.3; c.vy *= 0.3; c.fallFwd = !ct.dominant; }
     }
 
     checkBounds() {
@@ -848,6 +1326,8 @@
       if (b.state !== 'air' && b.state !== 'loose') return;
       if ((b.y < 0 || b.y > F.W) && (b.z < 3 || b.state === 'loose' || Math.abs(b.y - 35) > 37)) {
         this.ev('out');
+        // a penalty kicked to touch: the kicking side throws in
+        if (b.penTouch >= 0) { this.ev('popup', { text: 'FOUND TOUCH', team: b.penTouch }); this.startRestart(b.penTouch, b.x, b.y < 0 ? 4 : 66, 'LINEOUT'); return; }
         this.startRestart(1 - b.lastTeam, b.x, b.y < 0 ? 4 : 66, 'LINEOUT');
         return;
       }
@@ -863,7 +1343,7 @@
     // ---------- AI carrier ----------
     aiCarrier(dt) {
       const c = this.ball.carrier;
-      if (!c || this.isHuman(c)) return;
+      if (!c || this.isHuman(c) || c.held) return;
       const d = this.dir(c.team);
       const opps = this.teamPlayers(1 - c.team).filter((o) => o.down <= 0);
       let sy = 0, nd = 99;
@@ -888,8 +1368,27 @@
       c.decT = 0.15 + react * this.rand();
       const toOwn = Math.abs(c.x - this.ownLine(c.team));
       const toTry = Math.abs(this.attackLine(c.team) - c.x);
-      if (toOwn < 24 && nd < 8 && this.rand() < 0.55) { this.kick(c, 0.75 + this.rand() * 0.25, (35 - c.y) / 35 * 0.6); return; }
+      // clearing kick under pressure near our own line (a box kick when the scrum-half has just picked up)
+      if (toOwn < 24 && nd < 7 && this.rand() < 0.4) {
+        const box = c.slot === 1 && c.fromRuck > 0;
+        this.kick(c, 0.75 + this.rand() * 0.25, (35 - c.y) / 35 * 0.6, box ? 'box' : 'punt');
+        return;
+      }
       if (toTry < 4) return; // just go for the line
+      // attacking kicks, more often from cleverer opponents
+      const iq = c.team === 1 ? this.diff.kickIQ : 1;
+      if (toTry < 50 && toTry > 8 && c.kic >= 60) {
+        const ahead = opps.filter((o) => (o.x - c.x) * d > 0);
+        const deep = ahead.some((o) => (o.x - c.x) * d > 12);
+        const flat = ahead.filter((o) => (o.x - c.x) * d < 7).length;
+        // chip over a flat rushing line with nobody at the back
+        if (!deep && flat >= 2 && nd < 7 && nd > 2.5 && this.rand() < 0.05 * iq) { this.kick(c, 0.35 + this.rand() * 0.3, 0, 'chip'); return; }
+        // grubber in behind a stacked defence close to the line
+        if (toTry < 22 && flat >= 3 && nd < 8 && this.rand() < 0.035 * iq) { this.kick(c, 0.5, (this.rand() - 0.5) * 0.6, 'grubber'); return; }
+        // cross-field kick to an unmarked winger on the far side
+        const far = this.teamPlayers(c.team).find((m) => m !== c && Math.abs(m.y - c.y) > 24 && (m.y < 10 || m.y > 60) && !opps.some((o) => dist(o, m) < 9));
+        if (far && toTry < 40 && this.rand() < 0.04 * iq) { this.kick(c, 0.6 + this.rand() * 0.3, 0, 'cross', far.y < 35 ? -1 : 1); return; }
+      }
       if (nd < 3 && c.fendCd <= 0 && c.str > 1.15 && this.rand() < 0.35) { this.handOff(c); return; }
       if (nd < 3 && c.stepCd <= 0 && this.rand() < (c.team === 1 ? 0.55 - this.diff.react : 0.3)) { this.sidestep(c, this.awaySide(c)); return; }
       const r = this.pickReceiver(c, 0, 'ai');
@@ -928,9 +1427,10 @@
     }
 
     // at set pieces the attacking side is positioned by the AI; a human defender may move but not offside
-    setPieceMove(dt, inp, attTeam, x) {
+    setPieceMove(dt, inp, attTeam, x, committed) {
       if (attTeam === 0) { this.idleT = 1; this.moveAll(dt, {}, false); return; }
       const h = this.controlled, d = this.dir(attTeam), gap = this.state === 'restart' ? this.restart.gap - 1 : 2.2;
+      if (h && committed && committed.includes(h)) { this.idleT = 1; this.moveAll(dt, {}, false); return; }
       if (h && !this.autopilot && (h.x - x) * d < gap) {
         h.tx = x + d * (gap + 0.5); h.ty = h.y; h.sprint = true;
         this.idleT = 1; this.moveAll(dt, {}, false);
@@ -941,35 +1441,66 @@
 
     ruckUpdate(dt, inp) {
       const r = this.ruck, d = this.dir(r.team);
-      this.updateControl(inp, dt);
+      this.humanBreakdown(inp);
+      this.updateControl(r.team === 0 ? Object.assign({}, inp, { switch: false }) : inp, dt);
       const supp = this.nearest(this.teamPlayers(r.team), r, (p) => p !== r.sh && p !== r.tackled && p.down <= 0);
-      this.setPieceTargets(r.x, r.y, r.team, r.sh, 2.2, supp ? [supp] : []);
-      this.setPieceMove(dt, inp, r.team, r.x);
+      // committed bodies: the support (two when securing), the jackaler, the counter-rucking pair
+      const extra = supp ? [supp] : [];
+      if (r.att === 'secure') { const s2 = this.nearest(this.teamPlayers(r.team), r, (p) => p !== r.sh && p !== r.tackled && p !== supp && p.down <= 0); if (s2) extra.push(s2); }
+      this.setPieceTargets(r.x, r.y, r.team, r.sh, 2.2, extra);
+      const defCommit = [];
+      if (r.def === 'jackal' && r.jackal && !r.jackal.off) defCommit.push(r.jackal);
+      if (r.def === 'counter') defCommit.push(...this.teamPlayers(1 - r.team).filter((p) => p.down <= 0).sort((a, b) => dist(a, r) - dist(b, r)).slice(0, 2));
+      for (const p of defCommit) { p.tx = r.x + d * 0.5; p.ty = r.y + (p === defCommit[1] ? 0.7 : 0); p.sprint = true; }
+      r.commit = defCommit;
+      this.setPieceMove(dt, inp, r.team, r.x, defCommit);
       const shReady = dist(r.sh, { x: r.x - d, y: r.y }) < 2.2;
-      if ((this.stateT > 0.85 && shReady) || this.stateT > 3.0) {
-        if (this.timeUp && this.clock > this.halfLength + 25) { this.endHalf(); return; }
-        const near = (team) => this.players.filter((p) => p.team === team && p !== r.tackled && p.down <= 0 && dist(p, r) < 3.5).length;
+      const wait = r.att === 'quick' ? 0.45 : r.att === 'secure' ? 1.1 : 0.85;
+      if ((this.stateT > wait && shReady) || this.stateT > 3.0) {
+        if (this.timeUp && this.clock > this.periodLen() + 25) { this.endHalf(); return; }
+        const near = (team) => this.players.filter((p) => p.team === team && !p.off && p !== r.tackled && p.down <= 0 && dist(p, r) < 3.5).length;
         const na = near(r.team), nd = near(1 - r.team);
-        const base = r.team === 0 ? this.diff.turnover : 0.035;
-        const prob = clamp(base + 0.025 * Math.max(0, nd - na), 0, 0.14);
+        const defTeam = 1 - r.team;
         let receiver = r.sh;
         const pen = this.rand();
         if (pen < 0.03) {
           // penalty: defenders offside / not releasing (more often), or the attack holding on
-          const toAtt = pen < 0.021, team = toAtt ? r.team : 1 - r.team;
-          this.stats[team].penalties++;
-          this.ev('penalty', { team, reason: toAtt ? 'OFFSIDE' : 'HOLDING ON' });
-          this.startRestart(team, r.x, r.y, 'PENALTY');
-          this.ev('popup', { text: `PENALTY — ${toAtt ? 'OFFSIDE' : 'HOLDING ON'}`, team });
+          const toAtt = pen < 0.021;
+          const culprit = toAtt ? this.nearest(this.teamPlayers(defTeam), r) : r.tackled;
+          this.concede(toAtt ? defTeam : r.team, toAtt ? 'OFFSIDE' : 'HOLDING ON', r.x, r.y, culprit);
           return;
         }
-        if (this.rand() < prob) {
-          receiver = this.nearest(this.teamPlayers(1 - r.team), r, (p) => p.down <= 0) || r.sh;
-          this.stats[1 - r.team].turnovers++;
-          this.ev('popup', { text: 'TURNOVER!', team: 1 - r.team });
-          this.ev('cheer', { team: 1 - r.team });
+        // passive steal chance (opponents' skill), then the active contest
+        const sec = r.att === 'secure' ? 0.4 : r.att === 'quick' ? 1.4 : 1;
+        let steal = clamp((r.team === 0 ? this.diff.turnover : 0.035) * 0.6 + 0.02 * Math.max(0, nd - na), 0, 0.1) * sec;
+        let how = 'TURNOVER!';
+        if (r.def === 'jackal' && r.jackal && !r.jackal.off) {
+          const j = r.jackal;
+          // over the ball: technique and strength against the support arriving; or caught with hands in the ruck
+          const pj = clamp(0.24 + (j.tac - 75) * 0.006 + (j.str - 1) * 0.35 - 0.05 * Math.max(0, na - 1) + 0.06 * this.momK(defTeam), 0.06, 0.5) * sec;
+          const u = this.rand();
+          if (u < 0.12 - (j.tac - 75) * 0.002) { this.concede(defTeam, 'HANDS IN THE RUCK', r.x, r.y, j); return; }
+          if (u < 0.12 + pj) {
+            if (this.rand() < 0.5) { j.st.turnovers++; this.stats[defTeam].turnovers++; this.ev('steal', { team: defTeam, name: j.name }); this.concede(r.team, 'HOLDING ON', r.x, r.y, r.tackled); return; }
+            steal = 1; how = 'JACKAL TURNOVER!';
+          } else j.down = 0.5; // beaten off the ball
+        } else if (r.def === 'counter') {
+          // drive over the ball: numbers win it
+          const pc = clamp(0.13 + 0.06 * (nd - na), 0.04, 0.4) * sec;
+          if (this.rand() < pc) { steal = 1; how = 'COUNTER-RUCK WON!'; }
+        }
+        if (this.rand() < steal) {
+          receiver = r.def === 'jackal' && r.jackal && !r.jackal.off ? r.jackal : this.nearest(this.teamPlayers(defTeam), r, (p) => p.down <= 0) || r.sh;
+          receiver.down = 0; receiver.st.turnovers++;
+          this.stats[defTeam].turnovers++;
+          this.bump(defTeam, 0.2);
+          this.ev('popup', { text: how, team: defTeam });
+          this.ev('cheer', { team: defTeam });
+          this.ev('turnover', { team: defTeam, name: receiver.name, kind: r.def || 'ruck' });
         } else {
-          for (const p of this.teamPlayers(1 - r.team)) p.cooldown = Math.max(p.cooldown, 0.2);
+          for (const p of this.teamPlayers(defTeam)) p.cooldown = Math.max(p.cooldown, r.att === 'quick' ? 0.05 : 0.2);
+          // a failed counter-ruck leaves two defenders on the floor
+          if (r.def === 'counter') for (const p of defCommit) p.down = Math.max(p.down, 0.6);
         }
         this.state = 'play';
         this.stateT = 0;
@@ -997,13 +1528,15 @@
         });
       }
       this.setPieceMove(dt, inp, r.team, r.x);
+      if (r.kind === 'PENALTY' && this.penaltyChoice(r, inp)) return;
       for (const p of packed) {
         if (dist(p, { x: p.tx, y: p.ty }) > 0.8) continue;
         if (scrum) { p.fx = p.team === r.team ? d : -d; p.fy = 0; } else { p.fx = 0; p.fy = -side; }
       }
       const onside = this.teamPlayers(1 - r.team).every((p) => p.bind || (p.x - r.x) * d > Math.min(4, r.gap - 1));
       const ready = lineout ? r.packs[r.team].every((p) => dist(p, { x: p.tx, y: p.ty }) < 1.5) : dist(r.rec, { x: rx, y: ry }) < 2.5;
-      if ((this.stateT > (packed.length ? 2.2 : 1.6) && onside && ready) || this.stateT > 4.5) {
+      const hold = packed.length ? 2.2 : r.kind === 'PENALTY' && r.team === 0 && !this.autopilot ? 3.2 : 1.6;
+      if ((this.stateT > hold && onside && ready) || this.stateT > 4.5) {
         for (const p of this.teamPlayers(1 - r.team)) p.cooldown = Math.max(p.cooldown, p.bind ? 0.9 : 0.6);
         for (const p of packed) p.bind = null;
         this.state = 'play';
@@ -1012,6 +1545,52 @@
         this.ev(lineout ? 'lineout' : scrum ? 'scrum' : 'restart', { team: r.team, x: r.x, y: r.y });
         this.giveBall(r.rec, 'restart');
       }
+    }
+
+    // penalty options: tap and go before the defence is back 10 m, kick for touch (lineout to us), or set up the play
+    penaltyChoice(r, inp) {
+      if (r.choice) return false;
+      const human = r.team === 0 && !this.autopilot;
+      const d = this.dir(r.team), toTry = Math.abs(this.attackLine(r.team) - r.x);
+      let choice = null;
+      if (human) {
+        if (this.stateT > 0.3 && inp.confirm) choice = 'tap';
+        else if (this.stateT > 0.3 && inp.dive) choice = 'touch';
+      } else if (this.stateT > 0.55 && !r.aiDone) {
+        r.aiDone = true;
+        const u = this.rand();
+        if (toTry > 45 && u < 0.45) choice = 'touch';
+        else if (u < (toTry < 30 ? 0.45 : 0.25)) choice = 'tap';
+      }
+      if (!choice) return false;
+      r.choice = choice;
+      if (choice === 'tap') {
+        // the nearest free player takes it from the mark
+        const taker = this.nearest(this.teamPlayers(r.team), r, (p) => !p.bind && p.down <= 0);
+        if (!taker) return false;
+        taker.x = r.x - d * 0.3; taker.y = r.y; taker.vx = d * 3; taker.vy = 0;
+        // anyone still inside 10 m must retreat before tackling
+        for (const p of this.teamPlayers(1 - r.team)) if (dist(p, r) < 10) p.cooldown = Math.max(p.cooldown, 0.7);
+        for (const p of this.players) p.bind = null;
+        this.state = 'play'; this.stateT = 0;
+        this.ev('quicktap', { team: r.team, name: taker.name });
+        this.ev('popup', { text: 'QUICK TAP!', team: r.team });
+        this.giveBall(taker, 'tap');
+        return true;
+      }
+      // kick to touch: aim for the nearer touchline, 20-30 m upfield
+      const kicker = this.teamPlayers(r.team).reduce((a, b) => (b.kic > a.kic ? b : a));
+      for (const p of this.players) p.bind = null;
+      this.place(kicker, r.x - d * 0.6, r.y);
+      const ty = r.y < 35 ? -4 : F.W + 4;
+      const gain = clamp(18 + kicker.kic / 6, 16, 34);
+      const tx = clamp(r.x + d * gain, F.TRY_LO + 6, F.TRY_HI - 6);
+      this.state = 'play'; this.stateT = 0;
+      Object.assign(this.ball, { carrier: null, x: kicker.x, y: kicker.y });
+      this.kickTo(kicker, tx, ty, 1.9, 'touch');
+      this.ball.penTouch = r.team;
+      this.ev('popup', { text: 'KICK TO TOUCH', team: r.team });
+      return true;
     }
 
     convUpdate(dt, inp) {

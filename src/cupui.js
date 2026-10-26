@@ -31,7 +31,7 @@
     const st = C.load(); if (!st) return;
     const f = C.nextMatch(st); if (!f) return;
     const oppId = f.a === st.team ? f.b : f.a;
-    const s = Object.assign({}, st.settings, { onEnd: (res) => onEnd(st.seed, f.id, res) });
+    const s = Object.assign({}, st.settings, { knockout: f.stage !== 'pool', onEnd: (res) => onEnd(st.seed, f.id, res) });
     UI.ctx.startMatch(team(st.team), team(oppId), s);
   }
 

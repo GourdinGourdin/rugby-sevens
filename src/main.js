@@ -17,9 +17,10 @@
 
   // ---------- input ----------
   const down = new Set(), pressed = new Set();
-  const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyL', 'KeyE', 'KeyF', 'ShiftLeft', 'ShiftRight', 'Enter'];
+  const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyL', 'KeyE', 'KeyF', 'KeyG', 'ShiftLeft', 'ShiftRight', 'Enter'];
   addEventListener('keydown', (e) => {
     audio.init();
+    renderer.padMode = false;
     if (e.code === 'KeyM' && !e.repeat) toggleMute();
     if (mode !== 'game') return;
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
@@ -68,7 +69,7 @@
       sprint: k('ShiftLeft') || k('ShiftRight'),
       passSmart: p('Space'), switch: p('Space'),
       passUp: p('KeyJ'), passDown: p('KeyK'),
-      kickHeld: k('KeyL'), dive: p('KeyL'), sidestep: p('KeyE'), fend: p('KeyF'),
+      kickHeld: k('KeyL'), dive: p('KeyL'), sidestep: p('KeyE'), fend: p('KeyF'), grubber: p('KeyG'),
       confirm: p('Space') || p('Enter'),
     };
     // gamepad: left stick, A pass/switch, LB/RB directional pass, X kick/dive, B sidestep, triggers sprint, Start pause
@@ -88,6 +89,8 @@
       if (bp(2)) inp.dive = true;
       if (bp(1)) inp.sidestep = true;
       if (bp(3)) inp.fend = true;
+      if (bp(10)) inp.grubber = true;
+      if (gp.buttons.some((x) => x.pressed) || Math.hypot(ax, ay) > 0.3) renderer.padMode = true;
       if (bp(9)) togglePause();
       padPrev = gp.buttons.map((x) => x.pressed);
     }
@@ -127,7 +130,7 @@
     audio.init();
     lastMatch = { teamA, teamB, s, autopilot, onEnd: s.onEnd };
     practice = s.practice != null; endInfo = null;
-    game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot });
+    game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot, knockout: !!s.knockout });
     mode = 'game'; paused = false; endShown = false; prevState = '';
     UI.hideAll();
     for (const id of ['pause', 'end']) $(id).classList.add('hidden');
@@ -338,7 +341,7 @@
   }
 
   // debug hook for automated playtesting: step the sim and render without rAF
-  const ONE_SHOT_OFF = { passSmart: false, switch: false, passUp: false, passDown: false, dive: false, sidestep: false, confirm: false };
+  const ONE_SHOT_OFF = { passSmart: false, switch: false, passUp: false, passDown: false, dive: false, sidestep: false, confirm: false, grubber: false };
   window.__rugby = {
     get game() { return game; }, renderer, audio,
     step(sec, inp = {}) {

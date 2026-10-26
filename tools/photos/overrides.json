@@ -1,0 +1,15 @@
+{
+ "louis-bielle-biarrey": "BielleBarreyFranceIrlande2022(cropped).jpg",
+ "malcolm-marx": null,
+ "icon-paul-o-connell": "Paul O'Connell 2015 RWC.jpg",
+ "icon-fourie-du-preez": {
+  "file": "Fourie du Preez 2007 cropped.jpg",
+  "crop": [
+   0.2,
+   0,
+   1,
+   1
+  ]
+ },
+ "icon-jonah-lomu": "Jonah Lomu MNZM (cropped).jpg"
+}

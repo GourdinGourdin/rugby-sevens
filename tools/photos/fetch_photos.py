@@ -10,7 +10,8 @@ Run it on a machine that can reach wikidata.org, commons.wikimedia.org and uploa
 It writes assets/players/<card id>.webp (400x533, background removed), src/data/photos.js (Rugby.PHOTOS)
 and CREDITS-PHOTOS.md (author + licence of every photo; CC BY / CC BY-SA require that attribution).
 Cards without a usable photo keep the rendered 3D portrait. tools/photos/overrides.json can pin a Commons
-file for a card ({"card-id": "File name.jpg"}) or skip one ({"card-id": null}).
+file for a card ({"card-id": "File name.jpg"}), pin one with a pre-crop in fractions of the image
+({"card-id": {"file": "File name.jpg", "crop": [x0, y0, x1, y1]}}, e.g. to cut a bystander out) or skip one ({"card-id": null}).
 Wikimedia asks for a descriptive User-Agent with a contact: set WIKI_UA.
 """
 import json, os, re, sys, time, html, io
@@ -66,13 +67,15 @@ def commons_info(fname):
                     author=strip(g('Artist'))[:160] or 'Unknown', license=strip(g('LicenseShortName')), licenseUrl=g('LicenseUrl'))
     return None
 
-def cutout(raw, out_path):
+def cutout(raw, out_path, pre=None):
     import numpy as np, cv2
     from PIL import Image
     from rembg import remove, new_session
     global _SESS
     if '_SESS' not in globals(): _SESS = new_session('u2net_human_seg')
     im = Image.open(io.BytesIO(raw)).convert('RGB'); W, H = im.size
+    if pre:  # manual pre-crop from overrides.json
+        im = im.crop((int(pre[0] * W), int(pre[1] * H), int(pre[2] * W), int(pre[3] * H))); W, H = im.size
     g = cv2.cvtColor(np.array(im), cv2.COLOR_RGB2GRAY)
     cc = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
     faces = cc.detectMultiScale(g, 1.1, 5, minSize=(max(30, W // 14),) * 2)
@@ -86,10 +89,10 @@ def cutout(raw, out_path):
     x0 = min(max(0, cx - cw / 2), W - cw); y0 = min(max(0, cy - 0.38 * ch), H - ch)
     crop = im.crop((int(x0), int(y0), int(x0 + cw), int(y0 + ch))).resize((400, 533), Image.LANCZOS)
     cut = remove(crop, session=_SESS)
-    arr = np.array(cut); m = (arr[:, :, 3] > 40).astype(np.uint8)
+    arr = np.array(cut); m = (arr[:, :, 3] > 128).astype(np.uint8)  # strict mask, so faint halos don't join a bystander to the player
     n, lab, stats, _ = cv2.connectedComponentsWithStats(m, 8)
     if n >= 2:  # keep the largest blob (the player)
-        k = 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA]); keep = cv2.dilate((lab == k).astype(np.uint8), np.ones((5, 5), np.uint8))
+        k = 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA]); keep = cv2.GaussianBlur(cv2.dilate((lab == k).astype(np.uint8) * 255, np.ones((7, 7), np.uint8)), (5, 5), 0) / 255.0
         arr[:, :, 3] = (arr[:, :, 3] * keep).astype(np.uint8)
     frac = (arr[:, :, 3] > 128).mean()
     Image.fromarray(arr).save(out_path, 'WEBP', quality=86, method=6)
@@ -108,7 +111,8 @@ def main():
         if cid in credits and not only and os.path.exists(os.path.join(OUT_DIR, cid + '.webp')): continue
         if cid in overrides and overrides[cid] is None: continue
         try:
-            files = [overrides[cid]] if overrides.get(cid) else []
+            ov = overrides.get(cid); ov = {'file': ov} if isinstance(ov, str) else (ov or {})
+            files = [ov['file']] if ov.get('file') else []
             if not files:
                 for cand in wikidata_candidates(c['name'])[:3]:
                     files = entity_images(cand['id'])
@@ -123,7 +127,7 @@ def main():
             raw_path = os.path.join(CACHE, cid + '.jpg')
             raw = open(raw_path, 'rb').read() if os.path.exists(raw_path) else get(info['thumb'], as_json=False)
             open(raw_path, 'wb').write(raw)
-            rep = cutout(raw, os.path.join(OUT_DIR, cid + '.webp'))
+            rep = cutout(raw, os.path.join(OUT_DIR, cid + '.webp'), ov.get('crop'))
             if rep['coverage'] < 0.12:
                 print(f'-- {cid}: cut-out too small, skipped'); os.remove(os.path.join(OUT_DIR, cid + '.webp')); continue
             credits[cid] = dict(name=c['name'], **info, **rep)

@@ -1,0 +1,2765 @@
+[
+ {
+  "id": "cyril-baille",
+  "name": "Cyril Baille",
+  "nat": "FRA",
+  "pos": "PR",
+  "team": "Stade Toulousain",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "peato-mauvaka",
+  "name": "Peato Mauvaka",
+  "nat": "FRA",
+  "pos": "HK",
+  "team": "Stade Toulousain",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "emmanuel-meafou",
+  "name": "Emmanuel Meafou",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "Stade Toulousain",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "thibaud-flament",
+  "name": "Thibaud Flament",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "Stade Toulousain",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "anthony-jelonch",
+  "name": "Anthony Jelonch",
+  "nat": "FRA",
+  "pos": "FL",
+  "team": "Stade Toulousain",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "jack-willis",
+  "name": "Jack Willis",
+  "nat": "ENG",
+  "pos": "FL",
+  "team": "Stade Toulousain",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "antoine-dupont",
+  "name": "Antoine Dupont",
+  "nat": "FRA",
+  "pos": "SH",
+  "team": "Stade Toulousain",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "romain-ntamack",
+  "name": "Romain Ntamack",
+  "nat": "FRA",
+  "pos": "FH",
+  "team": "Stade Toulousain",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "pierre-louis-barassi",
+  "name": "Pierre-Louis Barassi",
+  "nat": "FRA",
+  "pos": "CE",
+  "team": "Stade Toulousain",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "tommaso-menoncello",
+  "name": "Tommaso Menoncello",
+  "nat": "ITA",
+  "pos": "CE",
+  "team": "Stade Toulousain",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "ange-capuozzo",
+  "name": "Ange Capuozzo",
+  "nat": "ITA",
+  "pos": "FB",
+  "team": "Stade Toulousain",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "teddy-thomas",
+  "name": "Teddy Thomas",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "Stade Toulousain",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ben-tameifuna",
+  "name": "Ben Tameifuna",
+  "nat": "TGA",
+  "pos": "PR",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "maxime-lamothe",
+  "name": "Maxime Lamothe",
+  "nat": "FRA",
+  "pos": "HK",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "adam-coleman",
+  "name": "Adam Coleman",
+  "nat": "TGA",
+  "pos": "LK",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "cameron-woki",
+  "name": "Cameron Woki",
+  "nat": "FRA",
+  "pos": "FL",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "jean-luc-du-preez",
+  "name": "Jean-Luc du Preez",
+  "nat": "RSA",
+  "pos": "N8",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "tom-willis",
+  "name": "Tom Willis",
+  "nat": "ENG",
+  "pos": "FL",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "maxime-lucu",
+  "name": "Maxime Lucu",
+  "nat": "FRA",
+  "pos": "SH",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "matthieu-jalibert",
+  "name": "Matthieu Jalibert",
+  "nat": "FRA",
+  "pos": "FH",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "yoram-moefana",
+  "name": "Yoram Moefana",
+  "nat": "FRA",
+  "pos": "CE",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "nicolas-depoortere",
+  "name": "Nicolas Depoortère",
+  "nat": "FRA",
+  "pos": "CE",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "louis-bielle-biarrey",
+  "name": "Louis Bielle-Biarrey",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "damian-penaud",
+  "name": "Damian Penaud",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "Union Bordeaux Bègles",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "alexsandre-kuntelia",
+  "name": "Alexsandre Kuntelia",
+  "nat": "GEO",
+  "pos": "PR",
+  "team": "Stade Rochelais",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "pierre-bourgarit",
+  "name": "Pierre Bourgarit",
+  "nat": "FRA",
+  "pos": "HK",
+  "team": "Stade Rochelais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "will-skelton",
+  "name": "Will Skelton",
+  "nat": "AUS",
+  "pos": "LK",
+  "team": "Stade Rochelais",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "salmaan-moerat",
+  "name": "Salmaan Moerat",
+  "nat": "RSA",
+  "pos": "LK",
+  "team": "Stade Rochelais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "gregory-alldritt",
+  "name": "Grégory Alldritt",
+  "nat": "FRA",
+  "pos": "N8",
+  "team": "Stade Rochelais",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "paul-boudehent",
+  "name": "Paul Boudehent",
+  "nat": "FRA",
+  "pos": "FL",
+  "team": "Stade Rochelais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "nolann-le-garrec",
+  "name": "Nolann Le Garrec",
+  "nat": "FRA",
+  "pos": "SH",
+  "team": "Stade Rochelais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ben-healy",
+  "name": "Ben Healy",
+  "nat": "SCO",
+  "pos": "FH",
+  "team": "Stade Rochelais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "jonathan-danty",
+  "name": "Jonathan Danty",
+  "nat": "FRA",
+  "pos": "CE",
+  "team": "Stade Rochelais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "david-kriel",
+  "name": "David Kriel",
+  "nat": "RSA",
+  "pos": "CE",
+  "team": "Stade Rochelais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "dillyn-leyds",
+  "name": "Dillyn Leyds",
+  "nat": "RSA",
+  "pos": "WG",
+  "team": "Stade Rochelais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "davit-niniashvili",
+  "name": "Davit Niniashvili",
+  "nat": "GEO",
+  "pos": "FB",
+  "team": "Stade Rochelais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "thomas-gallo",
+  "name": "Thomas Gallo",
+  "nat": "ARG",
+  "pos": "PR",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "camille-chat",
+  "name": "Camille Chat",
+  "nat": "FRA",
+  "pos": "HK",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "mickael-guillard",
+  "name": "Mickaël Guillard",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "felix-lambey",
+  "name": "Félix Lambey",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "sam-simmonds",
+  "name": "Sam Simmonds",
+  "nat": "ENG",
+  "pos": "N8",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "dylan-cretin",
+  "name": "Dylan Cretin",
+  "nat": "FRA",
+  "pos": "FL",
+  "team": "Lyon OU",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "baptiste-couilloud",
+  "name": "Baptiste Couilloud",
+  "nat": "FRA",
+  "pos": "SH",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "paddy-jackson",
+  "name": "Paddy Jackson",
+  "nat": "IRL",
+  "pos": "FH",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "josiah-maraku",
+  "name": "Josiah Maraku",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "iosefo-masi",
+  "name": "Iosefo Masi",
+  "nat": "FIJ",
+  "pos": "CE",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "monty-ioane",
+  "name": "Monty Ioane",
+  "nat": "ITA",
+  "pos": "WG",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ethan-dumortier",
+  "name": "Ethan Dumortier",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "Lyon OU",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "kyle-sinckler",
+  "name": "Kyle Sinckler",
+  "nat": "ENG",
+  "pos": "PR",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "gianmarco-lucchesi",
+  "name": "Gianmarco Lucchesi",
+  "nat": "ITA",
+  "pos": "HK",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "david-ribbans",
+  "name": "David Ribbans",
+  "nat": "ENG",
+  "pos": "LK",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "charles-ollivon",
+  "name": "Charles Ollivon",
+  "nat": "FRA",
+  "pos": "FL",
+  "team": "RC Toulon",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "zach-mercer",
+  "name": "Zach Mercer",
+  "nat": "ENG",
+  "pos": "N8",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "lewis-ludlam",
+  "name": "Lewis Ludlam",
+  "nat": "ENG",
+  "pos": "FL",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "baptiste-serin",
+  "name": "Baptiste Serin",
+  "nat": "FRA",
+  "pos": "SH",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "tomas-albornoz",
+  "name": "Tomás Albornoz",
+  "nat": "ARG",
+  "pos": "FH",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ignacio-brex",
+  "name": "Ignacio Brex",
+  "nat": "ITA",
+  "pos": "CE",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "gael-fickou",
+  "name": "Gaël Fickou",
+  "nat": "FRA",
+  "pos": "CE",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "gabin-villiere",
+  "name": "Gabin Villière",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "melvyn-jaminet",
+  "name": "Melvyn Jaminet",
+  "nat": "FRA",
+  "pos": "FB",
+  "team": "RC Toulon",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "taniela-tupou",
+  "name": "Taniela Tupou",
+  "nat": "AUS",
+  "pos": "PR",
+  "team": "Racing 92",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "janick-tarrit",
+  "name": "Janick Tarrit",
+  "nat": "FRA",
+  "pos": "HK",
+  "team": "Racing 92",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "romain-taofifenua",
+  "name": "Romain Taofifénua",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "Racing 92",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "hacjivah-dayimani",
+  "name": "Hacjivah Dayimani",
+  "nat": "RSA",
+  "pos": "FL",
+  "team": "Racing 92",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ibrahim-diallo",
+  "name": "Ibrahim Diallo",
+  "nat": "FRA",
+  "pos": "FL",
+  "team": "Racing 92",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "fabien-sanconnie",
+  "name": "Fabien Sanconnie",
+  "nat": "FRA",
+  "pos": "N8",
+  "team": "Racing 92",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "leo-carbonneau",
+  "name": "Léo Carbonneau",
+  "nat": "FRA",
+  "pos": "SH",
+  "team": "Racing 92",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "antoine-gibert",
+  "name": "Antoine Gibert",
+  "nat": "FRA",
+  "pos": "FH",
+  "team": "Racing 92",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "joey-manu",
+  "name": "Joey Manu",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "Racing 92",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "josua-tuisova",
+  "name": "Josua Tuisova",
+  "nat": "FIJ",
+  "pos": "CE",
+  "team": "Racing 92",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "vinaya-habosi",
+  "name": "Vinaya Habosi",
+  "nat": "FIJ",
+  "pos": "WG",
+  "team": "Racing 92",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "max-spring",
+  "name": "Max Spring",
+  "nat": "FRA",
+  "pos": "FB",
+  "team": "Racing 92",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "giorgi-melikidze",
+  "name": "Giorgi Melikidze",
+  "nat": "GEO",
+  "pos": "PR",
+  "team": "Stade Français",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "giacomo-nicotera",
+  "name": "Giacomo Nicotera",
+  "nat": "ITA",
+  "pos": "HK",
+  "team": "Stade Français",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "paul-gabrillagues",
+  "name": "Paul Gabrillagues",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "Stade Français",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "sekou-macalou",
+  "name": "Sekou Macalou",
+  "nat": "FRA",
+  "pos": "FL",
+  "team": "Stade Français",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "mathieu-hirigoyen",
+  "name": "Mathieu Hirigoyen",
+  "nat": "FRA",
+  "pos": "N8",
+  "team": "Stade Français",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "tawera-kerr-barlow",
+  "name": "Tawera Kerr-Barlow",
+  "nat": "NZL",
+  "pos": "SH",
+  "team": "Stade Français",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "louis-carbonel",
+  "name": "Louis Carbonel",
+  "nat": "FRA",
+  "pos": "FH",
+  "team": "Stade Français",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "alivereti-duguivalu",
+  "name": "Alivereti Duguivalu",
+  "nat": "FIJ",
+  "pos": "CE",
+  "team": "Stade Français",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "noah-nene",
+  "name": "Noah Nene",
+  "nat": "FRA",
+  "pos": "CE",
+  "team": "Stade Français",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "rufus-mclean",
+  "name": "Rufus McLean",
+  "nat": "SCO",
+  "pos": "WG",
+  "team": "Stade Français",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "israel-leota",
+  "name": "Israel Leota",
+  "nat": "AUS",
+  "pos": "WG",
+  "team": "Stade Français",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "leo-barre",
+  "name": "Léo Barré",
+  "nat": "FRA",
+  "pos": "FB",
+  "team": "Stade Français",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "guram-papidze",
+  "name": "Guram Papidze",
+  "nat": "GEO",
+  "pos": "PR",
+  "team": "Section Paloise",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "julian-montoya",
+  "name": "Julián Montoya",
+  "nat": "ARG",
+  "pos": "HK",
+  "team": "Section Paloise",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "hugo-auradou",
+  "name": "Hugo Auradou",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "Section Paloise",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "beka-gorgadze",
+  "name": "Beka Gorgadze",
+  "nat": "GEO",
+  "pos": "N8",
+  "team": "Section Paloise",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "facundo-isa",
+  "name": "Facundo Isa",
+  "nat": "ARG",
+  "pos": "FL",
+  "team": "Section Paloise",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "santiago-grondona",
+  "name": "Santiago Grondona",
+  "nat": "ARG",
+  "pos": "FL",
+  "team": "Section Paloise",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "thibault-daubagna",
+  "name": "Thibault Daubagna",
+  "nat": "FRA",
+  "pos": "SH",
+  "team": "Section Paloise",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "joe-simmonds",
+  "name": "Joe Simmonds",
+  "nat": "ENG",
+  "pos": "FH",
+  "team": "Section Paloise",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "emilien-gailleton",
+  "name": "Émilien Gailleton",
+  "nat": "FRA",
+  "pos": "CE",
+  "team": "Section Paloise",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "tumua-manu",
+  "name": "Tumua Manu",
+  "nat": "SAM",
+  "pos": "CE",
+  "team": "Section Paloise",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "theo-attissogbe",
+  "name": "Théo Attissogbe",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "Section Paloise",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "jack-maddocks",
+  "name": "Jack Maddocks",
+  "nat": "AUS",
+  "pos": "FB",
+  "team": "Section Paloise",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "mohamed-haouas",
+  "name": "Mohamed Haouas",
+  "nat": "FRA",
+  "pos": "PR",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "christopher-tolofua",
+  "name": "Christopher Tolofua",
+  "nat": "FRA",
+  "pos": "HK",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "adam-beard",
+  "name": "Adam Beard",
+  "nat": "WAL",
+  "pos": "LK",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ruben-van-heerden",
+  "name": "Ruben van Heerden",
+  "nat": "RSA",
+  "pos": "LK",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "langi-gleeson",
+  "name": "Langi Gleeson",
+  "nat": "AUS",
+  "pos": "FL",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "billy-vunipola",
+  "name": "Billy Vunipola",
+  "nat": "ENG",
+  "pos": "N8",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "sebastien-bezy",
+  "name": "Sébastien Bézy",
+  "nat": "FRA",
+  "pos": "SH",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "domingo-miotti",
+  "name": "Domingo Miotti",
+  "nat": "ARG",
+  "pos": "FH",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "arthur-vincent",
+  "name": "Arthur Vincent",
+  "nat": "FRA",
+  "pos": "CE",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "justo-piccardo",
+  "name": "Justo Piccardo",
+  "nat": "ARG",
+  "pos": "CE",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "dimitri-delibes",
+  "name": "Dimitri Delibes",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "stuart-hogg",
+  "name": "Stuart Hogg",
+  "nat": "SCO",
+  "pos": "FB",
+  "team": "Montpellier Hérault Rugby",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "cristian-ojovan",
+  "name": "Cristian Ojovan",
+  "nat": "MDA",
+  "pos": "PR",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "etienne-fourcade",
+  "name": "Étienne Fourcade",
+  "nat": "FRA",
+  "pos": "HK",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "darcy-swain",
+  "name": "Darcy Swain",
+  "nat": "AUS",
+  "pos": "LK",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "marcos-kremer",
+  "name": "Marcos Kremer",
+  "nat": "ARG",
+  "pos": "FL",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "pita-gus-sowakula",
+  "name": "Pita Gus Sowakula",
+  "nat": "FIJ",
+  "pos": "N8",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "baptiste-jauneau",
+  "name": "Baptiste Jauneau",
+  "nat": "FRA",
+  "pos": "SH",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "harry-plummer",
+  "name": "Harry Plummer",
+  "nat": "NZL",
+  "pos": "FH",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "aj-lam",
+  "name": "AJ Lam",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "alivereti-loaloa",
+  "name": "Alivereti Loaloa",
+  "nat": "FIJ",
+  "pos": "CE",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "bautista-delguy",
+  "name": "Bautista Delguy",
+  "nat": "ARG",
+  "pos": "WG",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "etene-nanai-seturo",
+  "name": "Etene Nanai-Seturo",
+  "nat": "NZL",
+  "pos": "WG",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "alivereti-raka",
+  "name": "Alivereti Raka",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "ASM Clermont Auvergne",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "levan-chilachava",
+  "name": "Levan Chilachava",
+  "nat": "GEO",
+  "pos": "PR",
+  "team": "Castres Olympique",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "loris-zarantonello",
+  "name": "Loris Zarantonello",
+  "nat": "ITA",
+  "pos": "HK",
+  "team": "Castres Olympique",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "tom-staniforth",
+  "name": "Tom Staniforth",
+  "nat": "AUS",
+  "pos": "LK",
+  "team": "Castres Olympique",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "hamish-watson",
+  "name": "Hamish Watson",
+  "nat": "SCO",
+  "pos": "FL",
+  "team": "Castres Olympique",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "dalton-papali-i",
+  "name": "Dalton Papali'i",
+  "nat": "NZL",
+  "pos": "FL",
+  "team": "Castres Olympique",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "veresa-ramototabua",
+  "name": "Veresa Ramototabua",
+  "nat": "FIJ",
+  "pos": "N8",
+  "team": "Castres Olympique",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "santiago-arata",
+  "name": "Santiago Arata",
+  "nat": "URU",
+  "pos": "SH",
+  "team": "Castres Olympique",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "louka-guilhot",
+  "name": "Louka Guilhot",
+  "nat": "FRA",
+  "pos": "FH",
+  "team": "Castres Olympique",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "jack-goodhue",
+  "name": "Jack Goodhue",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "Castres Olympique",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "vilimoni-botitu",
+  "name": "Vilimoni Botitu",
+  "nat": "FIJ",
+  "pos": "CE",
+  "team": "Castres Olympique",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "remy-baget",
+  "name": "Rémy Baget",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "Castres Olympique",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "vuate-karawalevu",
+  "name": "Vuate Karawalevu",
+  "nat": "FIJ",
+  "pos": "WG",
+  "team": "Castres Olympique",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "lasha-macharashvili",
+  "name": "Lasha Macharashvili",
+  "nat": "GEO",
+  "pos": "PR",
+  "team": "Aviron Bayonnais",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "facundo-bosch",
+  "name": "Facundo Bosch",
+  "nat": "ARG",
+  "pos": "HK",
+  "team": "Aviron Bayonnais",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "brian-alainu-uese",
+  "name": "Brian Alainu'uese",
+  "nat": "SAM",
+  "pos": "LK",
+  "team": "Aviron Bayonnais",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "arthur-iturria",
+  "name": "Arthur Iturria",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "Aviron Bayonnais",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "rodrigo-bruni",
+  "name": "Rodrigo Bruni",
+  "nat": "ARG",
+  "pos": "FL",
+  "team": "Aviron Bayonnais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "giovanni-habel-kuffner",
+  "name": "Giovanni Habel-Küffner",
+  "nat": "SAM",
+  "pos": "N8",
+  "team": "Aviron Bayonnais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "herschel-jantjies",
+  "name": "Herschel Jantjies",
+  "nat": "RSA",
+  "pos": "SH",
+  "team": "Aviron Bayonnais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "robert-du-preez",
+  "name": "Robert du Preez",
+  "nat": "RSA",
+  "pos": "FH",
+  "team": "Aviron Bayonnais",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "manu-tuilagi",
+  "name": "Manu Tuilagi",
+  "nat": "ENG",
+  "pos": "CE",
+  "team": "Aviron Bayonnais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "federico-mori",
+  "name": "Federico Mori",
+  "nat": "ITA",
+  "pos": "CE",
+  "team": "Aviron Bayonnais",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "mateo-carreras",
+  "name": "Mateo Carreras",
+  "nat": "ARG",
+  "pos": "WG",
+  "team": "Aviron Bayonnais",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "madosh-tambwe",
+  "name": "Madosh Tambwe",
+  "nat": "COD",
+  "pos": "WG",
+  "team": "Aviron Bayonnais",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "marco-riccioni",
+  "name": "Marco Riccioni",
+  "nat": "ITA",
+  "pos": "PR",
+  "team": "USA Perpignan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "victor-montgaillard",
+  "name": "Victor Montgaillard",
+  "nat": "FRA",
+  "pos": "HK",
+  "team": "USA Perpignan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "jonny-gray",
+  "name": "Jonny Gray",
+  "nat": "SCO",
+  "pos": "LK",
+  "team": "USA Perpignan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "lachlan-swinton",
+  "name": "Lachlan Swinton",
+  "nat": "AUS",
+  "pos": "FL",
+  "team": "USA Perpignan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "peceli-yato",
+  "name": "Peceli Yato",
+  "nat": "FIJ",
+  "pos": "N8",
+  "team": "USA Perpignan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "luke-mcgrath",
+  "name": "Luke McGrath",
+  "nat": "IRL",
+  "pos": "SH",
+  "team": "USA Perpignan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "paolo-garbisi",
+  "name": "Paolo Garbisi",
+  "nat": "ITA",
+  "pos": "FH",
+  "team": "USA Perpignan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "braydon-ennor",
+  "name": "Braydon Ennor",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "USA Perpignan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "jeronimo-de-la-fuente",
+  "name": "Jerónimo de la Fuente",
+  "nat": "ARG",
+  "pos": "CE",
+  "team": "USA Perpignan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "sevu-reece",
+  "name": "Sevu Reece",
+  "nat": "NZL",
+  "pos": "WG",
+  "team": "USA Perpignan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "lucas-dubois",
+  "name": "Lucas Dubois",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "USA Perpignan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "tristan-tedder",
+  "name": "Tristan Tedder",
+  "nat": "RSA",
+  "pos": "FB",
+  "team": "USA Perpignan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "sione-mafileo",
+  "name": "Sione Mafileo",
+  "nat": "NZL",
+  "pos": "PR",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "dave-cherry",
+  "name": "Dave Cherry",
+  "nat": "SCO",
+  "pos": "HK",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "matias-alemanno",
+  "name": "Matías Alemanno",
+  "nat": "ARG",
+  "pos": "LK",
+  "team": "RC Vannes",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "thomas-ployet",
+  "name": "Thomas Ployet",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "sione-kalamafoni",
+  "name": "Sione Kalamafoni",
+  "nat": "TGA",
+  "pos": "FL",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "francisco-gorrissen",
+  "name": "Francisco Gorrissen",
+  "nat": "ARG",
+  "pos": "N8",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "simi-kuruvoli",
+  "name": "Simi Kuruvoli",
+  "nat": "FIJ",
+  "pos": "SH",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "pierre-popelin",
+  "name": "Pierre Popelin",
+  "nat": "FRA",
+  "pos": "FH",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "inia-tabuavou",
+  "name": "Inia Tabuavou",
+  "nat": "FIJ",
+  "pos": "CE",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "ray-nu-u",
+  "name": "Ray Nu'u",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "nathanael-hulleu",
+  "name": "Nathanaël Hulleu",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "anthony-bouthier",
+  "name": "Anthony Bouthier",
+  "nat": "FRA",
+  "pos": "FB",
+  "team": "RC Vannes",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "ox-nche",
+  "name": "Ox Nché",
+  "nat": "RSA",
+  "pos": "PR",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "malcolm-marx",
+  "name": "Malcolm Marx",
+  "nat": "RSA",
+  "pos": "HK",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "eben-etzebeth",
+  "name": "Eben Etzebeth",
+  "nat": "RSA",
+  "pos": "LK",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "pieter-steph-du-toit",
+  "name": "Pieter-Steph du Toit",
+  "nat": "RSA",
+  "pos": "FL",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "siya-kolisi",
+  "name": "Siya Kolisi",
+  "nat": "RSA",
+  "pos": "FL",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "jasper-wiese",
+  "name": "Jasper Wiese",
+  "nat": "RSA",
+  "pos": "N8",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "cobus-reinach",
+  "name": "Cobus Reinach",
+  "nat": "RSA",
+  "pos": "SH",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "handre-pollard",
+  "name": "Handré Pollard",
+  "nat": "RSA",
+  "pos": "FH",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "damian-de-allende",
+  "name": "Damian de Allende",
+  "nat": "RSA",
+  "pos": "CE",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "jesse-kriel",
+  "name": "Jesse Kriel",
+  "nat": "RSA",
+  "pos": "CE",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "cheslin-kolbe",
+  "name": "Cheslin Kolbe",
+  "nat": "RSA",
+  "pos": "WG",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "kurt-lee-arendse",
+  "name": "Kurt-Lee Arendse",
+  "nat": "RSA",
+  "pos": "WG",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "ethan-de-groot",
+  "name": "Ethan de Groot",
+  "nat": "NZL",
+  "pos": "PR",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "codie-taylor",
+  "name": "Codie Taylor",
+  "nat": "NZL",
+  "pos": "HK",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "scott-barrett",
+  "name": "Scott Barrett",
+  "nat": "NZL",
+  "pos": "LK",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "tupou-vaa-i",
+  "name": "Tupou Vaa'i",
+  "nat": "NZL",
+  "pos": "LK",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "wallace-sititi",
+  "name": "Wallace Sititi",
+  "nat": "NZL",
+  "pos": "FL",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "shannon-frizell",
+  "name": "Shannon Frizell",
+  "nat": "NZL",
+  "pos": "N8",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "cam-roigard",
+  "name": "Cam Roigard",
+  "nat": "NZL",
+  "pos": "SH",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "beauden-barrett",
+  "name": "Beauden Barrett",
+  "nat": "NZL",
+  "pos": "FH",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "jordie-barrett",
+  "name": "Jordie Barrett",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "rieko-ioane",
+  "name": "Rieko Ioane",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "New Zealand",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "will-jordan",
+  "name": "Will Jordan",
+  "nat": "NZL",
+  "pos": "WG",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "damian-mckenzie",
+  "name": "Damian McKenzie",
+  "nat": "NZL",
+  "pos": "FB",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "andrew-porter",
+  "name": "Andrew Porter",
+  "nat": "IRL",
+  "pos": "PR",
+  "team": "Ireland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "dan-sheehan",
+  "name": "Dan Sheehan",
+  "nat": "IRL",
+  "pos": "HK",
+  "team": "Ireland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "tadhg-beirne",
+  "name": "Tadhg Beirne",
+  "nat": "IRL",
+  "pos": "LK",
+  "team": "Ireland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "james-ryan",
+  "name": "James Ryan",
+  "nat": "IRL",
+  "pos": "LK",
+  "team": "Ireland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "josh-van-der-flier",
+  "name": "Josh van der Flier",
+  "nat": "IRL",
+  "pos": "FL",
+  "team": "Ireland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "sean-jansen",
+  "name": "Sean Jansen",
+  "nat": "IRL",
+  "pos": "N8",
+  "team": "Ireland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "jamison-gibson-park",
+  "name": "Jamison Gibson-Park",
+  "nat": "IRL",
+  "pos": "SH",
+  "team": "Ireland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "sam-prendergast",
+  "name": "Sam Prendergast",
+  "nat": "IRL",
+  "pos": "FH",
+  "team": "Ireland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "bundee-aki",
+  "name": "Bundee Aki",
+  "nat": "IRL",
+  "pos": "CE",
+  "team": "Ireland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "garry-ringrose",
+  "name": "Garry Ringrose",
+  "nat": "IRL",
+  "pos": "CE",
+  "team": "Ireland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "mack-hansen",
+  "name": "Mack Hansen",
+  "nat": "IRL",
+  "pos": "WG",
+  "team": "Ireland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "hugo-keenan",
+  "name": "Hugo Keenan",
+  "nat": "IRL",
+  "pos": "FB",
+  "team": "Ireland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "reda-wardi",
+  "name": "Reda Wardi",
+  "nat": "FRA",
+  "pos": "PR",
+  "team": "France",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ellis-genge",
+  "name": "Ellis Genge",
+  "nat": "ENG",
+  "pos": "PR",
+  "team": "England",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "jamie-george",
+  "name": "Jamie George",
+  "nat": "ENG",
+  "pos": "HK",
+  "team": "England",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "george-martin",
+  "name": "George Martin",
+  "nat": "ENG",
+  "pos": "LK",
+  "team": "England",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ollie-chessum",
+  "name": "Ollie Chessum",
+  "nat": "ENG",
+  "pos": "LK",
+  "team": "England",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "tom-curry",
+  "name": "Tom Curry",
+  "nat": "ENG",
+  "pos": "FL",
+  "team": "England",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "ben-earl",
+  "name": "Ben Earl",
+  "nat": "ENG",
+  "pos": "N8",
+  "team": "England",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "alex-mitchell",
+  "name": "Alex Mitchell",
+  "nat": "ENG",
+  "pos": "SH",
+  "team": "England",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "marcus-smith",
+  "name": "Marcus Smith",
+  "nat": "ENG",
+  "pos": "FH",
+  "team": "England",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "henry-slade",
+  "name": "Henry Slade",
+  "nat": "ENG",
+  "pos": "CE",
+  "team": "England",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "seb-atkinson",
+  "name": "Seb Atkinson",
+  "nat": "ENG",
+  "pos": "CE",
+  "team": "England",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "tommy-freeman",
+  "name": "Tommy Freeman",
+  "nat": "ENG",
+  "pos": "WG",
+  "team": "England",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "immanuel-feyi-waboso",
+  "name": "Immanuel Feyi-Waboso",
+  "nat": "ENG",
+  "pos": "WG",
+  "team": "England",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "pierre-schoeman",
+  "name": "Pierre Schoeman",
+  "nat": "SCO",
+  "pos": "PR",
+  "team": "Scotland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ewan-ashman",
+  "name": "Ewan Ashman",
+  "nat": "SCO",
+  "pos": "HK",
+  "team": "Scotland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "rory-darge",
+  "name": "Rory Darge",
+  "nat": "SCO",
+  "pos": "FL",
+  "team": "Scotland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "matt-fagerson",
+  "name": "Matt Fagerson",
+  "nat": "SCO",
+  "pos": "N8",
+  "team": "Scotland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ben-white",
+  "name": "Ben White",
+  "nat": "SCO",
+  "pos": "SH",
+  "team": "Scotland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "finn-russell",
+  "name": "Finn Russell",
+  "nat": "SCO",
+  "pos": "FH",
+  "team": "Scotland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "stafford-mcdowall",
+  "name": "Stafford McDowall",
+  "nat": "SCO",
+  "pos": "CE",
+  "team": "Scotland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "sione-tuipulotu",
+  "name": "Sione Tuipulotu",
+  "nat": "SCO",
+  "pos": "CE",
+  "team": "Scotland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "darcy-graham",
+  "name": "Darcy Graham",
+  "nat": "SCO",
+  "pos": "WG",
+  "team": "Scotland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "duhan-van-der-merwe",
+  "name": "Duhan van der Merwe",
+  "nat": "SCO",
+  "pos": "WG",
+  "team": "Scotland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "jack-dempsey",
+  "name": "Jack Dempsey",
+  "nat": "SCO",
+  "pos": "FL",
+  "team": "Scotland",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "brandon-paenga-amosa",
+  "name": "Brandon Paenga-Amosa",
+  "nat": "AUS",
+  "pos": "HK",
+  "team": "Australia",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "lukhan-salakaia-loto",
+  "name": "Lukhan Salakaia-Loto",
+  "nat": "AUS",
+  "pos": "LK",
+  "team": "Australia",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "miles-amatosero",
+  "name": "Miles Amatosero",
+  "nat": "AUS",
+  "pos": "LK",
+  "team": "Australia",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "fraser-mcreight",
+  "name": "Fraser McReight",
+  "nat": "AUS",
+  "pos": "FL",
+  "team": "Australia",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "harry-wilson",
+  "name": "Harry Wilson",
+  "nat": "AUS",
+  "pos": "N8",
+  "team": "Australia",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "tate-mcdermott",
+  "name": "Tate McDermott",
+  "nat": "AUS",
+  "pos": "SH",
+  "team": "Australia",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "carter-gordon",
+  "name": "Carter Gordon",
+  "nat": "AUS",
+  "pos": "FH",
+  "team": "Australia",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "hunter-paisami",
+  "name": "Hunter Paisami",
+  "nat": "AUS",
+  "pos": "CE",
+  "team": "Australia",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "len-ikitau",
+  "name": "Len Ikitau",
+  "nat": "AUS",
+  "pos": "CE",
+  "team": "Australia",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "max-jorgensen",
+  "name": "Max Jorgensen",
+  "nat": "AUS",
+  "pos": "WG",
+  "team": "Australia",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "tom-wright",
+  "name": "Tom Wright",
+  "nat": "AUS",
+  "pos": "FB",
+  "team": "Australia",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "mayco-vivas",
+  "name": "Mayco Vivas",
+  "nat": "ARG",
+  "pos": "PR",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "guido-petti",
+  "name": "Guido Petti",
+  "nat": "ARG",
+  "pos": "LK",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "joaquin-moro",
+  "name": "Joaquín Moro",
+  "nat": "ARG",
+  "pos": "FL",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "pablo-matera",
+  "name": "Pablo Matera",
+  "nat": "ARG",
+  "pos": "FL",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "benjamin-grondona",
+  "name": "Benjamín Grondona",
+  "nat": "ARG",
+  "pos": "N8",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "gonzalo-bertranou",
+  "name": "Gonzalo Bertranou",
+  "nat": "ARG",
+  "pos": "SH",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "santiago-carreras",
+  "name": "Santiago Carreras",
+  "nat": "ARG",
+  "pos": "FH",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "matias-moroni",
+  "name": "Matías Moroni",
+  "nat": "ARG",
+  "pos": "CE",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "lucio-cinti",
+  "name": "Lucio Cinti",
+  "nat": "ARG",
+  "pos": "CE",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "rodrigo-isgro",
+  "name": "Rodrigo Isgró",
+  "nat": "ARG",
+  "pos": "WG",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ignacio-mendy",
+  "name": "Ignacio Mendy",
+  "nat": "ARG",
+  "pos": "WG",
+  "team": "Argentina",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "keijiro-tamefusa",
+  "name": "Keijiro Tamefusa",
+  "nat": "JPN",
+  "pos": "PR",
+  "team": "Japan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "mamoru-harada",
+  "name": "Mamoru Harada",
+  "nat": "JPN",
+  "pos": "HK",
+  "team": "Japan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "warner-dearns",
+  "name": "Warner Dearns",
+  "nat": "JPN",
+  "pos": "LK",
+  "team": "Japan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ben-gunter",
+  "name": "Ben Gunter",
+  "nat": "JPN",
+  "pos": "FL",
+  "team": "Japan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "faulua-makisi",
+  "name": "Faulua Makisi",
+  "nat": "JPN",
+  "pos": "N8",
+  "team": "Japan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "jack-cornelsen",
+  "name": "Jack Cornelsen",
+  "nat": "JPN",
+  "pos": "LK",
+  "team": "Japan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "naoto-saito",
+  "name": "Naoto Saito",
+  "nat": "JPN",
+  "pos": "SH",
+  "team": "Japan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "shinya-komura",
+  "name": "Shinya Komura",
+  "nat": "JPN",
+  "pos": "FH",
+  "team": "Japan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "dylan-riley",
+  "name": "Dylan Riley",
+  "nat": "JPN",
+  "pos": "CE",
+  "team": "Japan",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "samisoni-tua",
+  "name": "Samisoni Tua",
+  "nat": "JPN",
+  "pos": "CE",
+  "team": "Japan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "kippei-ishida",
+  "name": "Kippei Ishida",
+  "nat": "JPN",
+  "pos": "WG",
+  "team": "Japan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "inoke-burua",
+  "name": "Inoke Burua",
+  "nat": "JPN",
+  "pos": "WG",
+  "team": "Japan",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "peni-ravai",
+  "name": "Peni Ravai",
+  "nat": "FIJ",
+  "pos": "PR",
+  "team": "Fiji",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "tevita-ikanivere",
+  "name": "Tevita Ikanivere",
+  "nat": "FIJ",
+  "pos": "HK",
+  "team": "Fiji",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "mesake-vocevoce",
+  "name": "Mesake Vocevoce",
+  "nat": "FIJ",
+  "pos": "LK",
+  "team": "Fiji",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "isoa-nasilasila",
+  "name": "Isoa Nasilasila",
+  "nat": "FIJ",
+  "pos": "LK",
+  "team": "Fiji",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "kitione-salawa-jr",
+  "name": "Kitione Salawa Jr.",
+  "nat": "FIJ",
+  "pos": "FL",
+  "team": "Fiji",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "isoa-tuwai",
+  "name": "Isoa Tuwai",
+  "nat": "FIJ",
+  "pos": "N8",
+  "team": "Fiji",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "frank-lomani",
+  "name": "Frank Lomani",
+  "nat": "FIJ",
+  "pos": "SH",
+  "team": "Fiji",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "ben-volavola",
+  "name": "Ben Volavola",
+  "nat": "FIJ",
+  "pos": "FH",
+  "team": "Fiji",
+  "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "kemu-valetini",
+  "name": "Kemu Valetini",
+  "nat": "FIJ",
+  "pos": "CE",
+  "team": "Fiji",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "maleli-nauvasi",
+  "name": "Maleli Nauvasi",
+  "nat": "FIJ",
+  "pos": "CE",
+  "team": "Fiji",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "joji-nasova",
+  "name": "Joji Nasova",
+  "nat": "FIJ",
+  "pos": "WG",
+  "team": "Fiji",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "isaac-ratumaitavuki-kneepkens",
+  "name": "Isaac Ratumaitavuki-Kneepkens",
+  "nat": "FIJ",
+  "pos": "WG",
+  "team": "Fiji",
+  "rarity": "bronze",
+  "era": null
+ },
+ {
+  "id": "icon-jonah-lomu",
+  "name": "Jonah Lomu",
+  "nat": "NZL",
+  "pos": "WG",
+  "team": "Icon · 1994–2002",
+  "rarity": "icon",
+  "era": "1994–2002"
+ },
+ {
+  "id": "icon-serge-blanco",
+  "name": "Serge Blanco",
+  "nat": "FRA",
+  "pos": "FB",
+  "team": "Icon · 1980–1991",
+  "rarity": "icon",
+  "era": "1980–1991"
+ },
+ {
+  "id": "icon-richie-mccaw",
+  "name": "Richie McCaw",
+  "nat": "NZL",
+  "pos": "FL",
+  "team": "Icon · 2001–2015",
+  "rarity": "icon",
+  "era": "2001–2015"
+ },
+ {
+  "id": "icon-dan-carter",
+  "name": "Dan Carter",
+  "nat": "NZL",
+  "pos": "FH",
+  "team": "Icon · 2003–2015",
+  "rarity": "icon",
+  "era": "2003–2015"
+ },
+ {
+  "id": "icon-jonny-wilkinson",
+  "name": "Jonny Wilkinson",
+  "nat": "ENG",
+  "pos": "FH",
+  "team": "Icon · 1998–2011",
+  "rarity": "icon",
+  "era": "1998–2011"
+ },
+ {
+  "id": "icon-brian-o-driscoll",
+  "name": "Brian O'Driscoll",
+  "nat": "IRL",
+  "pos": "CE",
+  "team": "Icon · 1999–2014",
+  "rarity": "icon",
+  "era": "1999–2014"
+ },
+ {
+  "id": "icon-thierry-dusautoir",
+  "name": "Thierry Dusautoir",
+  "nat": "FRA",
+  "pos": "FL",
+  "team": "Icon · 2006–2015",
+  "rarity": "icon",
+  "era": "2006–2015"
+ },
+ {
+  "id": "icon-bryan-habana",
+  "name": "Bryan Habana",
+  "nat": "RSA",
+  "pos": "WG",
+  "team": "Icon · 2004–2016",
+  "rarity": "icon",
+  "era": "2004–2016"
+ },
+ {
+  "id": "icon-shane-williams",
+  "name": "Shane Williams",
+  "nat": "WAL",
+  "pos": "WG",
+  "team": "Icon · 2000–2011",
+  "rarity": "icon",
+  "era": "2000–2011"
+ },
+ {
+  "id": "icon-martin-johnson",
+  "name": "Martin Johnson",
+  "nat": "ENG",
+  "pos": "LK",
+  "team": "Icon · 1993–2003",
+  "rarity": "icon",
+  "era": "1993–2003"
+ },
+ {
+  "id": "icon-david-campese",
+  "name": "David Campese",
+  "nat": "AUS",
+  "pos": "WG",
+  "team": "Icon · 1982–1996",
+  "rarity": "icon",
+  "era": "1982–1996"
+ },
+ {
+  "id": "icon-george-gregan",
+  "name": "George Gregan",
+  "nat": "AUS",
+  "pos": "SH",
+  "team": "Icon · 1994–2007",
+  "rarity": "icon",
+  "era": "1994–2007"
+ },
+ {
+  "id": "icon-philippe-sella",
+  "name": "Philippe Sella",
+  "nat": "FRA",
+  "pos": "CE",
+  "team": "Icon · 1982–1995",
+  "rarity": "icon",
+  "era": "1982–1995"
+ },
+ {
+  "id": "icon-frederic-michalak",
+  "name": "Frédéric Michalak",
+  "nat": "FRA",
+  "pos": "FH",
+  "team": "Icon · 2001–2015",
+  "rarity": "icon",
+  "era": "2001–2015"
+ },
+ {
+  "id": "icon-imanol-harinordoquy",
+  "name": "Imanol Harinordoquy",
+  "nat": "FRA",
+  "pos": "N8",
+  "team": "Icon · 2002–2014",
+  "rarity": "icon",
+  "era": "2002–2014"
+ },
+ {
+  "id": "icon-sebastien-chabal",
+  "name": "Sébastien Chabal",
+  "nat": "FRA",
+  "pos": "N8",
+  "team": "Icon · 2000–2011",
+  "rarity": "icon",
+  "era": "2000–2011"
+ },
+ {
+  "id": "icon-vincent-clerc",
+  "name": "Vincent Clerc",
+  "nat": "FRA",
+  "pos": "WG",
+  "team": "Icon · 2002–2014",
+  "rarity": "icon",
+  "era": "2002–2014"
+ },
+ {
+  "id": "icon-juan-martin-hernandez",
+  "name": "Juan Martín Hernández",
+  "nat": "ARG",
+  "pos": "FB",
+  "team": "Icon · 2003–2015",
+  "rarity": "icon",
+  "era": "2003–2015"
+ },
+ {
+  "id": "icon-os-du-randt",
+  "name": "Os du Randt",
+  "nat": "RSA",
+  "pos": "PR",
+  "team": "Icon · 1994–2007",
+  "rarity": "icon",
+  "era": "1994–2007"
+ },
+ {
+  "id": "icon-paul-o-connell",
+  "name": "Paul O'Connell",
+  "nat": "IRL",
+  "pos": "LK",
+  "team": "Icon · 2002–2015",
+  "rarity": "icon",
+  "era": "2002–2015"
+ },
+ {
+  "id": "icon-sergio-parisse",
+  "name": "Sergio Parisse",
+  "nat": "ITA",
+  "pos": "N8",
+  "team": "Icon · 2002–2019",
+  "rarity": "icon",
+  "era": "2002–2019"
+ },
+ {
+  "id": "icon-gareth-edwards",
+  "name": "Gareth Edwards",
+  "nat": "WAL",
+  "pos": "SH",
+  "team": "Icon · 1967–1978",
+  "rarity": "icon",
+  "era": "1967–1978"
+ },
+ {
+  "id": "icon-jean-pierre-rives",
+  "name": "Jean-Pierre Rives",
+  "nat": "FRA",
+  "pos": "FL",
+  "team": "Icon · 1975–1984",
+  "rarity": "icon",
+  "era": "1975–1984"
+ },
+ {
+  "id": "icon-fabien-pelous",
+  "name": "Fabien Pelous",
+  "nat": "FRA",
+  "pos": "LK",
+  "team": "Icon · 1995–2007",
+  "rarity": "icon",
+  "era": "1995–2007"
+ },
+ {
+  "id": "icon-johnny-sexton",
+  "name": "Johnny Sexton",
+  "nat": "IRL",
+  "pos": "FH",
+  "team": "Icon · 2009–2023",
+  "rarity": "icon",
+  "era": "2009–2023"
+ },
+ {
+  "id": "icon-kieran-read",
+  "name": "Kieran Read",
+  "nat": "NZL",
+  "pos": "N8",
+  "team": "Icon · 2008–2019",
+  "rarity": "icon",
+  "era": "2008–2019"
+ },
+ {
+  "id": "icon-victor-matfield",
+  "name": "Victor Matfield",
+  "nat": "RSA",
+  "pos": "LK",
+  "team": "Icon · 2001–2015",
+  "rarity": "icon",
+  "era": "2001–2015"
+ },
+ {
+  "id": "icon-fourie-du-preez",
+  "name": "Fourie du Preez",
+  "nat": "RSA",
+  "pos": "SH",
+  "team": "Icon · 2004–2015",
+  "rarity": "icon",
+  "era": "2004–2015"
+ },
+ {
+  "id": "icon-ma-a-nonu",
+  "name": "Ma'a Nonu",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "Icon · 2003–2015",
+  "rarity": "icon",
+  "era": "2003–2015"
+ },
+ {
+  "id": "icon-sam-warburton",
+  "name": "Sam Warburton",
+  "nat": "WAL",
+  "pos": "FL",
+  "team": "Icon · 2009–2016",
+  "rarity": "icon",
+  "era": "2009–2016"
+ },
+ {
+  "id": "icon-alun-wyn-jones",
+  "name": "Alun Wyn Jones",
+  "nat": "WAL",
+  "pos": "LK",
+  "team": "Icon · 2006–2023",
+  "rarity": "icon",
+  "era": "2006–2023"
+ },
+ {
+  "id": "icon-tana-umaga",
+  "name": "Tana Umaga",
+  "nat": "NZL",
+  "pos": "CE",
+  "team": "Icon · 1997–2005",
+  "rarity": "icon",
+  "era": "1997–2005"
+ },
+ {
+  "id": "icon-schalk-burger",
+  "name": "Schalk Burger",
+  "nat": "RSA",
+  "pos": "FL",
+  "team": "Icon · 2003–2015",
+  "rarity": "icon",
+  "era": "2003–2015"
+ }
+]

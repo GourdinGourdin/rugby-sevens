@@ -13,7 +13,9 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
   Match graphics (merged 2026-10-26): rain streaks/ripples/spray and wet pitch+kits scaled by `game.wetK`, overcast sky and mist, stadium rework (aisles, vomitories, roof trusses, lattice pylons, players' tunnel, TV cameras, dugouts, palette ads), baked pitch-side people in 4 cullable chunks (`this.people`, shadows off at low quality), pyro jets at the tunnel, kit mud/dirt when going to ground, **tunnel walk-out cinematic** (`renderer.walkout(game, done)` / `renderer.walkoutEnd()`; main.js gates pause+input during `walkout`, any key/click skips), athlete LOD for phones (`src/data/athlete_lod.js`, built by `tools/athlete/lod_build.py`, fetched on demand when `quality:'low'`). Lab page: `tools/lab/match.html?a=&b=&q=&tod=&rain=0..1`.
 - `src/broadcast.js` — `Rugby.Broadcast`: `Replay` (rolling snapshot buffer → proxy Game objects with `__base`, played back after each try), `Commentary` lines from engine events, pre-match line-up card, player of the match.
 - `tests/human.js` — scripted dumb-human strategies (straight sprint, zig-zag, idle, passer) v CPU; catches exploits. A dumb strategy should score ≲1 try/match.
-- `tests/sim.js` — headless AI-vs-AI simulation: `node tests/sim.js [matches]`. Checks for NaN, stuck states, and prints balance stats. Run it after every engine change.
+- `tests/sim.js` — headless AI-vs-AI simulation: `node tests/sim.js [matches]`. Checks for NaN, stuck states, and prints balance stats (incl. drop goals, 50:22s, lineouts). Run it after every engine change.
+- `tests/rules.js` — scripted law checks (drop goal power bar / range / charge-down / AI late drop, 50:22 and its negatives, lineout call / not straight / read): `node tests/rules.js`.
+- `src/sethud.js` — `Rugby.SetHUD.update(game, {pad, touch, rotated, hidden})`: DOM panel over either renderer for the lineout call/read and the drop-goal power bar (its buttons press keys, so touch works).
 
 ## Meta-game (menus, data, collection)
 - `index.html` screens: hub → team select / pack store / my club / 3ème mi-temps; `src/ui.js` handles them, `src/style.css` is the design system (Bebas Neue + Inter, dark navy + gold).
@@ -32,7 +34,7 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - `team.dir` = +1 attacks toward x=110, −1 toward x=10. Sides swap at half time.
 - Team 0 = human, team 1 = CPU (kits come from team data; main.js gives the away side a contrasting kit). `autopilot: true` makes team 0 AI too (used by tests and the menu demo).
 - Ball `state`: `carried | air | loose | dead | anim`. Passes never travel forward (aim is clamped).
-- Game `state`: `kickoff → play ⇄ ruck/restart → try → conversion → kickoff …`, plus `halftime`, `fulltime`.
+- Game `state`: `kickoff → play ⇄ ruck/restart → try → conversion → kickoff …`, `play → dropgoal → kickoff`, plus `halftime`, `fulltime`.
 - Engine emits events (`game.drainEvents()`) that main.js turns into sounds and popups.
 
 ## Match rules & features (engine)
@@ -40,7 +42,10 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - Hand-off (`inp.fend`, F / gamepad Y): beats front-on tacklers for 0.45 s. AI strong carriers use it too.
 - `checkLineBreak`: carrier with no defender goal-side within 11 m → `linebreak` event (once per possession).
 - Scrums and lineouts form up (`p.bind = 'scrum'|'lineout'`, packs = slots 2–4); ruck penalties (~3 % of rucks) restart as `PENALTY` with a 10 m gap.
-- Per-player stats in `p.st` (tries, tackles, missed, breaks, metres, passes, offloads, turnovers); team stats include `linebreaks`, `penalties`, `metres`.
+- Per-player stats in `p.st` (tries, tackles, missed, breaks, metres, passes, offloads, turnovers, drops); team stats include `linebreaks`, `penalties`, `metres`, `drops`, `dropAtt`, `fifty22`, `lineouts`, `lineoutsWon`, `lineoutSteals`.
+- **Drop goals** (3 pts): `inp.dropHeld` (H / pad LT) fills `p.dropCharge` (TUNE.dropRate, tops out at dropMax = hooked wide); `dropOdds(p)` gives the ideal power `center` (range) and window `half` (angle, kicking, pressure, wet); outside the window = short / wide. `dropGoal(p, power)` flies a real kicked ball (`b.drop`, kickType 'drop'), resolved at the try-line plane (posts 5.6 m, bar 3 m); a defender within ~2 m in front may charge it down (loose ball). Events `dropset`, `kick{kind:'dropkick'}`, `dropgoal`, `dropmiss{how: short|wide|charged}`, `chargedown`. AI (`aiWantsDrop`): golden point, last 20 % of the 2nd half when level / ≤3 behind, last play of the 1st half, rare opportunist from 13–28 m. The scoring side kicks off. Conversions are flagged `conv.style = 'drop'` (sevens).
+- **Lineout throw** (`lineoutUpdate`, state in `restart.lo`): form → `call` (marker = triangle wave on the timing bar; throwing human presses J/Space/K = front/middle/back, pad LB/A/RB; `|marker| > 0.88` = not straight → scrum to them on the 15 m line) → `throw` (ball 'air' to the jumper) → contest (defence read `DIFF.loRead`, the human defender picks with the same keys; won → `lineout`, lost contested → `lineoutsteal`, fumbled → knock-on). AI throws after 0.6 s (1.6 s when the human reads). `restart.thrower` stands at touch.
+- **50:22** (`isFifty22`, in `checkBounds`): kick from own half (`b.kickFrom`), bounced in the field (`b.bounced`), untouched, out within 22 m of the opponents' try line → lineout to the kicking side, `fifty22` event. Not for kick-offs, penalty touch kicks, drop goals. AI tries it rarely (TUNE.fifty22).
 - Weather: `new Game({weather: 'auto'|'clear'|'rain', rainIntensity?})` (auto ≈ 1 match in 5 wet). `game.weather = {kind, wet, intensity 0..1}`
   (`String(game.weather)` gives the kind), `game.wet` mirrors `weather.wet`, `game.wetK` = intensity or 0. Wet: catches/offloads slip
   (scaled by `han`), the odd ball jolted loose in contact, spilled pick-ups, −3 % top speed / −12 % acceleration, rare slips on hard cuts
@@ -60,7 +65,7 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 ## Modes added on top of the match (meta-game)
 - `src/cup.js` — SEVENS CUP logic (no DOM, `node`-loadable): 8 teams, 2 pools of 4, top 2 to semis, Final. Other matches simulated from ratings with a seeded RNG; knockout draws go to tries then a coin flip. State saved in `Save.data.cup`; trophies in `Save.data.trophies`. `src/cupui.js` has the screens (hero, pool tables, fixtures, bracket, trophy cabinet).
 - Match hook: `startMatch(a, b, {…, onEnd(result)})` — main.js `showEnd` calls it and uses the returned `{title, note, button, onContinue}` (end screen shows "Continue tournament").
-- `src/practice.js` + `src/trainingui.js` — TRAINING: 6 drills on a real `Game` (`startMatch(..., {practice: lessonIndex})`). Players are pinned each sub-step via `Practice.tick` (called from main.js loop), success is read from engine events. +100 credits once when all done.
+- `src/practice.js` + `src/trainingui.js` — TRAINING: 7 drills (incl. drop goal) on a real `Game` (`startMatch(..., {practice: lessonIndex})`). Players are pinned each sub-step via `Practice.tick` (called from main.js loop), success is read from engine events. +100 credits once when all done.
 - `src/settings.js` — Settings screen (sound default OFF, music, match defaults, replays, commentary, camera/graphics via `renderer.setOptions`, controls reference, reset progress, Weather auto / always dry / always rain → `Save.data.weather`, read by `startMatch`). Extra screens register with `UI.register(name, {render, refresh, init, sync})`.
 - `src/season.js` — TOP 14 SEASON logic (no DOM, node-loadable, `node tests/season.js`): short (8 clubs, 7 rounds) or full (14 clubs, 13 rounds) round robin with balanced home/away, Top 14 points (4/2, +1 for 4 tries, +1 for losing by ≤7), form, top 4 to semis (1v4, 2v3) and a Final; other fixtures simulated from ratings with a seeded RNG; `simPlayer` gives a quick result for the player's own game (half prize). `Save.data.season`, `seasonHistory`, `shields`; `collect()` pays the end-of-season reward once (credits + a free pack). `src/seasonui.js` = screen `#season` (club picker, next-match hero with renders, table, fixtures by round, play-offs, honours). Hooks into `startMatch(..., {onEnd})` like the cup.
 - `src/upgrade.js` — card levels (`Save.data.cardLv = {id: {lv, xp}}`, max 5, +1 OVR and +1 per stat per level, cap 99). A level costs credits plus a full training-XP bar (duplicates are refunded in credits instead: `R.DUPE_REFUND` 12/30/70/180). My Club's seven earn XP after each match (`Upgrade.awardMatch(game)`, shown on the full-time screen). `R.ownedCard(id)` = card at its level; `myClubTeam` and `Squad` use it. Card detail + upgrade sheet: `UI.openCard(id)` (My Club). `node tests/upgrade.js`.
@@ -68,7 +73,8 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 
 ## Controls
 Move: arrows / WASD (physical keys, AZERTY ok) · Sprint: Shift
-Attack: Space smart pass · J pass up-screen · K pass down-screen · E sidestep · F hand-off · hold L kick
+Attack: Space smart pass · J pass up-screen · K pass down-screen · E sidestep · F hand-off · hold L kick · hold H drop goal (pad LT; RT sprints)
+Lineout: J front · Space middle · K back (your throw: time it on the bar; their throw: the jumper you contest)
 Defence: Space switch player · L dive tackle · Conversion: Space to strike · P / Esc pause
 
 ## Working rules

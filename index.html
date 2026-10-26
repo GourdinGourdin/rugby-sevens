@@ -85,7 +85,7 @@
       <svg class="tile-art" viewBox="0 0 200 140"><path d="M20 118H180" stroke="rgba(255,255,255,.3)" stroke-width="2"/><g class="ta-cone"><path d="M60 118L76 50h8l16 68z" fill="#ff8a3d"/><path d="M66 90h28M70 74h20" stroke="#fff" stroke-width="5"/></g><g class="ta-cone2"><path d="M120 118l12-38h6l12 38z" fill="#ff8a3d"/><path d="M125 100h20" stroke="#fff" stroke-width="4"/></g></svg>
       <span class="tile-kicker">Learn</span>
       <span class="tile-title">Training</span>
-      <span class="tile-sub" data-train-sub>6 guided drills · +100 credits</span>
+      <span class="tile-sub" data-train-sub>7 guided drills · +100 credits</span>
     </button>
     <button class="tile tile-pint" data-go="pint">
       <svg class="tile-art" viewBox="0 0 200 140"><path d="M74 26H126L120 124H80Z" fill="rgba(255,255,255,.25)" stroke="#fff" stroke-width="3"/><path class="ta-beer" d="M77 46H123L119 121H81Z" fill="#f5b028"/><g class="ta-foam"><circle cx="84" cy="34" r="10" fill="#fff"/><circle cx="100" cy="30" r="12" fill="#fff"/><circle cx="116" cy="34" r="10" fill="#fff"/><rect x="76" y="34" width="48" height="12" fill="#fff"/></g></svg>
@@ -279,9 +279,11 @@
   <div class="panel wide">
     <h2>HOW TO PLAY</h2>
     <div class="help-grid">
-      <div><h4>The aim</h4><p>Carry the ball over the opponent's try line (the shaded zone the arrow points to) for a <b>try: 5 points</b>, then kick the conversion for <b>+2</b>.</p></div>
+      <div><h4>The aim</h4><p>Carry the ball over the opponent's try line (the shaded zone the arrow points to) for a <b>try: 5 points</b>, then kick the conversion for <b>+2</b> (a drop kick, as in real sevens). A <b>drop goal</b> in open play is worth <b>3</b>.</p></div>
       <div><h4>Passing</h4><p>Passes must go <b>backwards</b>. The dotted line shows who <kbd>Space</kbd> passes to. <kbd>J</kbd>/<kbd>K</kbd> pass up/down the screen.</p></div>
       <div><h4>Beating defenders</h4><p><kbd>E</kbd> sidestep just before contact, <kbd>F</kbd> hand-off a defender in front of you. <kbd>Shift</kbd> sprints but tires you (green bar). Hold <kbd>L</kbd> to kick ahead.</p></div>
+      <div><h4>Drop goals</h4><p>In range of the posts, hold <kbd>H</kbd> to swing the boot and let go while the power bar is in the gold: too early falls short, too late hooks wide. Closer, more central and more space = a bigger window.</p></div>
+      <div><h4>Lineouts &amp; 50:22</h4><p>Your throw: press <kbd>J</kbd> front, <kbd>Space</kbd> middle or <kbd>K</kbd> back as the marker crosses the gold (the ends are <b>not straight</b>). Their throw: guess the jumper to contest. Kick from your own half so it bounces and goes out inside their 22: <b>50:22</b>, your throw.</p></div>
       <div><h4>Defending</h4><p>You control the player with the <b>yellow ring</b>. Touch the carrier to tackle, <kbd>L</kbd> to dive, <kbd>Space</kbd> to switch. Let go of the keys and the AI positions you.</p></div>
       <div><h4>Rucks</h4><p>After a tackle the ball is recycled automatically. Defenders must stay behind the dashed offside line.</p></div>
       <div><h4>Credits</h4><p>Every match earns credits (more for wins, tries and harder levels). Spend them on packs to build your own club.</p></div>
@@ -296,7 +298,7 @@
   <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
   <div class="btns">
     <button data-k="KeyE">STEP</button><button data-k="Space">PASS</button><button data-k="KeyF">FEND</button>
-    <button data-k="ShiftLeft">SPRINT</button><button data-k="KeyL">KICK<br>DIVE</button>
+    <button data-k="ShiftLeft">SPRINT</button><button data-k="KeyL">KICK<br>DIVE</button><button data-k="KeyH">DROP<br>GOAL</button>
   </div>
 </div>
 
@@ -334,6 +336,7 @@
 <script src="src/cupui.js"></script>
 <script src="src/season.js"></script>
 <script src="src/seasonui.js"></script>
+<script src="src/sethud.js"></script>
 <script src="src/practice.js"></script>
 <script src="src/trainingui.js"></script>
 <script src="src/settings.js"></script>

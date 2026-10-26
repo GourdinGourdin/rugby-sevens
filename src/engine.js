@@ -7,11 +7,13 @@
   const SLOT_Y = [7, 17, 27, 35, 43, 53, 63];
   const KO_DEPTH = [24, 14, 11, 30, 11, 14, 24];
   // per-difficulty opponent: speed, tackle success, intercepts, breakdown steals, decision delay, goal kicking,
-  // jackal / blitz appetite, line speed and discipline (chance of conceding at a ruck)
+  // jackal / blitz appetite, line speed and discipline (chance of conceding at a ruck); set pieces and drop goals:
+  // loRead (how often the lineout defence reads the call), loCrooked (crooked lineout throws), dropErr (drop-goal
+  // strike error, x the kicker's own spread)
   const DIFF = {
-    easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55, jackal: 0.05, blitz: 0.08, lineSpeed: 0.6, offload: 0.12, kickIQ: 0.4 },
-    normal: { spd: 1.0, tackle: 0.72, intercept: 0.13, turnover: 0.035, react: 0.40, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 0.9, offload: 0.15, kickIQ: 1 },
-    hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82, jackal: 0.26, blitz: 0.5, lineSpeed: 1.45, offload: 0.32, kickIQ: 1.5 },
+    easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55, jackal: 0.05, blitz: 0.08, lineSpeed: 0.6, offload: 0.12, kickIQ: 0.4, loRead: 0.2, loCrooked: 0.07, dropErr: 1.3 },
+    normal: { spd: 1.0, tackle: 0.72, intercept: 0.13, turnover: 0.035, react: 0.40, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 0.9, offload: 0.15, kickIQ: 1, loRead: 0.3, loCrooked: 0.045, dropErr: 1 },
+    hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82, jackal: 0.26, blitz: 0.5, lineSpeed: 1.45, offload: 0.32, kickIQ: 1.5, loRead: 0.42, loCrooked: 0.03, dropErr: 0.85 },
   };
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
   // balance knobs (tuned with tests/sim.js and tests/human.js)
@@ -32,7 +34,14 @@
     contactSpill: 0.025, // wet ball: chance per tackle (x handling factor) that it is jolted loose forward
     offloadOpen: 2.8,   // an AI offload needs at least this much grass on the receiver to be worth the risk
     popDist: 7.5,       // the defence must be at least this far away for the quick pop pass off the ruck
+    dropRate: 1 / 0.9,  // drop goal: power-bar fill per second while the button is held (over-hit past 1)
+    dropMax: 1.12,      // the bar tops out here and the kick goes by itself (hooked wide)
+    dropRange: 46,      // metres to the posts beyond which a drop goal cannot carry
+    dropOpp: 0.01,      // AI: chance per decision of an opportunist drop goal in easy range (otherwise late / golden point only)
+    fifty22: 0.012,     // AI: chance per decision of a 50:22 attempt from its own half
   };
+  // goal posts: 5.6 m apart, crossbar at 3 m
+  const POST_HALF = 2.8, BAR = 3.0;
   const BUF_KEYS = ['passSmart', 'passUp', 'passDown', 'sidestep', 'fend', 'grubber'];
 
   // ---------- teams & ratings ----------
@@ -124,9 +133,9 @@
       // physics runs at timeScale of real time; the match clock stays real-time
       this.timeScale = o.timeScale || 1;
       this.teamDefs = [o.teams && o.teams[0] || DEFAULT_TEAMS[0], o.teams && o.teams[1] || DEFAULT_TEAMS[1]];
-      this.teams = this.teamDefs.map((t, i) => ({ name: t.short || t.name, fullName: t.name, score: 0, dir: i === 0 ? 1 : -1, tries: 0 }));
+      this.teams = this.teamDefs.map((t, i) => ({ name: t.short || t.name, fullName: t.name, score: 0, dir: i === 0 ? 1 : -1, tries: 0, drops: 0 }));
       const lineups = this.teamDefs.map((t) => buildLineup(t.players, t.lineup));
-      this.stats = [0, 1].map(() => ({ tackles: 0, missed: 0, passes: 0, kicks: 0, turnovers: 0, possession: 0, breaks: 0, linebreaks: 0, penalties: 0, metres: 0, offloads: 0, conceded: 0, yellows: 0, territory: 0 }));
+      this.stats = [0, 1].map(() => ({ tackles: 0, missed: 0, passes: 0, kicks: 0, turnovers: 0, possession: 0, breaks: 0, linebreaks: 0, penalties: 0, metres: 0, offloads: 0, conceded: 0, yellows: 0, territory: 0, drops: 0, dropAtt: 0, fifty22: 0, lineouts: 0, lineoutsWon: 0, lineoutSteals: 0 }));
       this.players = [];
       for (let t = 0; t < 2; t++) {
         for (let s = 0; s < 7; s++) {
@@ -136,7 +145,8 @@
             ...ratingsFor(lineups[t][s], s), phase: 0, fx: 1, fy: 0, decT: 0, kickCharge: 0, step: 0, stepCd: 0, juke: 0, offloadT: 0,
             hdx: 0, hdy: 0, svx: 0, svy: 0, fend: 0, fendCd: 0, bind: null, calls: 0,
             off: 0, held: false, maxSt: 1, kickType: '', kickSide: 0,
-            st: { tries: 0, tackles: 0, missed: 0, breaks: 0, metres: 0, passes: 0, offloads: 0, turnovers: 0, kicks: 0 },
+            dropCharge: 0, dropSet: 0, dropArmed: false,
+            st: { tries: 0, tackles: 0, missed: 0, breaks: 0, metres: 0, passes: 0, offloads: 0, turnovers: 0, kicks: 0, drops: 0 },
           });
         }
       }
@@ -247,7 +257,7 @@
       const k = this.kickoffTeam, dk = this.dir(k);
       const tx = F.MID + dk * (14 + this.rand() * 10), ty = 12 + this.rand() * 46;
       const b = this.ball, t = 2.7;
-      Object.assign(b, { x: F.MID, y: 35, z: 0.2, state: 'air', kicked: true, target: null, lastTeam: k, carrier: null, tx, ty, kickType: 'kickoff', penTouch: -1 });
+      Object.assign(b, { x: F.MID, y: 35, z: 0.2, state: 'air', kicked: true, target: null, lastTeam: k, carrier: null, tx, ty, kickType: 'kickoff', penTouch: -1, kickFrom: null, bounced: false, drop: null });
       b.vx = (tx - b.x) / t; b.vy = (ty - b.y) / t; b.vz = (G * t * t) / 2 / t;
       b.noCatch = null; b.noCatchT = 0; b.rolled = new Set();
       this.setDefStyle();
@@ -334,9 +344,11 @@
         for (const p of packs[0].concat(packs[1])) p.bind = kind === 'SCRUM' ? 'scrum' : 'lineout';
       }
       let rec;
-      if (kind === 'LINEOUT') rec = packs[team][1];
-      else rec = this.nearest(this.teamPlayers(team), { x, y }, (p) => !p.bind);
-      this.restart = { team, x, y, kind, rec, packs, gap: kind === 'PENALTY' ? 10 : kind === 'SCRUM' ? 5 : 6, choice: null };
+      if (kind === 'LINEOUT') rec = packs[team][1] || packs[team][0];
+      if (!rec) rec = this.nearest(this.teamPlayers(team), { x, y }, (p) => !p.bind);
+      this.restart = { team, x, y, kind, rec, packs, gap: kind === 'PENALTY' ? 10 : kind === 'SCRUM' ? 5 : 6, choice: null, lo: null, thrower: null };
+      // the lineout throw is taken from touch by the back nearest the mark
+      if (kind === 'LINEOUT' && packs[team].length) this.restart.thrower = this.nearest(this.teamPlayers(team), { x, y: y < 35 ? 0 : F.W }, (p) => !p.bind);
       this.setControlled(team === 0 ? rec : this.nearest(this.teamPlayers(0), { x, y }, (p) => !p.bind));
       this.ev('whistle', { short: true });
       if (kind !== 'PENALTY') this.ev('popup', { text: kind, team });
@@ -438,7 +450,8 @@
       const zone = clamp((ang / 0.37) * 0.24 * (0.7 + kicker.kic / 200) * (1 - 0.15 * this.wetK), 0.05, 0.32);
       this.state = 'conversion';
       this.stateT = 0;
-      this.conv = { team, x: kx, y: ky, zone, marker: 0, phase: 'aim', result: null, human: team === 0 && !this.autopilot, ft: 0, sx: kx, sy: ky, gx: line, gy: 35 };
+      // sevens conversions are drop kicks (style: 'drop'): no tee, the kicker drops it onto his boot
+      this.conv = { team, x: kx, y: ky, zone, marker: 0, phase: 'aim', result: null, human: team === 0 && !this.autopilot, ft: 0, sx: kx, sy: ky, gx: line, gy: 35, style: 'drop' };
       this.conv.kicker = kicker;
       for (const p of this.players) {
         if (p === kicker) this.place(p, kx - d * 1.2, ky);
@@ -560,6 +573,18 @@
           // golden point: the try wins it, no conversion
           if (this.golden) { this.state = 'fulltime'; this.stateT = 0; this.ev('whistle', { long: true }); this.ev('fulltime'); }
           else this.startConversion();
+        }
+      } else if (s === 'dropgoal') {
+        // the ball sails on over the dead-ball area while the scorers celebrate; the team that scored kicks off
+        this.idleTargets(0.15);
+        const di = this.dropInfo, sc = di.kicker;
+        for (const p of this.teamPlayers(di.team)) if (p !== sc && this.stateT > 0.5 && dist(p, sc) < 25) { p.tx = sc.x - this.dir(di.team) * 1.5 + (p.slot - 3) * 0.7; p.ty = sc.y + (p.slot - 3) * 0.9; p.sprint = false; }
+        this.moveAll(dt, {}, false);
+        this.deadBallFly(dt);
+        if (this.stateT > 2.6) {
+          if (this.golden) { this.state = 'fulltime'; this.stateT = 0; this.ev('whistle', { long: true }); this.ev('fulltime'); }
+          else if (this.timeUp) this.endHalf();
+          else this.startKickoff(di.team);
         }
       } else if (s === 'conversion') {
         this.convUpdate(dt, inp);
@@ -841,6 +866,20 @@
       const b = this.ball;
       if (b.carrier === h) {
         if (h.held) return; // in contact: offload / leg drive are handled by contactUpdate
+        // drop goal: hold H (pad LT) to swing the boot, the power bar fills; let go inside the window to split the posts
+        if (!inp.dropHeld) h.dropArmed = true;
+        if (inp.dropHeld && h.dropArmed && h.kickCharge <= 0) {
+          if (h.dropCharge <= 0) {
+            const o = this.dropOdds(h);
+            if (!o.inRange) { h.dropArmed = false; this.ev('popup', { text: 'OUT OF DROP-GOAL RANGE', team: h.team }); }
+            else this.ev('dropset', { team: h.team, name: h.name, range: Math.round(o.range) });
+          }
+          if (h.dropArmed) {
+            h.dropCharge += dt * TUNE.dropRate;
+            if (h.dropCharge >= TUNE.dropMax) this.dropGoal(h, TUNE.dropMax);
+            return;
+          }
+        } else if (h.dropCharge > 0) { this.dropGoal(h, h.dropCharge); return; }
         // kicking: hold L for a punt (stick aims), tap L for a chip, J/K while holding for a cross-field kick, G grubber
         if (!inp.kickHeld) h.kickArmed = true;
         if (inp.grubber) { this.consume('grubber'); h.kickCharge = 0; this.kick(h, 0.5, clamp(inp.my || 0, -1, 1), 'grubber'); return; }
@@ -868,7 +907,7 @@
         if (inp.passUp) { this.consume('passUp'); const r = this.pickReceiver(h, -1, 'side'); if (r) { this.pass(h, r); return; } }
         if (inp.passDown) { this.consume('passDown'); const r = this.pickReceiver(h, 1, 'side'); if (r) { this.pass(h, r); return; } }
       } else {
-        h.kickCharge = 0; h.kickType = '';
+        h.kickCharge = 0; h.kickType = ''; h.dropCharge = 0;
         // a buffered pass press is only kept while the ball is on its way to us
         if (!(b.state === 'air' && b.target === h)) this.consume('passSmart', 'passUp', 'passDown', 'sidestep', 'fend', 'grubber');
         if (inp.dive && h.down <= 0 && h.dive <= 0 && h.cooldown <= 0) {
@@ -963,7 +1002,7 @@
         const human = this.isHuman(p) && !frozen && !receiving && !(this.humanIdle && b.carrier !== p);
         let mult = p.spd * (p.team === 1 ? this.diff.spd : 1);
         const bc = this.ball.carrier;
-        if (bc === p) mult *= TUNE.carrierSpeed;
+        if (bc === p) mult *= TUNE.carrierSpeed * (p.dropCharge > 0 || p.dropSet > 0 ? 0.45 : 1); // setting up a drop goal
         else if (bc && bc.team !== p.team && !this.isHuman(p)) {
           // chase-down: a defender closing from behind finds a little extra
           const d = this.dir(bc.team), behind = (bc.x - p.x) * d;
@@ -1046,7 +1085,11 @@
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
       if (b.z <= 0) {
         b.z = 0;
-        if (b.state === 'air') { b.state = 'loose'; b.target = null; this.ev('bounce', { x: b.x, y: b.y, v: -b.vz }); }
+        if (b.state === 'air') {
+          b.state = 'loose'; b.target = null; this.ev('bounce', { x: b.x, y: b.y, v: -b.vz });
+          // 50:22: the kick must bounce in the field of play before it finds touch
+          if (b.x >= F.TRY_LO && b.x <= F.TRY_HI && b.y >= 0 && b.y <= F.W) b.bounced = true;
+        }
         if (b.vz < -1.2) {
           // an oval ball: it can sit up on its point, skid on its belly or kick off sideways
           const u = this.rand();
@@ -1074,6 +1117,16 @@
         }
       }
 
+      // a drop goal on its way: over the bar and between the posts when it reaches the try line
+      const dg = b.drop;
+      if (dg && !dg.done && b.kicked && b.kickType === 'drop') {
+        if ((b.x - dg.line) * this.dir(dg.team) >= 0) {
+          dg.done = true;
+          if (Math.abs(b.y - 35) < POST_HALF && b.z > BAR) { this.scoreDrop(dg); return; }
+          this.dropMissed(dg, b.z <= BAR ? 'short' : 'wide');
+        } else if (b.state === 'loose') { dg.done = true; this.dropMissed(dg, 'short'); }
+        else return; // rising towards the posts: out of everyone's reach
+      }
       for (const p of this.players) {
         if (p.off || p.held || p.down > 0 || p.dive > 0 || p.step > 0 || (b.noCatchT > 0 && p === b.noCatch)) continue;
         const d = Math.hypot(p.x - b.x, p.y - b.y);
@@ -1116,8 +1169,9 @@
       const prevTeam = b.lastTeam;
       const kt = b.kickType;
       b.state = 'carried'; b.carrier = p; b.target = null; b.kicked = false; b.rolled = new Set();
-      b.noCatch = null; b.noCatchT = 0; b.kickType = ''; b.penTouch = -1;
+      b.noCatch = null; b.noCatchT = 0; b.kickType = ''; b.penTouch = -1; b.drop = null; b.kickFrom = null; b.bounced = false;
       b.lastTeam = p.team;
+      p.dropCharge = 0; p.dropSet = 0; p.dropArmed = false;
       p.kickCharge = 0; p.kickArmed = false; p.lbDone = false; p.kickType = ''; p.held = false;
       p.fromRuck = how === 'ruck' ? 1.2 : 0;
       if (p.team === 0) this.setControlled(p);
@@ -1256,7 +1310,8 @@
 
     kickTo(p, tx, ty, t, type, z0 = 0.8) {
       const b = this.ball, d = this.dir(p.team);
-      Object.assign(b, { x: p.x + d * 0.4, y: p.y, z: z0, state: 'air', carrier: null, target: null, kicked: true, lastTeam: p.team, tx, ty, kickType: type });
+      Object.assign(b, { x: p.x + d * 0.4, y: p.y, z: z0, state: 'air', carrier: null, target: null, kicked: true, lastTeam: p.team, tx, ty, kickType: type,
+        kickFrom: { x: p.x, team: p.team, name: p.name }, bounced: false, drop: null });
       if (type === 'grubber') {
         // driven into the ground: a short skim, then it bounces and rolls
         const sp = Math.hypot(tx - b.x, ty - b.y) / 1.25;
@@ -1335,7 +1390,7 @@
       this.contact.ox.push({ x: side * d * 0.65, y: clamp(p.y - c.y, -0.5, 0.5) });
       p.x = c.x + side * d * 0.65; p.y = c.y + clamp(p.y - c.y, -0.5, 0.5);
       p.fx = -side * d; p.fy = 0;
-      c.held = true; p.held = true; p.dive = 0; c.step = 0; c.sprint = false;
+      c.held = true; p.held = true; p.dive = 0; c.step = 0; c.sprint = false; c.dropCharge = 0; c.dropSet = 0;
       c.vx = d * Math.max(0, drive); c.vy = 0; p.vx = c.vx; p.vy = 0;
       this.stats[p.team].tackles++; p.st.tackles++;
       const big = dived || sp > 8 || dominant;
@@ -1471,6 +1526,16 @@
         this.ev('out');
         // a penalty kicked to touch: the kicking side throws in
         if (b.penTouch >= 0) { this.ev('popup', { text: 'FOUND TOUCH', team: b.penTouch }); this.startRestart(b.penTouch, b.x, b.y < 0 ? 4 : 66, 'LINEOUT'); return; }
+        if (this.isFifty22()) {
+          const t = b.lastTeam;
+          this.stats[t].fifty22++;
+          this.bump(t, 0.2);
+          this.ev('fifty22', { team: t, name: b.kickFrom.name, x: b.x, y: b.y });
+          this.ev('popup', { text: '50:22!', team: t, big: true });
+          this.ev('cheer', { team: t });
+          this.startRestart(t, b.x, b.y < 0 ? 4 : 66, 'LINEOUT');
+          return;
+        }
         this.startRestart(1 - b.lastTeam, b.x, b.y < 0 ? 4 : 66, 'LINEOUT');
         return;
       }
@@ -1483,11 +1548,148 @@
       }
     }
 
+    // 50:22: kicked from inside your own half, bounced in the field, then into touch inside the opponents' 22
+    // (on this pitch: within 22 m of their try line) without anyone touching it: your throw-in
+    isFifty22() {
+      const b = this.ball, k = b.kickFrom;
+      if (!b.kicked || !k || k.team !== b.lastTeam || !b.bounced || b.penTouch >= 0) return false;
+      if (b.kickType === 'kickoff' || b.kickType === 'touch' || b.kickType === 'drop' || b.kickType === 'charge') return false;
+      const t = k.team, d = this.dir(t), line = this.attackLine(t);
+      const fromOwnHalf = (k.x - F.MID) * d <= 0;
+      const toLine = (line - b.x) * d; // metres short of their try line where it went out
+      return fromOwnHalf && toLine >= 0 && toLine <= 22;
+    }
+
+    // ---------- drop goals ----------
+    // the shape of a drop goal from where p stands: `center` is the ideal power (0..~1.05 on the bar), `half` the
+    // half-width of the window that still goes over: wider for good kickers, central angles and short range, squeezed
+    // by defenders closing in and a wet ball
+    dropOdds(p) {
+      const d = this.dir(p.team), line = this.attackLine(p.team);
+      const D = (line - p.x) * d, lat = p.y - 35, range = Math.hypot(D, lat);
+      if (D < 4) return { inRange: false, range, center: 0, half: 0, pressure: 0 };
+      const ang = Math.abs(Math.atan2(lat + POST_HALF, D) - Math.atan2(lat - POST_HALF, D));
+      const center = clamp(0.2 + range / 55, 0.26, 1.04);
+      let pressure = 0;
+      for (const o of this.teamPlayers(1 - p.team)) {
+        if (o.down > 0 || o.held) continue;
+        const ahead = (o.x - p.x) * d, dd = dist(o, p);
+        if (ahead > -0.5 && dd < 5) pressure += (5 - dd) / 5;
+      }
+      const half = clamp(0.13 * Math.pow(Math.min(1.3, ang / 0.37), 0.8) * (0.55 + p.kic / 180) * (1 - 0.12 * this.wetK) / (1 + pressure * 0.6), 0.015, 0.17);
+      return { inRange: range <= TUNE.dropRange, range, center, half, pressure, ang };
+    }
+
+    // strike: `power` is where the bar stood (human) or the AI's aim. Too little falls short, too much hooks it wide
+    dropGoal(p, power) {
+      const o = this.dropOdds(p), d = this.dir(p.team), line = this.attackLine(p.team), b = this.ball;
+      p.dropCharge = 0; p.dropSet = 0; p.dropArmed = false;
+      this.stats[p.team].dropAtt++;
+      this.stats[p.team].kicks++; p.st.kicks++;
+      p.kickAnim = 0.45;
+      // a defender right on top of the kicker can charge it down
+      const blocker = this.nearest(this.teamPlayers(1 - p.team), p, (q) => q.down <= 0 && !q.held && (q.x - p.x) * d > 0.2 && dist(q, p) < 2.1);
+      if (blocker && this.rand() < 0.5) {
+        const a = (this.rand() - 0.5) * 1.8, sp = 4 + this.rand() * 4;
+        Object.assign(b, { x: p.x + d * 0.7, y: p.y, z: 1.1, state: 'loose', carrier: null, target: null, kicked: true, kickType: 'charge', lastTeam: p.team, drop: null, kickFrom: null, bounced: false, tx: p.x, ty: p.y });
+        b.vx = -d * sp * Math.cos(a); b.vy = sp * Math.sin(a); b.vz = 2.2 + this.rand() * 2;
+        b.rolled = new Set(); b.noCatch = p; b.noCatchT = 0.35;
+        blocker.down = Math.max(blocker.down, 0.35);
+        this.ev('kick', { x: p.x, y: p.y, team: p.team, kind: 'dropkick', name: p.name });
+        this.ev('chargedown', { team: blocker.team, name: blocker.name, kicker: p.name, x: p.x, y: p.y });
+        this.ev('popup', { text: 'CHARGED DOWN!', team: blocker.team });
+        this.ev('dropmiss', { team: p.team, name: p.name, how: 'charged' });
+        return;
+      }
+      let res;
+      if (!o.inRange || power < o.center - o.half) res = 'short';
+      else if (power > o.center + o.half) res = 'wide';
+      else res = this.rand() < 0.97 ? 'good' : 'wide';
+      // where (and how high) the ball reaches the try line
+      let yc, zc;
+      if (res === 'good') { yc = 35 + (this.rand() - 0.5) * 2 * (POST_HALF - 0.7); zc = BAR + 1.1 + this.rand() * Math.max(0.6, 5.5 - o.range * 0.1); }
+      else if (res === 'wide') { yc = 35 + (this.rand() < 0.5 ? -1 : 1) * (POST_HALF + 0.5 + this.rand() * 3.5); zc = BAR + 0.8 + this.rand() * 3.5; }
+      else { yc = 35 + (this.rand() - 0.5) * 6; zc = clamp(BAR - 0.4 - Math.max(0, o.center - o.half - power) * 30, -8, BAR - 0.4); }
+      const z0 = 0.4, T = 0.55 + o.range / 26, sx = p.x + d * 0.4, sy = p.y;
+      Object.assign(b, { x: sx, y: sy, z: z0, state: 'air', carrier: null, target: null, kicked: true, lastTeam: p.team, kickType: 'drop', kickFrom: null, bounced: false, penTouch: -1 });
+      b.vx = (line - sx) / T; b.vy = (yc - sy) / T; b.vz = (zc - z0 + (G * T * T) / 2) / T;
+      const tl = (b.vz + Math.sqrt(b.vz * b.vz + 2 * G * z0)) / G; // where it comes down: the chasers' target
+      b.tx = sx + b.vx * tl; b.ty = sy + b.vy * tl;
+      b.drop = { team: p.team, res, line, done: false, kicker: p, range: Math.round(o.range) };
+      b.rolled = new Set(); b.noCatch = p; b.noCatchT = 0.8; b.spin = 0;
+      this.ev('kick', { x: p.x, y: p.y, team: p.team, kind: 'dropkick', name: p.name, range: Math.round(o.range) });
+    }
+
+    scoreDrop(dg) {
+      const t = this.teams[dg.team], k = dg.kicker, b = this.ball;
+      t.score += 3; t.drops++;
+      this.stats[dg.team].drops++; k.st.drops++;
+      this.state = 'dropgoal';
+      this.stateT = 0;
+      this.dropInfo = { team: dg.team, kicker: k, range: dg.range };
+      this.contact = null;
+      for (const p of this.players) { p.held = false; p.dropCharge = 0; p.dropSet = 0; }
+      this.bump(dg.team, 0.25);
+      this.ev('dropgoal', { team: dg.team, name: k.name, range: dg.range, golden: this.golden, x: b.x, y: b.y });
+      this.ev('popup', { text: this.golden ? 'GOLDEN POINT!' : 'DROP GOAL!', team: dg.team, big: true });
+      this.ev('cheer', { team: dg.team });
+    }
+
+    dropMissed(dg, how) {
+      this.ev('dropmiss', { team: dg.team, name: dg.kicker.name, how, range: dg.range });
+      this.ev('popup', { text: how === 'short' ? 'DROP GOAL FALLS SHORT' : 'DROP GOAL — WIDE!', team: dg.team });
+      this.ev('groan');
+    }
+
+    // the ball carrying on after a score (no catches, no touch)
+    deadBallFly(dt) {
+      const b = this.ball;
+      if (b.state !== 'air' && b.state !== 'loose') return;
+      b.vz -= G * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      b.spin += dt * 12;
+      if (b.z <= 0) {
+        b.z = 0;
+        if (b.vz < -1.2) { b.vz = -b.vz * 0.35; b.vx *= 0.6; b.vy *= 0.6; if (b.state === 'air') { b.state = 'loose'; this.ev('bounce', { x: b.x, y: b.y, v: b.vz }); } } else b.vz = 0;
+      }
+      if (b.z === 0) { const f = Math.exp(-2.2 * dt); b.vx *= f; b.vy *= f; }
+      b.x = clamp(b.x, -6, F.L + 6); b.y = clamp(b.y, -6, F.W + 6);
+    }
+
+    // AI: take the drop goal? In range with a moment to set up: golden point, the last minutes when level or up to
+    // 3 points down, the last play of the first half, or (rarely) an opportunist shot from right in front
+    aiWantsDrop(c, nd) {
+      if (nd < 3.2 || c.kic < 50) return false;
+      const o = this.dropOdds(c);
+      if (!o.inRange || o.range > 38 || o.half < 0.04 || (o.range < 13 && !this.timeUp && !this.golden)) return false; // that close: go for the try
+      const diff = this.teams[c.team].score - this.teams[1 - c.team].score;
+      const late = this.half >= 2 && (this.timeUp || this.periodLen() - this.clock < this.periodLen() * 0.2);
+      let p = 0;
+      if (this.golden) p = o.range < 32 ? 0.5 : 0.15;
+      else if (late && diff >= -3 && diff <= 0) p = this.timeUp ? 0.85 : 0.25;
+      else if (this.half === 1 && this.timeUp && o.range < 30) p = 0.4;
+      else if (o.range < 28 && nd > 4.5 && Math.abs(c.y - 35) < 16) p = TUNE.dropOpp * (c.team === 1 ? this.diff.kickIQ : 1);
+      return p > 0 && this.rand() < p;
+    }
+    aiStartDrop(c) {
+      // the strike error is decided now (kicking skill, difficulty); the window is judged at the strike
+      const spread = 0.2 * (1.35 - c.kic / 100) * (c.team === 1 ? this.diff.dropErr : 1);
+      c.dropErr = (this.rand() - 0.5) * 2 * spread;
+      c.dropSet = 0.42;
+      this.ev('dropset', { team: c.team, name: c.name, range: Math.round(this.dropOdds(c).range) });
+    }
+
     // ---------- AI carrier ----------
     aiCarrier(dt) {
       const c = this.ball.carrier;
       if (!c || this.isHuman(c) || c.held) return;
       const d = this.dir(c.team);
+      if (c.dropSet > 0) {
+        // setting up the drop goal: a couple of steps, ball dropped onto the boot
+        c.dropSet -= dt; c.tx = c.x + d * 2; c.ty = c.y; c.sprint = false;
+        if (c.dropSet <= 0) this.dropGoal(c, this.dropOdds(c).center + (c.dropErr || 0));
+        return;
+      }
       const opps = this.teamPlayers(1 - c.team).filter((o) => o.down <= 0);
       let sy = 0, nd = 99;
       for (const o of opps) {
@@ -1520,6 +1722,17 @@
       if (toTry < 4) return; // just go for the line
       // attacking kicks, more often from cleverer opponents
       const iq = c.team === 1 ? this.diff.kickIQ : 1;
+      if (toTry > 5 && this.aiWantsDrop(c, nd)) { this.aiStartDrop(c); return; }
+      // 50:22: from the own half with time on the ball, a long raking kick to bounce out near their 22
+      if (toOwn > 12 && (c.x - F.MID) * d < -2 && nd > 5 && c.kic >= 55 && this.rand() < TUNE.fifty22 * iq) {
+        const ty = c.y < 35 ? 3 + this.rand() * 4 : F.W - 3 - this.rand() * 4;
+        const tx = this.attackLine(c.team) - d * (17 + this.rand() * 13);
+        if (Math.hypot(tx - c.x, ty - c.y) < 52 * (0.85 + c.kic / 400) * (1 - 0.08 * this.wetK)) {
+          const err = (1.2 - c.kic / 100) * 3;
+          this.kickTo(c, tx + (this.rand() - 0.5) * err, ty + (this.rand() - 0.5) * err, 2.3, 'punt');
+          return;
+        }
+      }
       if (toTry < 50 && toTry > 8 && c.kic >= 60) {
         const ahead = opps.filter((o) => (o.x - c.x) * d > 0);
         const deep = ahead.some((o) => (o.x - c.x) * d > 12);
@@ -1675,7 +1888,8 @@
 
     restartUpdate(dt, inp) {
       const r = this.restart, d = this.dir(r.team);
-      this.updateControl(inp, dt);
+      // at a lineout SPACE / J / K call (or read) the throw: they must not switch player
+      this.updateControl(r.kind === 'LINEOUT' ? Object.assign({}, inp, { switch: false }) : inp, dt);
       if (r.team === 0) this.setControlled(r.rec);
       else if (this.controlled && this.controlled.bind) this.setControlled(this.nearest(this.teamPlayers(0), r, (p) => !p.bind) || this.controlled);
       const packed = r.packs[0].concat(r.packs[1]);
@@ -1692,6 +1906,9 @@
           p.sprint = dist(p, { x: p.tx, y: p.ty }) > 4;
         });
       }
+      // the thrower stands just off the field at the mark
+      const th = lineout && r.thrower && !r.thrower.off ? r.thrower : null;
+      if (th) { th.tx = r.x; th.ty = r.y < 35 ? -0.4 : F.W + 0.4; th.sprint = dist(th, { x: th.tx, y: th.ty }) > 4; }
       this.setPieceMove(dt, inp, r.team, r.x);
       if (r.kind === 'PENALTY' && this.penaltyChoice(r, inp)) return;
       for (const p of packed) {
@@ -1700,6 +1917,7 @@
       }
       const onside = this.teamPlayers(1 - r.team).every((p) => p.bind || (p.x - r.x) * d > Math.min(4, r.gap - 1));
       const ready = lineout ? r.packs[r.team].every((p) => dist(p, { x: p.tx, y: p.ty }) < 1.5) : dist(r.rec, { x: rx, y: ry }) < 2.5;
+      if (lineout && r.packs[r.team].length) { this.lineoutUpdate(dt, inp, r, ready && onside); return; }
       const hold = packed.length ? 2.2 : r.kind === 'PENALTY' && r.team === 0 && !this.autopilot ? 3.2 : 1.6;
       if ((this.stateT > hold && onside && ready) || this.stateT > 4.5) {
         for (const p of this.teamPlayers(1 - r.team)) p.cooldown = Math.max(p.cooldown, p.bind ? 0.9 : 0.6);
@@ -1709,6 +1927,113 @@
         if (scrum) { this.ball.x = rx; this.ball.y = ry; }
         this.ev(lineout ? 'lineout' : scrum ? 'scrum' : 'restart', { team: r.team, x: r.x, y: r.y });
         this.giveBall(r.rec, 'restart');
+      }
+    }
+
+    // ---------- lineout throw ----------
+    // J front · SPACE middle · K back (pad LB / A / RB): -1 when nothing is pressed
+    lineoutKey(inp) { return inp.passUp ? 0 : inp.passDown ? 2 : inp.passSmart || inp.confirm ? 1 : -1; }
+
+    // form up -> call (the thrower's rhythm sweeps a timing bar; the throwing side picks a jumper, the defence guesses
+    // which one to contest) -> the throw in flight -> the contest in the air. A crooked throw (timing at either end of
+    // the bar) is "not straight": scrum to the other side on the 15 m line. r.lo is read by the HUD.
+    lineoutUpdate(dt, inp, r, ready) {
+      const att = r.packs[r.team], def = r.packs[1 - r.team], b = this.ball;
+      const lo = r.lo || (r.lo = { phase: 'form', t: 0, call: -1, read: -1, q: 0, marker: -1, T: 0.35, humanAtt: r.team === 0 && !this.autopilot, humanDef: r.team === 1 && !this.autopilot });
+      const inward = r.y < 35 ? 1 : -1, touchY = r.y < 35 ? -0.4 : F.W + 0.4;
+      const th = r.thrower && !r.thrower.off ? r.thrower : null;
+      lo.t += dt;
+      if (lo.phase === 'form') {
+        const thReady = !th || dist(th, { x: r.x, y: touchY }) < 1.3;
+        if ((this.stateT > 1.1 && ready && thReady) || this.stateT > 3.8) {
+          lo.phase = 'call'; lo.t = 0;
+          // stragglers (a lineout far from where the forwards were) are set at their marks rather than thrown to from 40 m
+          for (const p of att.concat(def)) if (dist(p, { x: p.tx, y: p.ty }) > 2) { this.place(p, p.tx, p.ty); p.fx = 0; p.fy = -inward; }
+          if (th) { this.place(th, r.x, touchY); th.fx = 0; th.fy = inward; }
+          this.consume('passSmart', 'passUp', 'passDown');
+          this.ev('lineoutcall', { team: r.team, human: lo.humanAtt, read: lo.humanDef });
+        }
+        return;
+      }
+      if (lo.phase === 'call') {
+        // ball held up over the thrower's head
+        const hx = th ? th.x : r.x, hy = th ? th.y + inward * 0.25 : r.y < 35 ? 0 : F.W;
+        if (th) { th.tx = th.x; th.ty = th.y; }
+        Object.assign(b, { x: hx, y: hy, z: 2.15, state: 'anim', vx: 0, vy: 0, vz: 0, carrier: null, target: null });
+        // the thrower's rhythm: a marker sweeping the timing bar end to end (centre = a perfect, straight throw)
+        const ph = (lo.t / 1.3) % 1;
+        lo.marker = ph < 0.5 ? -1 + ph * 4 : 3 - ph * 4;
+        if (lo.humanDef && lo.read < 0) {
+          const k = this.lineoutKey(inp);
+          if (k >= 0 && def.length) { lo.read = Math.min(k, def.length - 1); this.consume('passSmart', 'passUp', 'passDown'); this.ev('lineoutread', { team: 0, read: lo.read }); }
+        }
+        let call = -1, q = 0;
+        if (lo.humanAtt) {
+          const k = lo.t > 0.12 ? this.lineoutKey(inp) : -1;
+          if (k >= 0) { call = k; q = 1 - Math.abs(lo.marker); this.consume('passSmart', 'passUp', 'passDown'); }
+          else if (lo.t > 4.5) { call = 1; q = 0.55; } // nobody called it: the thrower finds the middle himself
+        } else if (lo.t > (lo.humanDef ? 1.6 : 0.6)) {
+          const u = this.rand();
+          call = u < 0.3 ? 0 : u < 0.72 ? 1 : 2;
+          const crooked = r.team === 1 ? this.diff.loCrooked : 0.045;
+          q = this.rand() < crooked ? 0.05 : 0.4 + this.rand() * 0.6;
+        }
+        if (call < 0) return;
+        lo.call = Math.min(call, att.length - 1); lo.q = q;
+        this.stats[r.team].lineouts++;
+        if (q < 0.12) {
+          this.ev('notstraight', { team: r.team, x: r.x, y: r.y });
+          this.ev('popup', { text: 'NOT STRAIGHT!', team: 1 - r.team });
+          for (const p of this.players) p.bind = null;
+          this.startRestart(1 - r.team, r.x, r.y < 35 ? 15 : F.W - 15, 'SCRUM');
+          return;
+        }
+        // the defence's guess (a human defender who called nothing leaves it to the pack: a blind guess)
+        if (lo.read < 0 && def.length) {
+          const rd = r.team === 0 ? this.diff.loRead : 0.3;
+          const c = Math.min(lo.call, def.length - 1);
+          if (lo.humanDef) lo.read = Math.floor(this.rand() * def.length);
+          else if (this.rand() < rd || def.length < 2) lo.read = c;
+          else lo.read = (c + 1 + Math.floor(this.rand() * (def.length - 1))) % def.length; // guessed wrong
+        }
+        const j = att[lo.call];
+        lo.phase = 'throw'; lo.t = 0; lo.T = 0.3 + lo.call * 0.07;
+        lo.sx = hx; lo.sy = hy;
+        Object.assign(b, { x: hx, y: hy, z: 2.15, state: 'air', kicked: false, target: j, carrier: null, lastTeam: r.team, tx: j.x, ty: j.y, drop: null, kickFrom: null });
+        b.vx = (j.x - hx) / lo.T; b.vy = (j.y - hy) / lo.T; b.vz = 0;
+        if (th) { th.passAnim = 0.35; th.passSide = 1; }
+        this.ev('lineoutthrow', { team: r.team, call: lo.call, q, read: lo.read });
+        return;
+      }
+      if (lo.phase === 'throw') {
+        // the throw: a flat spiral up to the jumper's hands
+        const j = att[lo.call], u = Math.min(1, lo.t / lo.T);
+        b.x = lo.sx + (j.x - lo.sx) * u; b.y = lo.sy + (j.y - lo.sy) * u;
+        b.z = 2.15 + (3.4 - 2.15) * u + Math.sin(u * Math.PI) * 0.7;
+        b.spin += dt * 20;
+        if (u < 1) return;
+        // the contest in the air: a read jumper competes (timing of the throw, power and hands against tackling);
+        // an unchallenged one almost always takes it, a scruffy throw is sometimes knocked on
+        const rv = lo.read >= 0 ? def[lo.read] : null, contested = !!rv && lo.read === lo.call;
+        const pw = contested ? clamp(0.48 + 0.4 * lo.q + (j.str - rv.str) * 0.5 + (j.han - rv.tac) * 0.004, 0.15, 0.9) : 0.92 + 0.07 * lo.q;
+        const won = this.rand() < pw;
+        for (const p of this.players) p.bind = null;
+        this.state = 'play'; this.stateT = 0;
+        lo.phase = 'done';
+        if (won) {
+          for (const p of this.teamPlayers(1 - r.team)) p.cooldown = Math.max(p.cooldown, 0.8);
+          this.stats[r.team].lineoutsWon++;
+          this.ev('lineout', { team: r.team, x: r.x, y: r.y, call: lo.call, contested, name: j.name });
+          this.giveBall(j, 'restart');
+        } else if (contested) {
+          for (const p of this.teamPlayers(r.team)) p.cooldown = Math.max(p.cooldown, 0.8);
+          this.stats[1 - r.team].lineoutSteals++; this.stats[1 - r.team].turnovers++; rv.st.turnovers++;
+          this.bump(1 - r.team, 0.15);
+          this.ev('lineoutsteal', { team: 1 - r.team, name: rv.name, x: r.x, y: r.y });
+          this.ev('popup', { text: 'LINEOUT STOLEN!', team: 1 - r.team });
+          this.ev('cheer', { team: 1 - r.team });
+          this.giveBall(rv, 'restart');
+        } else this.knockOn(r.team, j.x, j.y, 'lineout');
       }
     }
 
@@ -1776,7 +2101,7 @@
           const miss = cv.result ? 0 : (cv.human ? Math.sign(cv.marker) || 1 : this.rand() < 0.5 ? -1 : 1) * (3.6 + this.rand() * 3);
           cv.gy = 35 + (cv.result ? (this.rand() - 0.5) * 2 : miss);
           b.state = 'anim';
-          this.ev('kick', { x: cv.x, y: cv.y, team: cv.team });
+          this.ev('kick', { x: cv.x, y: cv.y, team: cv.team, kind: 'conversion', name: cv.kicker && cv.kicker.name });
         }
       } else if (cv.phase === 'flight') {
         cv.ft += dt;

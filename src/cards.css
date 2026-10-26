@@ -307,3 +307,17 @@
   .ps-pack { --ps-k: 1.15; }
   .ps::before { width: 100%; left: 0; }
 }
+
+/* =================== OPENING v2 =================== */
+.po { background: radial-gradient(110% 90% at 50% 45%, color-mix(in srgb, var(--hint, #3b7bff) 16%, #0a0d14) 0%, #05070c 70%); }
+.po-count, .po-recap h2 { font-family: 'Unbounded', var(--body); font-weight: 900; letter-spacing: -.01em; text-transform: uppercase; }
+.po-count { font-size: 15px; }
+.po-btn { border-radius: 12px; }
+.wo-cardwrap .rc { --w: min(340px, 70vw, calc((100vh - 190px) / 1.4)); }
+.wo-herolayer { z-index: 0; }
+.wo-hero { position: absolute; left: 50%; bottom: 0; height: min(94vh, 900px); opacity: 0; pointer-events: none; transform: translateX(-108%); filter: drop-shadow(0 30px 40px rgba(0,0,0,.6)); }
+.wo-hero.icon { filter: grayscale(1) sepia(.4) drop-shadow(0 30px 40px rgba(0,0,0,.6)); }
+.po-stage.has-hero .wo-cardwrap { transform: translateX(12%); }
+.wo-name { font-family: 'Unbounded', var(--body); font-weight: 900; text-transform: uppercase; letter-spacing: -.01em; font-size: clamp(22px, 3vw, 34px); }
+.po-foot .btn { border-radius: 14px; }
+@media (max-width: 760px) { .wo-hero { transform: translateX(-50%) !important; opacity: .35 !important; height: 70vh; } .po-stage.has-hero .wo-cardwrap { transform: none; } }

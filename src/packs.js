@@ -177,7 +177,7 @@
       await wait(reduced() ? 50 : 650);
       $('.po-rays').style.opacity = '0';
 
-      // 2) reveal the cards, weakest first
+      // 2) reveal the cards, weakest first (one at a time)
       $('.po-top').style.visibility = '';
       for (let i = 0; i < results.length && !openAll; i++) {
         const r = results[i], c = r.card, it = intensityOf(c);
@@ -202,7 +202,16 @@
         const t = R.Cards.teamOf(c), icon = c.rarity === 'icon';
         const cols = icon ? ['#b8891d', '#3a2a08'] : t ? [t.colors.primary, t.colors.secondary || '#111'] : ['#1d3fbb', '#0b1a4a'];
         const nat = R.Cards.COUNTRY[c.nat] || c.nat;
-        stage.innerHTML = `<div class="wo-world">${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
+        // the player himself walks out next to his card (3D render in his kit) for gold and better
+        let heroUrl = null;
+        if (it >= 2 && !reduced() && R.Portraits && R.Portraits.hero) {
+          try {
+            const k = R.Portraits.kitFor(c);
+            heroUrl = R.Portraits.hero({ pose: icon ? 'Idle_Loop' : 'Idle_Talking_Loop', t: 0.7, yaw: -0.3, name: c.name, nat: c.nat, pos: c.pos, kit: k.kit, pattern: k.pattern, team: k.team,
+              num: ({ PR: 1, HK: 2, LK: 4, FL: 6, N8: 8, SH: 9, FH: 10, CE: 12, WG: 11, FB: 15 })[c.pos] || 7, boot: '#16161a', w: 520, h: 780, zoom: 1.04 });
+          } catch (e) { heroUrl = null; }
+        }
+        stage.innerHTML = `${heroUrl ? `<div class="wo-layer wo-herolayer"><img class="wo-hero${icon ? ' icon' : ''}" src="${heroUrl}" alt=""></div>` : ''}<div class="wo-world">${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
           <div class="wo-layer"><div class="wo-banner b1"><div class="wo-flag" style="--f1:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[0]};--f2:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[1]}"><div class="wo-sheen"></div><div class="wo-kicker">Nationality</div>${R.Cards.flag(c.nat)}<div class="wo-big">${esc(nat)}</div></div></div></div>
           <div class="wo-layer"><div class="wo-banner b2"><div class="wo-flag" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-sheen"></div><div class="wo-kicker">${icon ? 'Legend' : t && t.league === 'intl' ? 'Team' : 'Club'}</div>${icon ? '' : t ? R.Cards.crest(t) : ''}<div class="wo-big">${esc(icon ? (c.era || 'Icon') : t ? t.name : c.team || '')}</div></div></div></div>
           <div class="wo-layer"><div class="wo-post"><div class="wo-kicker">Position</div><div class="wo-big">${esc(R.Cards.POSITION[c.pos] || c.pos)}</div></div></div>
@@ -221,6 +230,8 @@
           audio.play('reveal_' + c.rarity);
           if (it >= 2) anim(shock, [{ opacity: 0.9, transform: 'scale(.1)' }, { opacity: 0, transform: 'scale(6)' }], { duration: 900, easing: 'ease-out' });
           anim(halo, [{ opacity: 0, transform: 'scale(.5) rotate(0)' }, { opacity: it ? 0.9 : 0.45, transform: 'scale(1) rotate(40deg)' }], { duration: 800 });
+          const hero = stage.querySelector('.wo-hero');
+          if (hero) { stage.classList.add('has-hero'); anim(hero, [{ opacity: 0, transform: 'translateX(-70%) scale(.92)', filter: 'brightness(0)' }, { opacity: 1, transform: 'translateX(-108%) scale(1)', filter: 'brightness(1)' }], { duration: 900, easing: 'cubic-bezier(.2,.9,.2,1)' }); }
           if (it >= 2) halo.animate([{ transform: 'scale(1) rotate(40deg)' }, { transform: 'scale(1) rotate(400deg)' }], { duration: 18000, iterations: Infinity, delay: 800 });
           await anim(cw, [{ opacity: 0, transform: `scale(${it ? 0.5 : 0.8}) translateY(30px) rotateY(${it >= 2 ? 0 : 180}deg)` }, { opacity: 1, transform: 'scale(1) translateY(0) rotateY(0)' }], { duration: it ? 700 : 450, easing: 'cubic-bezier(.34,1.56,.64,1)' });
           anim(q('.wo-name'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 400 });

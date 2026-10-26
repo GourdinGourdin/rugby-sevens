@@ -57,14 +57,19 @@
     return { gl, canvas, scene, cam, rig, key, rimL, rimR, fill };
   }
 
-  function render(card) {
-    if (!ctx) ctx = setup();
-    const { gl, canvas, scene, cam, rig } = ctx;
+  function kitFor(card) {
     const icon = card.rarity === 'icon';
     const team = (!icon && card.teamId && R.teamById && R.teamById(card.teamId)) || natTeam(card.nat);
     const c = (team && team.colors) || card.colors || { primary: '#334', secondary: '#ddd' };
     const kit = { main: c.primary, stripe: c.secondary || '#fff', shorts: c.shorts || '#1c1c22', socks: c.socks || c.primary, text: c.text || '#fff' };
-    const pat = R.Kit.patternOf(team || { id: card.teamId || card.nat, name: card.team || '' });
+    return { kit, team, pattern: R.Kit ? R.Kit.patternOf(team || { id: card.teamId || card.nat, name: card.team || '' }) : 'band' };
+  }
+
+  function render(card) {
+    if (!ctx) ctx = setup();
+    const { gl, canvas, scene, cam, rig } = ctx;
+    const icon = card.rarity === 'icon';
+    const { kit, team, pattern: pat } = kitFor(card);
     const sc = rig.shirtCanvas.getContext('2d');
     R.Kit.drawShirt(sc, kit, pat, { name: card.name, num: ({ PR: 1, HK: 2, LK: 4, FL: 6, N8: 8, SH: 9, FH: 10, CE: 12, WG: 11, FB: 15 })[card.pos] || 7 }, team || {});
     rig.shirtTex.needsUpdate = true;
@@ -114,7 +119,7 @@
     gl.setSize(w, h, false); cam.aspect = w / h;
     const kit = Object.assign({ main: '#0A0D14', stripe: '#C8FF2E', shorts: '#0A0D14', socks: '#0A0D14' }, o.kit || {});
     const sc = rig.shirtCanvas.getContext('2d');
-    R.Kit.drawShirt(sc, Object.assign({ text: '#fff' }, kit), o.pattern || 'band', { name: o.name || 'Sevens', num: o.num || 7 }, { short: o.crest || '7S' });
+    R.Kit.drawShirt(sc, Object.assign({ text: '#fff' }, kit), o.pattern || 'band', { name: o.name || 'Sevens', num: o.num || 7 }, o.team || { short: o.crest || '7S' });
     rig.shirtTex.needsUpdate = true;
     rig.setKit({ shorts: kit.shorts, socks: kit.socks, stripe: kit.stripe, boot: o.boot || '#C8FF2E', sole: '#0A0D14' });
     const look = R.Athlete.lookFor({ name: o.name || 'Sevens Hero', nat: o.nat || 'FRA', pos: o.pos || 'CE' });
@@ -215,5 +220,5 @@
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
   }
 
-  R.Portraits = { hydrate, urlFor, hero, supported, cache, _ctx: () => ctx || (ctx = setup()), _render: (c) => render(c) };
+  R.Portraits = { hydrate, urlFor, hero, kitFor, supported, cache, _ctx: () => ctx || (ctx = setup()), _render: (c) => render(c) };
 })(typeof window !== 'undefined' ? window : globalThis);

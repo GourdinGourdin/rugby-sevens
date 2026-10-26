@@ -53,6 +53,9 @@
     { id: 'played-100', icon: 'star', name: 'Century', desc: 'Play 100 matches', test: (d) => (d.played || 0) >= 100 },
     { id: 'trained', icon: 'star', name: 'Top of the Class', desc: 'Complete every training drill', test: (d) => !!(d.training && d.training.rewarded) },
     { id: 'streak-7', icon: 'star', name: 'Regular', desc: 'Reach a 7-day login streak', test: (d) => ((d.daily || {}).streak || 0) >= 7 },
+    { id: 'rain-win', icon: 'ball', name: 'Rain Man', desc: 'Win a match in the rain', test: (d) => ((d.records || {}).rainWins || 0) >= 1 },
+    { id: 'five-tries', icon: 'ball', name: 'Five Alive', desc: 'Score 5 tries in one match', test: (d) => ((d.records || {}).tries || 0) >= 5 },
+    { id: 'rout', icon: 'trophy', name: 'Total Domination', desc: 'Win a match by 30 points or more', test: (d) => ((d.records || {}).bestMargin || 0) >= 30 },
   ];
 
   const tryT = (fn) => { try { return !!fn(); } catch (e) { return false; } };

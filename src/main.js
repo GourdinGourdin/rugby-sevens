@@ -327,6 +327,14 @@
       const r = R.matchReward({ won: a > b, draw: a === b, tries: g.teams[0].tries, difficulty: g.diffName });
       Save.record(result);
       Save.addCredits(r.total);
+      // per-match bests (the honours board reads these: achievements.js)
+      const rec = Save.data.records || {};
+      if (g.teams[0].tries > (rec.tries || 0)) rec.tries = g.teams[0].tries;
+      if (result === 'win') {
+        if (a - b > (rec.bestMargin || 0)) rec.bestMargin = a - b;
+        if (g.wet) rec.rainWins = (rec.rainWins || 0) + 1;
+      }
+      Save.set('records', rec);
       rw.classList.remove('hidden');
       rw.innerHTML = `<div class="rw-head"><span>Match rewards</span><b class="rw-total"><i class="coin"></i>+<span id="rwNum">0</span></b></div>
         <ul class="rw-list">${r.parts.map((p) => `<li><span>${escH(p[0])}</span><b>+${p[1]}</b></li>`).join('')}${r.mult !== 1 ? `<li class="mult"><span>${escH(g.diffName)} difficulty</span><b>×${r.mult}</b></li>` : ''}</ul>

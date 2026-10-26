@@ -1339,11 +1339,11 @@
       rig.update(dt);
       // body: lean back to drink, slump when beaten, jolt on a hiccup, cough, breathe hard
       const pant = Math.sin(t * 9) * s.pant;
-      const back = -(0.05 + 0.32 * (s.tilt || 0) / 1.6) * s.drink - s.back * 0.08;
+      const back = -(0.04 + 0.13 * (s.tilt || 0) / 1.6) * s.drink - s.back * 0.08;
       rig.turn('spine_002', X, back * 0.5 + s.slump * 0.3 - s.jolt * 0.08 + pant * 0.02 + s.chest * 0.12);
       rig.turn('spine_003', X, back * 0.5 + s.slump * 0.22 + s.cough * Math.sin(t * 28) * 0.06 + pant * 0.025);
       rig.turn('spine_003', Z, Math.sin(t * 0.5 + this.side) * 0.015 + s.arms * Math.sin(t * 7) * 0.05);
-      const hb = -(0.1 + 0.55 * (s.tilt || 0) / 1.6) * s.drink;
+      const hb = -(0.08 + 0.34 * (s.tilt || 0) / 1.6) * s.drink;
       rig.turn('neck', X, hb * 0.45 + s.slump * 0.25 - s.arms * 0.2 + s.nod * Math.sin(t * 10) * 0.08);
       rig.turn('head', X, hb * 0.55 + s.slump * 0.35 - s.jolt * 0.3 - s.arms * 0.15 + Math.sin(t * 26) * s.cough * 0.06 - s.glou * 0.25);
       // look: at the rival (y > 0 turns towards the centre), or at the camera
@@ -1393,7 +1393,7 @@
           lerpTo(tmp.v8.set(-sg * 0.02, 1.32, 0.2).applyMatrix4(this.root.matrixWorld), s.chest);
           const hp = this.head.getWorldPosition(tmp.v10);
           lerpTo(tmp.v8.copy(hp).add(tmp.v5.set(sg * 0.02, 0.06, 0.12).applyQuaternion(rootQ)), s.face);
-          lerpTo(tmp.v8.set(-this.side * 0.5 * (1 - s.cam) + sg * 0.1, 1.5, 0.55 + s.cam * 0.3).applyMatrix4(this.root.matrixWorld), s.point);
+          lerpTo(tmp.v8.set(-this.side * 0.5 * (1 - s.cam) + sg * (0.1 + 0.2 * s.cam), 1.5 - 0.17 * s.cam, 0.55 + s.cam * 0.2).applyMatrix4(this.root.matrixWorld), s.point); // to camera: low and aside, never over the face
           this.ik(k, T, new THREE.Vector3(sg * 0.8, -0.4, -0.6).applyQuaternion(rootQ).normalize());
         }
       }
@@ -1480,7 +1480,7 @@
   const LEVEL_FR = Rugby.PINT.LEVEL_FR;
   const DRINK_ICON = { demi: 'Demi', pinte: 'Pinte', girafe: 'Girafe', shots: 'Shots' };
   const CD = 2.25; // "3, 2, 1" before BOIS !
-  const P0_LOOK = { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'stubble', heavy: 0.25, height: 1.0, iris: '#4f78a8', face: 0.3 };
+  const P0_LOOK = { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'clean', heavy: 0.25, height: 1.0, iris: '#4f78a8', face: 0.3 };
   const P1_DUO_LOOK = { skin: '#c99872', hair: '#3a2416', style: 'buzz', beard: 'full', heavy: 0.6, height: 1.0, iris: '#5b3a20', face: 0.6 };
   const COMBO_CALL = ['', 'EN RYTHME !', 'ÇA DESCEND !', 'MACHINE !'];
 
@@ -1526,6 +1526,7 @@
       // HUD
       const keys = this.duo ? (this.touch ? ['TOUCHE GAUCHE', 'TOUCHE DROITE'] : ['ESPACE', 'ENTRÉE']) : [this.touch ? 'TAPE L\'ÉCRAN' : 'ESPACE', ''];
       this.hud = new Rugby.PintHUD(container, { tune: PINT.TUNE, keys, colors: this.colors });
+      if (this.touch) { this.hud.root.classList.add('pq-touch'); this.hud.el.x.textContent = '✕ QUITTER'; }
       this.hud.el.x.addEventListener('click', (e) => { e.stopPropagation(); this._back(); });
       this.hud.panelEl.addEventListener('click', (e) => this._panelClick(e));
       this._setPlates();
@@ -1651,8 +1652,8 @@
     _setPlates() {
       const reg = this.reg;
       this.hud.setPlayers([
-        { name: this.names[0], nick: this.duo ? 'Joueur 1' : 'Ailier · n°7', color: this.colors[0] },
-        { name: this.duo ? this.names[1] : reg.name, nick: this.duo ? 'Joueur 2' : reg.nick, color: this.colors[1] },
+        { name: this.names[0], nick: this.duo ? (this.touch ? 'Moitié gauche' : 'Touche Espace') : 'Ailier · n°7', color: this.colors[0] },
+        { name: this.duo ? this.names[1] : reg.name, nick: this.duo ? (this.touch ? 'Moitié droite' : 'Touche Entrée') : reg.nick, color: this.colors[1] },
       ]);
     }
     _mkVis() {
@@ -1805,7 +1806,7 @@
     }
 
     // ---------------------------------------------------------------- flow
-    _setPhase(p) { this.phase = p; this.phaseT = 0; }
+    _setPhase(p) { this.phase = p; this.phaseT = 0; if (p !== 'matchEnd' && this.hud) this.hud.root.classList.remove('ended'); }
     _select(idx) {
       if (this.duo) { this.formatIdx = idx; this.match = new Rugby.PintMatch(this._format()); this._showLobby(); return; }
       if (idx === this.regIdx && this.phase !== 'lobby') return;
@@ -1851,6 +1852,7 @@
       this.hud.calm = false; this.hud.menu = false;
       this.hud.setRound({ idx: this.match.round, drink: this.match.def, score: this.match.score, belle: this.match.round === 2 });
       this._showReady();
+      if (this.match.round === 2) this._banter('belle', 0.6);
     }
     _countdown() {
       this._setPhase('countdown');
@@ -1912,7 +1914,7 @@
         <div class="pq-vs"><div class="nk">${esc(r.nick)} · ${esc(r.role)}</div><p class="pq-p" style="margin:4px 0 0">${esc(r.bio)}</p>
         ${r.traitName ? `<div><span class="trait">${esc(r.traitName)}</span></div>` : ''}</div>
         <div class="pq-drinks">${this.match.format.map((d, i) => `<div><small>${i === 2 ? 'La belle' : 'Manche ' + (i + 1)}</small><b>${esc(P.DRINKS[d].name)}</b><span>${esc(P.DRINKS[d].vol)}</span></div>`).join('')}</div>
-        <div class="pq-foot"><span>Victoire : <b style="color:var(--gold2)">+${rew} crédits</b>${first ? ' (1re fois ×2)' : ''}</span><span class="pq-go">ESPACE : C'EST PARTI</span></div>`;
+        <div class="pq-foot"><span>Victoire : <b style="color:var(--gold2)">+${rew} crédits</b>${first ? ' (1re fois ×2)' : ''}</span><span class="pq-go">${this.touch ? 'TAPE' : 'ESPACE'} : C'EST PARTI</span></div>`;
       this.hud.panel(html, 'low');
     }
     _showReady() {
@@ -1933,10 +1935,19 @@
         <div class="pq-h gold">${esc(d.name.toUpperCase())} <span style="font-size:.5em;color:var(--muted);-webkit-text-fill-color:var(--muted)">${esc(d.vol)}</span></div>
         <p class="pq-p">${esc(d.tip)}</p>
         ${d.kind === 'shots' ? shotRules : tut ? rules : ''}
-        <div class="pq-foot"><span>${duo ? `J1 <kbd>${this.touch ? 'GAUCHE' : 'ESPACE'}</kbd> · J2 <kbd>${this.touch ? 'DROITE' : 'ENTRÉE'}</kbd>` : `Bois avec <kbd>${esc(k0)}</kbd>`}</span><span class="pq-go">${this.touch ? 'TOUCHE' : 'ESPACE'} : TRINQUER</span></div>`;
+        <div class="pq-foot"><span>${duo ? `J1 <kbd>${this.touch ? 'GAUCHE' : 'ESPACE'}</kbd> · J2 <kbd>${this.touch ? 'DROITE' : 'ENTRÉE'}</kbd>` : `Bois avec <kbd>${esc(k0)}</kbd>`}</span><span class="pq-go">${this.touch ? 'TAPE' : 'ESPACE'} : TRINQUER</span></div>`;
       this.hud.panel(html, tut && d.kind !== 'shots' ? '' : 'low');
     }
+    // the regular's personality between rounds: a line in a speech bubble (delayed a little)
+    _banter(kind, delay) {
+      const b = !this.duo && this.reg.banter && this.reg.banter[kind];
+      if (!b || !b.length) return;
+      const line = b[(Math.random() * b.length) | 0];
+      clearTimeout(this._banterT);
+      this._banterT = setTimeout(() => { if (this.dead) return; this.vis[1].talk = 1; this.talkT = 0; this.hud.bubble(1, line, 'talk', 2.8); }, (delay || 0) * 1000);
+    }
     _showRoundEnd() {
+      this._banter(this.lastWinner === 1 ? 'up' : 'down', 0.9);
       const w = this.lastWinner, n = this._names(), esc = Rugby.PintHUD.esc, sc = this.match.score, duo = this.duo;
       const title = !duo && w === 0 ? 'MANCHE GAGNÉE !' : (esc(n[w]).toUpperCase() + ' PREND LA MANCHE');
       const next = this.PINT.DRINKS[this.match.format[this.match.round + 1]];
@@ -1946,7 +1957,7 @@
         <div class="pq-h ${!duo && w === 1 ? 'red' : 'gold'}">${title}</div>
         <div class="pq-final"><span>${esc(n[0])}</span><b>${sc[0]}</b><i>–</i><b>${sc[1]}</b><span>${esc(n[1])}</span></div>
         ${this._statsHTML(st)}
-        <div class="pq-foot"><span>Ensuite : <b>${esc(next.name)}</b> · ${esc(next.vol)}${this.match.round + 1 === 2 ? ' — la belle !' : ''}</span><span class="pq-go">ESPACE : CONTINUER</span></div>`;
+        <div class="pq-foot"><span>Ensuite : <b>${esc(next.name)}</b> · ${esc(next.vol)}${this.match.round + 1 === 2 ? ' — la belle !' : ''}</span><span class="pq-go">${this.touch ? 'TAPE' : 'ESPACE'} : CONTINUER</span></div>`;
       this.hud.panel(html, 'low');
     }
     _statsHTML(st) {
@@ -1984,6 +1995,7 @@
           <button class="pq-act" data-act="lobby">${duo ? 'FORMATS' : 'LES HABITUÉS'}<kbd>ENTRÉE</kbd></button>
           <button class="pq-act" data-act="quit">QUITTER<kbd>ÉCHAP</kbd></button></div>`;
       this.hud.panel(html, mw === 0 ? 'right' : 'side end');
+      this.hud.root.classList.add('ended');
     }
     _names() { return [this.names[0], this.duo ? this.names[1] : this.reg.name]; }
 
@@ -2016,7 +2028,7 @@
         sim.step(dt, null); sim.drainEvents();
         if (ph === 'roundEnd' && this.phaseT > 7) this._nextRound();
       }
-      if (ph === 'versus' || ph === 'lobby') { this.talkT = (this.talkT || 0) + dt; }
+      this.talkT = (this.talkT || 0) + dt;
       this._chants(dt);
       this.excite = Math.max(0, this.excite - dt * 0.6);
       this.shake *= Math.exp(-7 * dt);
@@ -2036,7 +2048,7 @@
     _headPos(i) {
       const hp = this.drinkers[i].head.getWorldPosition(this.tmp.v1); hp.y += 0.2;
       hp.project(this.camera);
-      if (hp.z > 1) return null;
+      if (hp.z > 1 || Math.abs(hp.x) > 1.08) return null; // off screen: no bubble pinned to the edge over someone else
       return [(hp.x * 0.5 + 0.5) * this.cw, (-hp.y * 0.5 + 0.5) * this.ch];
     }
     _events() {
@@ -2053,7 +2065,7 @@
             break;
           case 'combo': this.hud.call(i, `${COMBO_CALL[ev.tier]} ×${this.PINT.TUNE.comboMul[ev.tier - 1].toFixed(2)}`, 'gold', 1.2); if (ev.tier === 3) this.excite = Math.max(this.excite, 0.7); break;
           case 'perfectstart': this.hud.call(i, 'DÉPART CANON !', 'gold', 1.3); this.hud.judge(i, 'start'); break;
-          case 'falsestart': this.hud.call(i, 'FAUX DÉPART !', 'red', 1.4); this.hud.bubble(i, 'Oups…', 'red', 1); v.shakeT = 0.8; this._snd('error'); break;
+          case 'falsestart': this.hud.call(i, 'FAUX DÉPART !', 'red', 1.4); this.hud.bubble(i, 'Oups…', 'red', 1); v.shakeT = 0.8; this._snd('error'); if (me) this._banter('mock', 1.1); break;
           case 'inspire': this.hud.call(i, 'GRANDE INSPIRATION', 'blue', 1.3); v.inhale = 1; break;
           case 'bubblewarn': v.bubble = { warn: ev.open - this.PINT.TUNE.bubbleWarn, open: ev.open, close: ev.close }; if (me || this.duo) this.hud.call(i, 'ATTENTION, BULLE !', 'ivory', 0.9); break;
           case 'glouglou':
@@ -2204,6 +2216,7 @@
         v.tilt = damp(v.tilt, Math.max(T.tilt, v.drink > 0.3 ? tilt * 0.8 : 0), shots ? 12 : 8, dt);
         for (const k of ['slump']) v[k] = damp(v[k], T[k], 3, dt);
         for (const k of ['arms', 'face', 'point', 'pump', 'hop', 'cam', 'smile']) v[k] = damp(v[k], T[k], 5, dt);
+        if (i === 1 && !this.duo && (ph === 'roundEnd' || ph === 'ready') && this.talkT < 2.4) T.talk = 1; // banter
         for (const k of ['mouth', 'squint', 'glou', 'talk']) v[k] = damp(v[k], T[k], 12, dt);
         for (const k of ['chest', 'shake', 'nod', 'back']) v[k] = damp(v[k], T[k], 8, dt);
         v.look = damp(v.look, T.look, 4, dt);
@@ -2414,7 +2427,7 @@
         const panelSide = ph === 'matchEnd' && wideUI ? (w === 0 ? 1 : -1) : 0;
         const target = hp.clone().addScaledVector(f, fin ? 2.3 : 2.0).addScaledVector(rt, orbit - panelSide * 0.15).add(V(0, ph === 'roundEnd' ? 0.05 : -0.02, 0));
         pos = base.clone().lerp(target, k);
-        look = baseLook.clone().lerp(hp.clone().addScaledVector(rt, panelSide * 0.55).add(V(0, ph === 'roundEnd' ? -0.32 : -0.12, 0)), k);
+        look = baseLook.clone().lerp(hp.clone().addScaledVector(rt, panelSide * 0.55).add(V(0, ph === 'roundEnd' ? -0.32 : portrait ? -0.62 : -0.12, 0)), k);
         fov = ph === 'finish' ? 1 - 0.1 * k : 1;
         focus = 0.5 * k;
       }

@@ -61,7 +61,7 @@
 .pr-art { position: relative; display: block; aspect-ratio: 3 / 3.3; overflow: hidden;
   background: radial-gradient(80% 70% at 50% 20%, color-mix(in srgb, var(--rc) 55%, #F4EFE6 8%), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--rc) 40%, #0A0E1A), #0A0E1A); }
 .pr-art::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 18px, rgba(255, 255, 255, .03) 18px 19px); }
-.pub-pic { position: absolute; left: 50%; top: 0; width: 165%; transform: translateX(-50%); opacity: 0; transition: opacity .5s; pointer-events: none; }
+.pub-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; opacity: 0; transition: opacity .5s; pointer-events: none; }
 .pub-pic.ready { opacity: 1; }
 .pub-pic.none, .pub-pic:not([src]) { display: none; }
 .pr-fade { position: absolute; inset: auto 0 0 0; height: 45%; background: linear-gradient(180deg, transparent, rgba(10, 14, 26, .92)); }
@@ -77,7 +77,7 @@
 .pub-reg.locked .pr-info { opacity: .5; }
 .pub-reg.nope { animation: pubNope .35s; }
 .pr-info { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px 11px; margin-top: -22px; }
-.pr-name { font: 800 17px/1 var(--brand); letter-spacing: -.02em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-name { font: 800 16px/1.25 var(--brand); letter-spacing: -.03em; padding-top: 1px; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pr-nick { font: 600 12px/1.2 var(--body); color: var(--pg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pr-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 5px; min-height: 12px; }
 .pr-stars { font-size: 11px; letter-spacing: 1px; color: var(--pg); }
@@ -96,7 +96,6 @@
 .pd-art { position: relative; overflow: hidden; min-height: 260px;
   background: radial-gradient(70% 60% at 50% 25%, color-mix(in srgb, var(--rc) 60%, #F4EFE6 10%), transparent 72%), linear-gradient(180deg, color-mix(in srgb, var(--rc) 35%, #0A0E1A), #0A0E1A); }
 .pd-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 60%, rgba(12, 18, 32, .9)), linear-gradient(180deg, transparent 70%, rgba(12, 18, 32, .6)); }
-.pd-art .pub-pic { width: 175%; top: -2%; }
 .pd-copy { padding: 20px 20px 18px 8px; display: flex; flex-direction: column; gap: 6px; }
 .pd-name { margin: 2px 0 0; font: 900 clamp(28px, 3.6vw, 42px)/.95 var(--brand); letter-spacing: -.03em; text-transform: uppercase; transform: skewX(-6deg); transform-origin: left; }
 .pd-nick { font: 700 14px var(--body); color: var(--pg2); }
@@ -143,7 +142,6 @@
 .pub-duo-p { position: relative; display: flex; flex-direction: column; }
 .pub-duo-p .pd-art { flex: 1; min-height: 280px; }
 .pub-duo-p .pd-art::after { background: linear-gradient(180deg, transparent 55%, rgba(12, 18, 32, .95)); }
-.pub-duo-p .pd-art .pub-pic { width: 150%; }
 .pdp-copy { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .pdp-copy small { font: 900 13px var(--brand); padding: 4px 7px 3px; border-radius: 7px; color: #fff; background: var(--rc); }
 .pdp-copy b { font: 800 18px/1 var(--brand); text-transform: uppercase; letter-spacing: -.02em; }
@@ -202,7 +200,7 @@
   .pub-ladder { gap: 8px; }
   .pub-reg { border-radius: 14px; }
   .pr-info { padding: 7px 8px 9px; margin-top: -18px; }
-  .pr-name { font-size: 13px; } .pub-reg.boss .pr-name { font-size: 14px; }
+  .pr-name { font-size: 12.5px; line-height: 1.12; white-space: normal; overflow-wrap: anywhere; } .pub-reg.boss .pr-name { font-size: 13px; }
   .pr-nick { font-size: 10.5px; }
   .pr-stars { font-size: 8.5px; letter-spacing: 0; }
   .pr-rank { width: 20px; height: 20px; font-size: 10px; left: 6px; top: 6px; border-radius: 7px; }

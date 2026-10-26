@@ -368,6 +368,18 @@
     '}',
   ].join('\n');
 
+  const QKEY = 'rugby7.gfx.quality';
+  // phones and small tablets: coarse pointer and a small screen (or ?low / ?high to force it)
+  function isPhoneClass() {
+    try {
+      if (/[?&]low\b/.test(root.location.search)) return true;
+      if (/[?&]high\b/.test(root.location.search)) return false;
+      const coarse = root.matchMedia && root.matchMedia('(pointer: coarse)').matches;
+      const small = Math.min(root.screen.width, root.screen.height) < 820;
+      return !!(coarse && small) || Math.min(root.innerWidth, root.innerHeight) < 420;
+    } catch (e) { return false; }
+  }
+
   function supported() {
     if (!THREE) return false;
     try { if (/[?&]2d\b/.test(root.location.search)) return false; } catch (e) { /* ignore */ }
@@ -427,7 +439,12 @@
       this.buildBall();
       this.buildMarkers();
       this.buildParticles();
+      this.buildRain();
+      this.buildWalkout();
       this.buildPost();
+      // phones / small screens start on the light settings (see setOptions)
+      this.autoLow = isPhoneClass();
+      if (this.autoLow) this.setOptions({ quality: 'low' });
       this.resize();
       this.setTimeOfDay('day');
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { this.fontGen++; this.pitchKey = ''; this.drawAds(); this.screenKey = ''; });
@@ -442,23 +459,45 @@
       return new Fallback(canvas);
     }
 
-    // player-facing options: camera preset and graphics quality ('low' = no post-processing, no shadows)
+    // player-facing options: camera preset and graphics quality.
+    // 'low' = light athlete mesh (no hair shells), small hard shadow map, no post-processing, fewer crowd cards, capped pixel ratio.
+    // On phones the saved default ('high') is ignored until the player picks a quality in Settings ('auto' = device default).
     setOptions(o = {}) {
       if (o.camera) this.camMode = o.camera;
-      if (o.quality && o.quality !== this.quality) {
-        this.quality = o.quality;
-        const low = o.quality === 'low';
-        this.gl.shadowMap.enabled = !low;
-        this.sun.castShadow = !low;
-        this.scene.traverse((m) => { if (m.material) { const ms = Array.isArray(m.material) ? m.material : [m.material]; for (const x of ms) x.needsUpdate = true; } });
-        this.resize();
+      if (o.quality) {
+        let q = o.quality === 'auto' ? (this.autoLow ? 'low' : 'high') : o.quality;
+        if (this.autoLow && o.quality !== 'auto') {
+          if (!this.qualityAsked) { this.qualityAsked = true; let st = null; try { st = localStorage.getItem(QKEY); } catch (e) { /* ignore */ } q = st || 'low'; }
+          else { try { localStorage.setItem(QKEY, q); } catch (e) { /* ignore */ } }
+        }
+        this.applyQuality(q);
       }
+    }
+    applyQuality(q) {
+      if (q === this.quality && this.qualityApplied) return;
+      this.quality = q; this.qualityApplied = true;
+      const low = q === 'low';
+      this.gl.shadowMap.type = low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+      const ms = low ? 1024 : 2048;
+      if (this.sun.shadow.mapSize.x !== ms) { this.sun.shadow.mapSize.set(ms, ms); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
+      // athletes: decimated mesh without hair shells
+      if (this.athletes && R.Athlete.setLod) for (const r of this.rigs) if (r.ath) R.Athlete.setLod(r.ath, low);
+      // crowd: the instance order is shuffled at build time, so a prefix is an even sample of the stands
+      if (this.crowd) this.crowd.count = low ? Math.round(this.crowdN * 0.45) : this.crowdN;
+      if (this.flags) { this.flags.count = low ? 16 : this.flagN; this.flagPoles.count = this.flags.count; }
+      if (this.rain) { this.rain.geometry.setDrawRange(0, (low ? this.rainN * 0.4 : this.rainN) * 6); this.splash.count = low ? 160 : this.splashN; }
+      for (const sh of this.shafts || []) sh.userData.low = low;
+      for (const m of this.people || []) m.castShadow = !low;
+      this.scene.traverse((m) => { if (m.material) { const ms2 = Array.isArray(m.material) ? m.material : [m.material]; for (const x of ms2) x.needsUpdate = true; } });
+      this.resize();
     }
     usePost() { return !!this.post && this.quality !== 'low'; }
 
     resize() {
       const low = this.quality === 'low';
-      const dpr = Math.min(low ? 1 : this.post ? 1.5 : 2, root.devicePixelRatio || 1);
+      let dpr = Math.min(low ? 1.5 : this.post ? 1.5 : 2, root.devicePixelRatio || 1);
+      // low: cap the drawing buffer near 0.9 MP (a phone at dpr 3 would otherwise shade 3-4 MP per frame)
+      if (low) dpr = Math.max(0.75, Math.min(dpr, Math.sqrt(900000 / Math.max(1, root.innerWidth * root.innerHeight))));
       this.dpr = dpr;
       this.w = root.innerWidth; this.h = root.innerHeight;
       this.gl.setPixelRatio(dpr);
@@ -574,42 +613,83 @@
         },
       }[tod];
       if (!P) return;
-      this.tod = tod;
+      this.tod = tod; this.todP = P;
+      this.applyAtmos(true);
+    }
+
+    // rain intensity 0..1 from the game: game.wetK, else game.weather = {kind, wet, intensity}, else the old game.wet / 'rain'
+    weatherOf(g) {
+      if (!g) return 0;
+      if (typeof g.wetK === 'number') return clamp(g.wetK, 0, 1);
+      const w = g.weather;
+      if (w && typeof w === 'object') return clamp(w.intensity != null ? +w.intensity || 0 : w.wet || w.kind === 'rain' ? 1 : 0, 0, 1);
+      return g.wet || w === 'rain' ? 1 : 0;
+    }
+
+    // time of day blended with the weather (w = rain 0..1): overcast sky, low soft sun, mist, cooler grade
+    applyAtmos(regenEnv) {
+      const P = this.todP; if (!P) return;
+      const w = this.wetK || 0, tod = this.tod, night = tod === 'night', dusk = tod === 'dusk';
+      const mixC = (c, css, k) => c.lerp(lin(css), k);
       const U = this.skyU;
-      setLin(U.uTop.value, P.top); setLin(U.uHor.value, P.hor); setLin(U.uGround.value, P.ground);
-      U.uSunCol.value.setRGB(...P.sunCol); U.uCloud.value = P.cloud; setLin(U.uCloudCol.value, P.cloudCol); setLin(U.uCloudShade.value, P.cloudShade);
-      U.uStars.value = P.stars; U.uSunDisc.value = P.disc;
-      this.sunOffset.set(...P.sunOff); U.uSunDir.value.copy(this.sunOffset).normalize();
-      setLin(this.sun.color, P.sun[0]); this.sun.intensity = P.sun[1];
-      setLin(this.fill.color, P.fill[0]); this.fill.intensity = P.fill[1]; this.fillOffset.set(...P.fillOff);
-      setLin(this.hemi.color, P.hemi[0]); setLin(this.hemi.groundColor, P.hemi[1]); this.hemi.intensity = P.hemi[2];
-      setLin(this.scene.fog.color, P.fog); this.scene.fog.near = P.fogN; this.scene.fog.far = P.fogF;
-      this.gl.toneMappingExposure = P.exp;
+      setLin(U.uTop.value, P.top); mixC(U.uTop.value, night ? '#05070c' : dusk ? '#2a2c36' : '#56606e', w * 0.9);
+      setLin(U.uHor.value, P.hor); mixC(U.uHor.value, night ? '#141a26' : dusk ? '#4e4a52' : '#8e97a3', w * 0.9);
+      setLin(U.uGround.value, P.ground);
+      U.uSunCol.value.setRGB(...P.sunCol).multiplyScalar(1 - 0.85 * w);
+      U.uCloud.value = lerp(P.cloud, 1.0, w);
+      setLin(U.uCloudCol.value, P.cloudCol); mixC(U.uCloudCol.value, night ? '#1a202c' : dusk ? '#6a6670' : '#a3abb6', w);
+      setLin(U.uCloudShade.value, P.cloudShade); mixC(U.uCloudShade.value, night ? '#07090e' : dusk ? '#2c2a32' : '#4a525d', w);
+      U.uStars.value = P.stars * (1 - w); U.uSunDisc.value = P.disc * (1 - w);
+      // the sun sits lower and softer under cloud (at night the "sun" is the floodlight rig: barely changes)
+      this.sunOffset.set(...P.sunOff);
+      if (!night) this.sunOffset.y *= 1 - 0.38 * w;
+      U.uSunDir.value.copy(this.sunOffset).normalize();
+      setLin(this.sun.color, P.sun[0]); if (!night) mixC(this.sun.color, '#dfe6f0', w * 0.7);
+      this.sun.intensity = P.sun[1] * (1 - (night ? 0.12 : 0.5) * w);
+      this.sun.shadow.radius = 2 + w * 3;
+      setLin(this.fill.color, P.fill[0]); this.fill.intensity = P.fill[1] * (1 + 0.25 * w); this.fillOffset.set(...P.fillOff);
+      setLin(this.hemi.color, P.hemi[0]); mixC(this.hemi.color, '#c4ccd8', w * 0.6);
+      setLin(this.hemi.groundColor, P.hemi[1]); this.hemi.intensity = P.hemi[2] * (1 + 0.6 * w);
+      setLin(this.scene.fog.color, P.fog); mixC(this.scene.fog.color, night ? '#1a2130' : dusk ? '#4a4852' : '#8a939e', w * 0.85);
+      this.scene.fog.near = P.fogN * (1 - 0.88 * w); this.scene.fog.far = P.fogF * (1 - 0.62 * w);
+      this.gl.toneMappingExposure = P.exp * (1 - (night ? 0 : 0.06) * w);
       this.rimU.value.setRGB(...P.rim);
-      this.envIntensity = P.env;
-      // floodlights: lamp heads, halos, flares and light shafts
-      if (this.lampMat) this.lampMat.color.setScalar(P.lamps);
+      this.envIntensity = P.env * (1 + 0.35 * w);
+      // floodlights: lamp heads, halos, flares and light shafts (rain makes the halos bigger and the shafts visible by day)
+      if (this.lampMat) this.lampMat.color.setScalar(P.lamps * (1 + w * 0.5));
       if (this.roofLampMat) this.roofLampMat.color.setScalar(Math.max(1, P.lamps * 0.7));
-      for (const gl of this.floodGlows || []) { gl.material.opacity = P.glow; gl.visible = P.glow > 0; }
-      for (const sh of this.shafts || []) { sh.material.uniforms.uOp.value = P.shafts; sh.visible = P.shafts > 0; }
-      if (this.crowdU) this.crowdU.uLight.value.setRGB(...P.crowd);
+      const glow = Math.min(1, P.glow + w * (night ? 0.2 : 0.45));
+      for (const gl of this.floodGlows || []) { gl.material.opacity = glow; gl.visible = glow > 0; }
+      const shafts = P.shafts + w * (night ? 0.07 : 0.03);
+      for (const sh of this.shafts || []) { sh.material.uniforms.uOp.value = shafts; sh.visible = shafts > 0 && this.quality !== 'low'; }
+      if (this.crowdU) this.crowdU.uLight.value.setRGB(...P.crowd).multiplyScalar(1 - 0.18 * w);
       if (this.ledMat) this.ledMat.color.setScalar(P.led);
       if (this.screenMat) this.screenMat.color.setScalar(P.led * 0.9);
-      if (this.vipMat) this.vipMat.color.setScalar(tod === 'day' ? 0.6 : tod === 'dusk' ? 1.4 : 2.2);
-      this.envLamps.visible = tod !== 'day';
-      setLin(this.envStand.material.color, tod === 'day' ? '#4a505c' : tod === 'dusk' ? '#2a2630' : '#10131a');
-      setLin(this.envPitch.material.color, tod === 'night' ? '#1c3a1a' : '#2f5a28');
-      if (this.post) {
-        this.post.bloom.strength = P.bloom[0]; this.post.bloom.threshold = P.bloom[1];
-        const gu = this.post.grade.uniforms, G = P.grade;
-        gu.uSat.value = G.sat; gu.uCon.value = G.con; gu.uVig.value = G.vig; gu.uLow.value.set(...G.low); gu.uHigh.value.set(...G.high);
+      if (this.vipMat) this.vipMat.color.setScalar(tod === 'day' ? 0.6 + w * 0.5 : dusk ? 1.4 : 2.2);
+      if (this.pitchU) this.pitchU.uWet.value = w;
+      if (this.rainU) {
+        // streak colour: lit by the sky by day, by the floodlights at night
+        setLin(this.rainU.uColor.value, night ? '#cfd9ee' : dusk ? '#d8d2d0' : '#e4e9f0');
+        this.rainU.uOp.value = (night ? 0.42 : dusk ? 0.36 : 0.3) * w;
       }
-      // regenerate the reflection environment
-      const old = this.envRT;
-      this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 200);
-      this.scene.environment = this.envRT.texture;
-      if (old) old.dispose();
-      this.scene.traverse((m) => { if (m.material && m.material.isMeshStandardMaterial) m.material.envMapIntensity = (m.material.userData.envK || 1) * this.envIntensity; });
+      this.envLamps.visible = tod !== 'day' || w > 0.3;
+      setLin(this.envStand.material.color, tod === 'day' ? '#4a505c' : dusk ? '#2a2630' : '#10131a');
+      setLin(this.envPitch.material.color, night ? '#1c3a1a' : '#2f5a28');
+      if (this.post) {
+        this.post.bloom.strength = P.bloom[0] * (1 + 0.35 * w); this.post.bloom.threshold = P.bloom[1] - 0.06 * w;
+        const gu = this.post.grade.uniforms, G = P.grade;
+        gu.uSat.value = G.sat * (1 - 0.16 * w); gu.uCon.value = G.con * (1 - 0.03 * w); gu.uVig.value = G.vig + 0.06 * w;
+        gu.uLow.value.set(...G.low).lerp(this._v.set(0.93, 0.98, 1.08), w * 0.6); gu.uHigh.value.set(...G.high).lerp(this._v.set(0.98, 1.0, 1.03), w * 0.6);
+      }
+      // regenerate the reflection environment (only when the light really changed)
+      if (regenEnv) {
+        const old = this.envRT;
+        this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 200);
+        this.scene.environment = this.envRT.texture;
+        if (old) old.dispose();
+        this.envWet = w;
+      }
+      this.scene.traverse((m) => { if (m.material && m.material.isMeshStandardMaterial) m.material.envMapIntensity = (m.material.userData.envK || 1) * this.envIntensity * (m.material.userData.wetEnv ? 1 + w * m.material.userData.wetEnv : 1); });
     }
 
     buildGround() {
@@ -643,14 +723,14 @@
         ctx.putImageData(im, 0, 0);
       }, true);
       det.wrapS = det.wrapT = THREE.RepeatWrapping; det.anisotropy = this.maxAniso;
-      this.pitchU = { uDetail: { value: det }, uMow: { value: 0.11 } };
+      this.pitchU = { uDetail: { value: det }, uMow: { value: 0.11 }, uWet: { value: 0 } };
       const pm = std({ map: this.pitchTex, roughness: 0.88 });
-      pm.userData.envK = 0.6;
+      pm.userData.envK = 0.6; pm.userData.wetEnv = 1.6;
       pm.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.pitchU);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;\nuniform sampler2D uDetail;\nuniform float uMow;')
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;\nuniform sampler2D uDetail;\nuniform float uMow, uWet;')
           .replace('#include <map_fragment>', [
             'vec4 texelColor = mapTexelToLinear(texture2D(map, vUv));',
             'float lineK = smoothstep(0.35, 0.7, min(texelColor.r, min(texelColor.g, texelColor.b)));',
@@ -667,8 +747,12 @@
             'vec3 grass = texelColor.rgb * grain * patchK * mow * clump;',
             'grass *= mix(vec3(1.0), vec3(1.06, 1.03, 0.85), smoothstep(0.55, 0.85, dB.b) * 0.5);',
             'diffuseColor.rgb *= mix(grass, texelColor.rgb * (0.9 + 0.1 * dA.r), lineK);',
+            // rain: darker, glossier turf with standing water in the low patches
+            'float puddle = uWet * smoothstep(0.62, 0.86, dB.g) * (1.0 - lineK * 0.6);',
+            'diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.72, 0.68), uWet) * (1.0 - 0.18 * puddle);',
           ].join('\n'))
-          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness - lineK * 0.15 + (dA.r - 0.5) * 0.1;');
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness - lineK * 0.15 + (dA.r - 0.5) * 0.1, 0.6 - 0.22 * puddle + (dA.r - 0.5) * 0.12, uWet);')
+          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= mix(1.0, 0.35, uWet);\nreflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * (1.0 + uWet * 0.7 + puddle * 1.2), vec3(0.22));');
       };
       pm.customProgramCacheKey = () => 'rugby-pitch';
       const pitch = new THREE.Mesh(new THREE.PlaneGeometry(this.PX1 - this.PX0, this.PY1 - this.PY0), pm);
@@ -825,84 +909,166 @@
     }
 
     buildStadium() {
-      const S = this.scene, M = new Merger(), rand = rng(1234);
+      const S = this.scene, M = new Merger(), P = new Merger(), rand = rng(1234);
       const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
       const mat4 = (x, y, z, ry = 0, rx = 0, rz = 0) => new THREE.Matrix4().compose(v3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), v3(1, 1, 1));
       const box = (key, w, h, d, m, color) => M.add(key, new THREE.BoxGeometry(w, h, d), m, color);
       const quad = (key, w, h, m, color) => M.add(key, new THREE.PlaneGeometry(w, h), m, color);
+      const hquad = (key, w, d, m, color) => M.add(key, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m, color);
+      // a beam between two points (local frame of m): a thin box stretched and turned onto the segment
+      const beam = (key, m, a, b, t, color) => {
+        const d = b.clone().sub(a), L = d.length();
+        const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), d.normalize());
+        const mm = new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, v3(1, 1, 1));
+        M.add(key, new THREE.BoxGeometry(t, L, t), m.clone().multiply(mm), color);
+      };
       const spots = [];
-      // stepped terrace: treads carry the seat texture, risers are concrete
-      const terrace = (base, len, rows, rise, run, y0, z0) => {
+      // stepped terrace: treads carry the seat texture, risers are concrete; aisles with steps and handrails every 16 m,
+      // vomitories (tunnel openings into the concourse) cut into the rows
+      const terrace = (base, len, rows, rise, run, y0, z0, opt = {}) => {
+        const aisles = [];
+        for (let x = -len / 2 + 8; x < len / 2 - 2; x += 16) aisles.push(x);
+        const voms = opt.vom || [], vr0 = opt.vr0 || 3, vr1 = opt.vr1 || 7, vw = 3.4;
+        const seatTint = opt.tint || '#ffffff';
         for (let r = 0; r < rows; r++) {
           const y = y0 + r * rise, z = z0 - r * run;
-          const tg = new THREE.PlaneGeometry(len, run).rotateX(-Math.PI / 2);
-          const uv = tg.attributes.uv;
-          for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len / 0.72);
-          M.add('seats', tg, base.clone().multiply(mat4(0, y, z - run / 2)));
-          quad('mat', len, rise, base.clone().multiply(mat4(0, y - rise / 2, z)), r % 2 ? '#3a404c' : '#434a57');
+          const cut = r >= vr0 && r < vr1 ? voms : [];
+          // tread and riser, split around the vomitory openings
+          let xa = -len / 2;
+          const segs = [];
+          for (const vx of cut.concat([len / 2 + vw / 2])) { const xb = vx - vw / 2; if (xb > xa + 0.01) segs.push([xa, xb]); xa = vx + vw / 2; }
+          for (const [a, b] of segs) {
+            const w = b - a, cx = (a + b) / 2;
+            const tg = new THREE.PlaneGeometry(w, run).rotateX(-Math.PI / 2);
+            const uv = tg.attributes.uv;
+            for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) * w + a) / 0.72);
+            M.add('seats', tg, base.clone().multiply(mat4(cx, y, z - run / 2)), seatTint);
+            quad('mat', w, rise, base.clone().multiply(mat4(cx, y - rise / 2, z)), r % 2 ? '#3a404c' : '#434a57');
+          }
           for (let x = -len / 2 + 0.45; x < len / 2 - 0.4; x += 0.72) {
-            if (Math.abs(((x + len / 2) % 16) - 8) < 0.7) continue; // aisles
+            if (aisles.some((ax) => Math.abs(x - ax) < 0.75)) continue;
+            if (cut.some((vx) => Math.abs(x - vx) < vw / 2 + 0.3)) continue;
+            if (opt.skip && opt.skip(x, r)) continue;
             if (rand() < 0.07) continue; // a few empty seats
             const p = v3(x + (rand() - 0.5) * 0.12, y, z - run * 0.62).applyMatrix4(base);
-            spots.push({ p, rot: base });
+            spots.push({ p, rot: base, row: r });
           }
         }
+        // aisle stairs: two concrete steps per row, a handrail down the middle
+        for (const ax of aisles) {
+          if (voms.some((vx) => Math.abs(vx - ax) < 3)) continue;
+          for (let r = 0; r < rows; r++) {
+            const y = y0 + r * rise, z = z0 - r * run;
+            hquad('mat', 1.25, run * 0.5, base.clone().multiply(mat4(ax, y + 0.005, z - run * 0.25)), '#7d838f');
+            box('mat', 1.25, rise * 0.5, run * 0.5, base.clone().multiply(mat4(ax, y + rise * 0.25, z - run * 0.75)), '#8a909c');
+          }
+          const a = v3(ax, y0 + 0.95, z0 - run * 0.5), b = v3(ax, y0 + (rows - 1) * rise + 0.95, z0 - (rows - 0.5) * run);
+          beam('metal', base, a, b, 0.05, '#c3c8d2');
+          for (let r = 0; r < rows; r += 4) { const y = y0 + r * rise, z = z0 - (r + 0.5) * run; box('metal', 0.05, 0.95, 0.05, base.clone().multiply(mat4(ax, y + 0.48, z)), '#9aa0ab'); }
+        }
+        // vomitories: side walls, dark passage, a rail across the top
+        for (const vx of voms) {
+          const yb = y0 + vr0 * rise, yt = y0 + vr1 * rise, zf = z0 - vr0 * run, zb = z0 - vr1 * run, dep = zf - zb;
+          hquad('mat', vw, dep, base.clone().multiply(mat4(vx, yb - rise + 0.01, (zf + zb) / 2)), '#2a2e36');
+          for (const s of [-1, 1]) box('mat', 0.3, yt - yb + rise + 0.5, dep, base.clone().multiply(mat4(vx + s * (vw / 2 + 0.15), (yb + yt) / 2 - rise / 2 + 0.25, (zf + zb) / 2)), '#4d5463');
+          quad('mat', vw, yt - yb + rise, base.clone().multiply(mat4(vx, (yb + yt) / 2 - rise / 2, zb + 0.02)), '#06080c');
+          box('metal', vw + 0.6, 0.06, 0.06, base.clone().multiply(mat4(vx, yt + 0.95, zb + 0.1)), '#c3c8d2');
+          box('mat', vw + 0.6, 0.5, 0.25, base.clone().multiply(mat4(vx, yt + 0.25, zb + 0.1)), '#E8B64C');
+        }
         const top = y0 + rows * rise, back = z0 - rows * run;
-        // underside / back of the tier
         box('mat', len, top, 0.4, base.clone().multiply(mat4(0, top / 2, back - 0.2)), '#2a2e37');
         return { top, back };
       };
       const standBase = (cx, cz, rotY) => mat4(cx, 0, cz, rotY);
+      // roof: sloped sheet, cantilever ribs, a lattice truss along the front edge carrying a row of lamp housings
+      this.roofLamps = [];
       const roof = (base, len, y, zFront, zBack, lights) => {
-        const depth = zFront - zBack, zc = (zFront + zBack) / 2;
-        box('mat', len + 6, 0.5, depth, base.clone().multiply(mat4(0, y, zc, 0, -0.07)), '#1c2029');
-        // truss girders under the roof
-        for (let x = -len / 2; x <= len / 2 + 0.1; x += len / 10) {
-          box('metal', 0.35, 2.2, depth, base.clone().multiply(mat4(x, y - 1.2, zc, 0, -0.07)), '#323844');
-          box('metal', 0.5, y, 0.5, base.clone().multiply(mat4(x, y / 2, zBack + 0.5)), '#2a2f3a');
+        const depth = zFront - zBack, zc = (zFront + zBack) / 2, slope = -0.07;
+        box('mat', len + 6, 0.4, depth, base.clone().multiply(mat4(0, y + 0.3, zc, 0, slope)), '#1c2029');
+        // underside soffit (lighter, catches the floodlight spill)
+        box('mat', len + 5.6, 0.08, depth - 0.6, base.clone().multiply(mat4(0, y - 0.05, zc, 0, slope)), '#3b414d');
+        const half = len / 2 + 2.6, yb = y - 2.6, zt = zFront - 0.9;
+        // front truss: top and bottom chords, verticals and alternating diagonals
+        box('metal', half * 2, 0.32, 0.32, base.clone().multiply(mat4(0, y - 0.15, zt)), '#4a5160');
+        box('metal', half * 2, 0.32, 0.32, base.clone().multiply(mat4(0, yb, zt)), '#4a5160');
+        const step = 3.2;
+        for (let x = -half, i = 0; x < half - 0.1; x += step, i++) {
+          box('metal', 0.18, y - yb, 0.18, base.clone().multiply(mat4(x, (y + yb) / 2 - 0.08, zt)), '#3d4452');
+          const a = v3(x, i % 2 ? yb : y - 0.15, zt), b = v3(Math.min(half, x + step), i % 2 ? y - 0.15 : yb, zt);
+          beam('metal', base, a, b, 0.14, '#3d4452');
         }
-        box('metal', len + 6, 0.3, 0.3, base.clone().multiply(mat4(0, y - 2.2, zFront - 1)), '#323844');
-        if (lights) M.add('roofLamp', new THREE.PlaneGeometry(len, 0.35).rotateX(Math.PI / 2), base.clone().multiply(mat4(0, y - 0.45, zFront - 1.6)));
+        // cantilever ribs back to the columns, with tie rods
+        for (let x = -len / 2; x <= len / 2 + 0.1; x += len / 12) {
+          box('metal', 0.35, 1.2, depth, base.clone().multiply(mat4(x, y - 0.7, zc, 0, slope)), '#323844');
+          box('metal', 0.55, y + 1.2, 0.55, base.clone().multiply(mat4(x, (y + 1.2) / 2, zBack + 0.5)), '#2a2f3a');
+          beam('metal', base, v3(x, y + 1.2, zBack + 0.5), v3(x, y + 0.4, zFront - 0.5), 0.08, '#5a6170');
+        }
+        if (lights) {
+          for (let x = -len / 2 + 2; x < len / 2 - 1; x += 4.2) {
+            const m = base.clone().multiply(mat4(x, yb - 0.55, zt + 0.25, 0, 0.55));
+            box('metal', 1.3, 0.7, 0.55, m.clone().multiply(mat4(0, 0, -0.2)), '#20242c');
+            M.add('roofLamp', new THREE.PlaneGeometry(1.15, 0.55).rotateX(Math.PI / 2 - 0.0), m.clone().multiply(mat4(0, -0.36, -0.2)));
+            this.roofLamps.push(v3(0, -0.6, 0).applyMatrix4(m));
+          }
+        }
         return depth;
       };
-      // ---- main stand (far side): lower tier, hospitality boxes, upper tier, roof with LED fascia ----
+      // ---- main stand (far side): players' tunnel, lower tier, hospitality boxes, upper tier, roof with LED fascia ----
+      this.fasciaMs = [];
       {
         const base = standBase(60, -8.6, 0), len = 152;
-        const t1 = terrace(base, len, 13, 0.42, 0.85, 1.4, 0);
+        const t1 = terrace(base, len, 13, 0.42, 0.85, 1.4, 0, { vom: [-44, -22, 22, 44], vr0: 4, vr1: 9, skip: (x, r) => Math.abs(x) < 4.2 && r < 6, tint: '#e9ecf4' });
         box('mat', len, 1.7, 0.35, base.clone().multiply(mat4(0, 0.85, 0.2)), '#11182a');
-        // hospitality level: glass boxes
+        // the players' tunnel: a block in front of the lower tier, dark mouth, gold trim
+        box('mat', 7.2, 4.2, 3.0, base.clone().multiply(mat4(0, 2.1, 1.55)), '#1a2131');
+        box('mat', 7.4, 0.35, 3.2, base.clone().multiply(mat4(0, 4.3, 1.6)), '#E8B64C');
+        quad('mat', 4.6, 3.1, base.clone().multiply(mat4(0, 1.55, 3.06)), '#030406');
+        for (const s of [-1, 1]) box('mat', 0.4, 3.3, 0.2, base.clone().multiply(mat4(s * 2.5, 1.65, 3.1)), '#E8B64C');
+        this.tunnelMouth = v3(60, 0, -8.6 + 3.06);
+        // hospitality level: glass boxes, an LED ribbon on the balcony
         const vipY = t1.top + 1.6;
         const vg = new THREE.PlaneGeometry(len, 2.6), vuv = vg.attributes.uv;
         for (let i = 0; i < vuv.count; i++) vuv.setX(i, vuv.getX(i) * len / 8);
         M.add('vip', vg, base.clone().multiply(mat4(0, vipY, t1.back - 0.6)));
         box('mat', len, 0.5, 1.4, base.clone().multiply(mat4(0, t1.top + 0.2, t1.back - 0.5)), '#d8dbe2');
         box('mat', len, 0.4, 1.4, base.clone().multiply(mat4(0, vipY + 1.5, t1.back - 0.5)), '#d8dbe2');
-        const t2 = terrace(base, len, 15, 0.56, 0.85, vipY + 1.9, t1.back - 1.3);
+        this.fasciaMs.push([len, 0.75, mat4(0, t1.top - 0.2, t1.back + 0.2).premultiply(base)]);
+        const t2 = terrace(base, len, 15, 0.56, 0.85, vipY + 1.9, t1.back - 1.3, { vom: [-33, 0, 33], vr0: 2, vr1: 6, tint: '#e9ecf4' });
         box('mat', len, t2.top + 3, 0.6, base.clone().multiply(mat4(0, (t2.top + 3) / 2, t2.back - 0.5)), '#20252f');
         const ry = t2.top + 6;
         roof(base, len, ry, 3, t2.back - 1, true);
-        this.fasciaM = mat4(0, ry - 0.4, 3.05).premultiply(base);
+        this.fasciaMs.push([len + 6, 1.6, mat4(0, ry + 0.1, 3.05).premultiply(base)]);
         this.mainRoofY = ry;
       }
-      // ---- near stand (behind the gantry camera): low, single tier ----
-      { const base = standBase(60, 78.6, Math.PI), len = 152; terrace(base, len, 10, 0.42, 0.85, 1.4, 0); box('mat', len, 1.7, 0.35, base.clone().multiply(mat4(0, 0.85, 0.2)), '#11182a'); }
+      // ---- near stand (behind the gantry camera): low, single tier, a small roof ----
+      {
+        const base = standBase(60, 78.6, Math.PI), len = 152;
+        const t = terrace(base, len, 10, 0.42, 0.85, 1.4, 0, { vom: [-36, 0, 36], vr0: 3, vr1: 7, tint: '#e9ecf4' });
+        box('mat', len, 1.7, 0.35, base.clone().multiply(mat4(0, 0.85, 0.2)), '#11182a');
+        box('mat', len, t.top + 2.5, 0.6, base.clone().multiply(mat4(0, (t.top + 2.5) / 2, t.back - 0.3)), '#20252f');
+        roof(base, len, t.top + 5.2, 1.5, t.back - 0.6, true);
+      }
       // ---- end stands with roofs and big screens ----
       this.screens = [];
       for (const [cx, rot] of [[-12.6, Math.PI / 2], [132.6, -Math.PI / 2]]) {
         const base = standBase(cx, 35, rot), len = 94;
-        const t = terrace(base, len, 16, 0.5, 0.85, 1.4, 0);
+        const t = terrace(base, len, 16, 0.5, 0.85, 1.4, 0, { vom: [-30, 30], vr0: 4, vr1: 9, tint: '#e9ecf4' });
         box('mat', len, 1.7, 0.35, base.clone().multiply(mat4(0, 0.85, 0.2)), '#11182a');
         box('mat', len, t.top + 2.5, 0.6, base.clone().multiply(mat4(0, (t.top + 2.5) / 2, t.back - 0.3)), '#20252f');
         roof(base, len, t.top + 5.5, 2, t.back - 0.6, true);
+        this.fasciaMs.push([len + 6, 1.3, mat4(0, t.top + 5.55, 2.05).premultiply(base)]);
         // screen hangs under the roof's front edge, off-centre so it never hides the posts
-        const sm = base.clone().multiply(mat4(-28, t.top + 1.2, 0.4));
+        const sm = base.clone().multiply(mat4(-28, t.top + 1.0, 0.4));
         box('metal', 15.2, 7.2, 0.5, sm.clone().multiply(mat4(0, 0, -0.35)), '#15181f');
         this.screens.push(sm);
       }
       // corners: concrete blocks so the bowl reads as closed
-      for (const [x, z] of [[-12, -9], [132, -9], [-12, 79], [132, 79]]) box('mat', 14, 9, 14, mat4(x + (x < 60 ? -6 : 6), 4.5, z + (z < 35 ? -6 : 6)), '#262b35');
+      for (const [x, z] of [[-12, -9], [132, -9], [-12, 79], [132, 79]]) {
+        box('mat', 14, 9, 14, mat4(x + (x < 60 ? -6 : 6), 4.5, z + (z < 35 ? -6 : 6)), '#262b35');
+        box('mat', 14.2, 0.3, 14.2, mat4(x + (x < 60 ? -6 : 6), 9.1, z + (z < 35 ? -6 : 6)), '#E8B64C');
+      }
 
-      // ---- floodlight towers (corners): lattice mast, tilted head frame with lamp grid ----
+      // ---- floodlight pylons (corners): tapered four-leg lattice, bracing, catwalk, a tilted head of lamps ----
       this.floodGlows = []; this.shafts = []; this.floodHeads = [];
       const glowTex = this.radialTex('rgba(255,250,232,1)', 'rgba(255,250,232,0)');
       const streakTex = canvasTex(256, 32, (ctx, w, h) => {
@@ -917,16 +1083,32 @@
         vertexShader: 'varying float vK; varying vec3 vN; varying vec3 vV; void main() { vK = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
         fragmentShader: 'uniform float uOp; varying float vK; varying vec3 vN; varying vec3 vV; void main() { float f = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1.0, 0.97, 0.9) * uOp * pow(vK, 1.5) * f * f, 1.0); }',
       });
+      const I = new THREE.Matrix4();
       for (const [x, z] of [[-26, -38], [146, -38], [-26, 108], [146, 108]]) {
-        const H = 46;
-        M.add('metal', new THREE.CylinderGeometry(0.45, 1.1, H, 6), mat4(x, H / 2, z), '#3a404c');
-        for (let y = 4; y < H - 2; y += 4) M.add('metal', new THREE.TorusGeometry(1.0 - y / H * 0.5, 0.06, 4, 6).rotateX(Math.PI / 2), mat4(x, y, z), '#4a5160');
-        const head = new THREE.Object3D(); head.position.set(x, H + 1.5, z); head.lookAt(60, 0, 35); head.updateMatrix();
-        box('metal', 9, 5.2, 0.6, head.matrix.clone().multiply(mat4(0, 0, -0.35)), '#1d2129');
-        M.add('lamp', new THREE.PlaneGeometry(8.4, 4.6), head.matrix.clone().multiply(mat4(0, 0, 0.02)));
+        const H = 46, b0 = 2.0, b1 = 0.7;
+        const at = (y) => b0 + (b1 - b0) * (y / H);
+        const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+        for (const [sx, sz] of legs) beam('metal', I, v3(x + sx * b0, 0, z + sz * b0), v3(x + sx * b1, H, z + sz * b1), 0.32, '#5b6271');
+        for (let y = 0, i = 0; y < H - 3; y += 3.6, i++) {
+          const y2 = Math.min(H, y + 3.6), r0 = at(y), r2 = at(y2);
+          for (let k = 0; k < 4; k++) {
+            const [ax, az] = legs[k], [bx, bz] = legs[(k + 1) % 4];
+            beam('metal', I, v3(x + ax * r0, y, z + az * r0), v3(x + bx * r2, y2, z + bz * r2), 0.1, '#6a7180');
+            if (i % 2 === 0) beam('metal', I, v3(x + ax * r2, y2, z + az * r2), v3(x + bx * r2, y2, z + bz * r2), 0.1, '#6a7180');
+          }
+        }
+        box('metal', 3.2, 0.8, 3.2, mat4(x, 0.4, z), '#3a3f4a');
+        const head = new THREE.Object3D(); head.position.set(x, H + 2.2, z); head.lookAt(60, 0, 35); head.updateMatrix();
+        const hm = head.matrix;
+        box('metal', 10.4, 6.2, 0.7, hm.clone().multiply(mat4(0, 0, -0.45)), '#1d2129');
+        box('metal', 11, 0.25, 1.6, hm.clone().multiply(mat4(0, -3.4, 0.2)), '#4a5160'); // catwalk
+        box('metal', 11, 0.06, 0.06, hm.clone().multiply(mat4(0, -2.4, 0.95)), '#9aa0ab');
+        for (let i = 0; i < 6; i++) box('metal', 10.4, 0.12, 0.5, hm.clone().multiply(mat4(0, -2.6 + i * 1.0 + 0.52, 0.18)), '#15181e'); // visors
+        M.add('lamp', new THREE.PlaneGeometry(9.8, 5.6), hm.clone().multiply(mat4(0, 0, -0.08)));
+        beam('metal', I, v3(x, H - 1, z), head.position.clone().add(v3(0, -3.2, 0)), 0.4, '#5b6271');
         // halo + anamorphic streak (lens flare), both fade with the time of day
         const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: lin('#fff6dc'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-        gl.position.copy(head.position).add(v3(0, 0, 0)); gl.scale.set(30, 30, 1); S.add(gl); this.floodGlows.push(gl);
+        gl.position.copy(head.position); gl.scale.set(30, 30, 1); S.add(gl); this.floodGlows.push(gl);
         const st = new THREE.Sprite(new THREE.SpriteMaterial({ map: streakTex, color: lin('#cfe0ff'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
         st.position.copy(head.position); st.scale.set(70, 4, 1); S.add(st); this.floodGlows.push(st);
         // light shaft toward the pitch
@@ -939,54 +1121,97 @@
         this.floodHeads.push(head.position.clone());
       }
 
-      // ---- perimeter LED boards (tilted, emissive) ----
+      // ---- perimeter LED boards (tilted, emissive); a gap on the far side for the tunnel ----
       this.drawAds();
-      const ledGeo = (len) => { const g = new THREE.PlaneGeometry(len, 0.9); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len / 40); return g; };
-      for (const [len, x, z, ry] of [[138, 60, -5.2, 0], [138, 60, 75.2, Math.PI], [80, -6, 35, Math.PI / 2], [80, 126, 35, -Math.PI / 2]]) {
+      const ledGeo = (len, u0) => { const g = new THREE.PlaneGeometry(len, 0.9); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * len / 40); return g; };
+      for (const [len, x, z, ry] of [[63, 26.5, -5.2, 0], [63, 93.5, -5.2, 0], [138, 60, 75.2, Math.PI], [80, -6, 35, Math.PI / 2], [80, 126, 35, -Math.PI / 2]]) {
         const m = mat4(x, 0.5, z, ry, -0.18);
-        M.add('led', ledGeo(len), m);
+        M.add('led', ledGeo(len, x / 40), m);
         box('metal', len, 0.95, 0.4, m.clone().multiply(mat4(0, 0, -0.22)), '#14171d');
       }
 
-      // ---- pitch-side people: photographers behind the dead-ball lines, TV cameras, ball kids ----
+      // ---- pitch-side: TV cameras, a dolly track, dugouts with seats, benches; people come from the athlete model (bakePeople) ----
+      const tvCam = (x, z, ry, h) => {
+        const m = mat4(x, 0, z, ry);
+        for (let k = 0; k < 3; k++) { const a = k * 2.094; beam('metal', m, v3(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45), v3(0, h - 0.1, 0), 0.04, '#22252c'); }
+        box('mat', 0.75, 0.42, 0.34, m.clone().multiply(mat4(0.05, h + 0.12, 0)), '#1a1c22');
+        M.add('mat', new THREE.CylinderGeometry(0.13, 0.15, 0.7, 12).rotateZ(Math.PI / 2), m.clone().multiply(mat4(0.72, h + 0.12, 0)), '#121316');
+        box('mat', 0.22, 0.16, 0.2, m.clone().multiply(mat4(-0.3, h + 0.42, 0.12)), '#2a2d35');
+        box('mat', 0.3, 0.05, 0.3, m.clone().multiply(mat4(-0.2, h + 0.35, 0)), '#E5484D'); // tally light
+      };
+      this.tvCams = [];
+      for (const [x, z, ry] of [[22, -3.6, -Math.PI / 2], [68, -3.4, -Math.PI / 2], [98, -3.6, -Math.PI / 2], [-4.2, 20, 0], [124.2, 50, Math.PI]]) { tvCam(x, z, ry, 1.45); this.tvCams.push([x, z, ry]); }
+      // dolly track along the near touchline
+      for (const dz of [-0.35, 0.35]) box('metal', 64, 0.06, 0.08, mat4(60, 0.04, 73.6 + dz), '#9aa0ab');
+      for (let x = 29; x < 92; x += 1.2) box('mat', 0.12, 0.05, 1.0, mat4(x, 0.02, 73.6), '#3a3f4a');
+      box('mat', 1.3, 0.35, 1.1, mat4(47, 0.25, 73.6), '#22252c');
+      tvCam(47, 73.6, Math.PI / 2, 1.2);
+      // dugouts on the near side: shell, bucket seats, canopy
+      this.benches = [];
+      for (const x of [42, 78]) {
+        const m = mat4(x, 0, 76.9, Math.PI);
+        box('mat', 7.4, 0.45, 1.3, m.clone().multiply(mat4(0, 0.22, 0)), '#2b3140');
+        box('mat', 7.4, 1.6, 0.12, m.clone().multiply(mat4(0, 0.8, -0.7)), '#1d2333');
+        for (let i = 0; i < 6; i++) {
+          box('mat', 0.5, 0.08, 0.45, m.clone().multiply(mat4(-2.9 + i * 1.16, 0.5, -0.25)), i % 2 ? '#E8B64C' : '#1d2f63');
+          box('mat', 0.5, 0.55, 0.08, m.clone().multiply(mat4(-2.9 + i * 1.16, 0.8, -0.5)), i % 2 ? '#E8B64C' : '#1d2f63');
+        }
+        M.add('glass', new THREE.CylinderGeometry(1.6, 1.6, 7.6, 16, 1, true, Math.PI / 2, Math.PI).rotateZ(Math.PI / 2), m.clone().multiply(mat4(0, 0.95, -0.1)));
+        this.benches.push(x);
+      }
+      // simple stand-ins until the athlete-based people are baked (kept for the procedural fallback)
       const person = (x, z, ry, vest, kneel, lens) => {
         const m = mat4(x, 0, z, ry);
         const h = kneel ? 0.62 : 1.0;
-        box('mat', 0.34, 0.22, 0.3, m.clone().multiply(mat4(0, kneel ? 0.12 : 0.45, 0)), '#1c1f26');
-        if (!kneel) for (const s of [-1, 1]) box('mat', 0.12, 0.85, 0.13, m.clone().multiply(mat4(0, 0.42, s * 0.09)), '#1c1f26');
-        else box('mat', 0.5, 0.14, 0.32, m.clone().multiply(mat4(0.12, 0.08, 0)), '#1c1f26');
-        box('mat', 0.3, 0.52, 0.38, m.clone().multiply(mat4(0, h + 0.05, 0)), vest);
-        M.add('mat', new THREE.SphereGeometry(0.12, 8, 6), m.clone().multiply(mat4(0, h + 0.44, 0)), SKIN[(rand() * SKIN.length) | 0]);
+        P.add('p', new THREE.BoxGeometry(0.34, 0.22, 0.3), m.clone().multiply(mat4(0, kneel ? 0.12 : 0.45, 0)), '#1c1f26');
+        if (!kneel) for (const s of [-1, 1]) P.add('p', new THREE.BoxGeometry(0.12, 0.85, 0.13), m.clone().multiply(mat4(0, 0.42, s * 0.09)), '#1c1f26');
+        else P.add('p', new THREE.BoxGeometry(0.5, 0.14, 0.32), m.clone().multiply(mat4(0.12, 0.08, 0)), '#1c1f26');
+        P.add('p', new THREE.BoxGeometry(0.3, 0.52, 0.38), m.clone().multiply(mat4(0, h + 0.05, 0)), vest);
+        P.add('p', new THREE.SphereGeometry(0.12, 8, 6), m.clone().multiply(mat4(0, h + 0.44, 0)), SKIN[(rand() * SKIN.length) | 0]);
         if (lens) {
-          box('mat', 0.18, 0.16, 0.14, m.clone().multiply(mat4(0.24, h + 0.4, 0)), '#111111');
-          M.add('mat', new THREE.CylinderGeometry(0.06, 0.07, 0.55, 8).rotateZ(Math.PI / 2), m.clone().multiply(mat4(0.58, h + 0.4, 0)), lens);
+          P.add('p', new THREE.BoxGeometry(0.18, 0.16, 0.14), m.clone().multiply(mat4(0.24, h + 0.4, 0)), '#111111');
+          P.add('p', new THREE.CylinderGeometry(0.06, 0.07, 0.55, 8).rotateZ(Math.PI / 2), m.clone().multiply(mat4(0.58, h + 0.4, 0)), lens);
         }
       };
+      // where everyone stands: [kind, x, z, facing (radians, three.js y-rotation of a +x-facing figure)]
+      this.staff = [];
       for (const [x, d] of [[-2.6, 1], [122.6, -1]]) {
         for (let y = 6; y < 66; y += 3.2 + rand() * 2.5) {
           if (Math.abs(y - 35) < 5) continue;
-          person(x + (rand() - 0.5) * 0.6, y, d > 0 ? 0 : Math.PI, rand() < 0.7 ? '#ff7a1a' : '#ff9a1a', true, rand() < 0.7 ? '#e9e9e4' : '#151515');
+          this.staff.push(['photo', x + (rand() - 0.5) * 0.6, y, d > 0 ? 0 : Math.PI]);
         }
       }
-      for (const x of [25, 60, 95]) person(x, -3.4, -Math.PI / 2, '#1d2b4a', false, '#151515');
-      for (const x of [14, 106]) for (const z of [-2.6, 72.8]) person(x, z, z < 35 ? -Math.PI / 2 : Math.PI / 2, '#E8B64C', false, null);
-      // dugouts on the near side
+      for (const [x, z, ry] of this.tvCams.slice(0, 3)) this.staff.push(['tv', x - 0.75, z, ry]);
+      this.staff.push(['tv', 46.2, 73.6, Math.PI / 2]);
+      for (const x of [14, 106]) for (const z of [-2.6, 72.8]) this.staff.push(['ballkid', x, z, z < 35 ? -Math.PI / 2 : Math.PI / 2]);
       for (const x of [42, 78]) {
-        const m = mat4(x, 0, 76.9, Math.PI);
-        box('mat', 7, 0.45, 1.2, m.clone().multiply(mat4(0, 0.45, 0)), '#2b3140');
-        M.add('glass', new THREE.CylinderGeometry(1.5, 1.5, 7.2, 16, 1, true, Math.PI / 2, Math.PI).rotateZ(Math.PI / 2), m.clone().multiply(mat4(0, 0.9, -0.1)));
-        for (let i = 0; i < 6; i++) person(x - 2.8 + i * 1.1, 77.1, Math.PI / 2, i % 2 ? '#2b3a5a' : '#1f2a44', false, null);
+        for (let i = 0; i < 6; i++) this.staff.push(['sub', x - 2.9 + i * 1.16, 77.15, Math.PI / 2, x]);
+        for (let i = 0; i < 3; i++) this.staff.push(['coach', x - 4.8 - i * 0.9 + (x > 60 ? 9.8 : 0), 74.9 + (i % 2) * 0.6, Math.PI / 2 + (rand() - 0.5) * 0.8, x]);
+      }
+      this.staff.push(['official', 60, 74.6, Math.PI / 2]);
+      for (let x = 8; x < 116; x += 13) this.staff.push(['steward', x + rand() * 3, -6.6, Math.PI / 2]);
+      for (let x = 12; x < 116; x += 15) if (Math.abs(x - 42) > 6 && Math.abs(x - 78) > 6) this.staff.push(['steward', x + rand() * 3, 76.6, -Math.PI / 2]);
+      for (const s of this.staff) {
+        const [k, x, z, ry] = s;
+        if (k === 'photo') person(x, z, ry, rand() < 0.7 ? '#ff7a1a' : '#ff9a1a', true, rand() < 0.7 ? '#e9e9e4' : '#151515');
+        else if (k === 'tv') person(x, z, ry, '#1d2b4a', false, null);
+        else if (k === 'ballkid') person(x, z, ry, '#E8B64C', false, null);
+        else if (k === 'sub' || k === 'coach') person(x, z, ry, '#1f2a44', false, null);
+        else person(x, z, ry, k === 'steward' ? '#ff7a1a' : '#111111', false, null);
       }
 
       // ---- build the merged static meshes (a handful of draw calls for the whole bowl) ----
       const seatTex = canvasTex(64, 64, (ctx, w, h) => {
         ctx.fillStyle = '#3c4250'; ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#16346e'; rr(ctx, 8, 6, w - 16, h * 0.5, 6); ctx.fill();
-        ctx.fillStyle = '#21479a'; rr(ctx, 10, 8, w - 20, h * 0.18, 4); ctx.fill();
-        ctx.fillStyle = '#122a58'; ctx.fillRect(10, h * 0.6, w - 20, h * 0.22);
+        // seat pan, backrest with a highlight, shadow under the lip
+        ctx.fillStyle = '#16346e'; rr(ctx, 8, 6, w - 16, h * 0.46, 6); ctx.fill();
+        ctx.fillStyle = '#2756b0'; rr(ctx, 11, 8, w - 22, h * 0.14, 4); ctx.fill();
+        ctx.fillStyle = '#10285a'; rr(ctx, 9, h * 0.56, w - 18, h * 0.26, 5); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(9, h * 0.82, w - 18, 4);
+        ctx.fillStyle = '#cfd3db'; ctx.fillRect(w / 2 - 6, h * 0.5, 12, 3); // seat number plate
       });
-      seatTex.wrapS = THREE.RepeatWrapping;
-      const std = (o, envK) => { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0 }, o)); m.userData.envK = envK || 1; return m; };
+      seatTex.wrapS = THREE.RepeatWrapping; seatTex.anisotropy = 4;
+      const std = (o, envK, wetEnv) => { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0 }, o)); m.userData.envK = envK || 1; m.userData.wetEnv = wetEnv || 0; return m; };
       const vipTex = canvasTex(256, 128, (ctx, w, h) => {
         ctx.fillStyle = '#0e1420'; ctx.fillRect(0, 0, w, h);
         for (let i = 0; i < 4; i++) {
@@ -998,20 +1223,22 @@
       });
       vipTex.wrapS = THREE.RepeatWrapping;
       this.ledMat = new THREE.MeshBasicMaterial({ map: this.adTex, color: new THREE.Color(1.3, 1.3, 1.3) });
-      this.lampMat = new THREE.MeshBasicMaterial({ map: canvasTex(128, 64, (ctx, w, h) => {
-        ctx.fillStyle = '#20242c'; ctx.fillRect(0, 0, w, h);
-        for (let y = 0; y < 4; y++) for (let x = 0; x < 8; x++) {
-          const gr = ctx.createRadialGradient(x * 16 + 8, y * 16 + 8, 0, x * 16 + 8, y * 16 + 8, 7);
-          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.7, '#e8eeff'); gr.addColorStop(1, '#3a4050');
-          ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x * 16 + 8, y * 16 + 8, 7, 0, Math.PI * 2); ctx.fill();
+      this.lampMat = new THREE.MeshBasicMaterial({ map: canvasTex(256, 128, (ctx, w, h) => {
+        ctx.fillStyle = '#14171d'; ctx.fillRect(0, 0, w, h);
+        for (let y = 0; y < 5; y++) for (let x = 0; x < 9; x++) {
+          const cx = 14 + x * 28.5, cy = 13 + y * 25.5;
+          ctx.fillStyle = '#2a2f3a'; rr(ctx, cx - 12, cy - 11, 24, 22, 4); ctx.fill();
+          const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, 10);
+          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.65, '#eef2ff'); gr.addColorStop(1, '#5a6070');
+          ctx.fillStyle = gr; rr(ctx, cx - 10, cy - 9, 20, 18, 3); ctx.fill();
         }
       }), fog: false });
-      this.roofLampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 2, 1.9) });
+      this.roofLampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 2, 1.9), side: THREE.DoubleSide });
       this.vipMat = new THREE.MeshBasicMaterial({ map: vipTex, color: new THREE.Color(1, 1, 1) });
       const mats = {
-        mat: std({ vertexColors: true, roughness: 0.82 }, 0.6),
-        metal: std({ vertexColors: true, roughness: 0.45, metalness: 0.6 }, 0.9),
-        seats: std({ map: seatTex, roughness: 0.6 }, 0.6),
+        mat: std({ vertexColors: true, roughness: 0.82 }, 0.6, 0.8),
+        metal: std({ vertexColors: true, roughness: 0.45, metalness: 0.6 }, 0.9, 0.5),
+        seats: std({ map: seatTex, vertexColors: true, roughness: 0.55 }, 0.6, 1),
         glass: new THREE.MeshStandardMaterial({ color: lin('#9fc4e8'), roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }),
         led: this.ledMat, lamp: this.lampMat, roofLamp: this.roofLampMat, vip: this.vipMat,
       };
@@ -1023,10 +1250,12 @@
         if (key === 'mat' || key === 'metal') mesh.receiveShadow = true;
         S.add(mesh);
       }
-      // roof fascia: scrolling LED ribbon
-      const fas = new THREE.Mesh(new THREE.PlaneGeometry(158, 1.6), new THREE.MeshBasicMaterial({ map: this.fasciaTex(), color: new THREE.Color(1.4, 1.4, 1.4) }));
-      fas.applyMatrix4(this.fasciaM); S.add(fas);
-      this.fascia = fas;
+      const pg = P.geometry('p');
+      this.boxPeople = new THREE.Mesh(pg, mats.mat); this.boxPeople.matrixAutoUpdate = false; S.add(this.boxPeople);
+      // fascia ribbons (roof edges, main-stand balcony): scrolling LED
+      const fmat = new THREE.MeshBasicMaterial({ map: this.fasciaTex(), color: new THREE.Color(1.4, 1.4, 1.4) });
+      this.fascia = null;
+      for (const [len, h, m] of this.fasciaMs) { const f = new THREE.Mesh(new THREE.PlaneGeometry(len, h), fmat); f.applyMatrix4(m); S.add(f); this.fascia = this.fascia || f; }
       // big screens (score, names) and the try-flash board texture
       this.screenCanvas = makeCanvas(512, 240);
       this.screenTex = new THREE.CanvasTexture(this.screenCanvas); this.screenTex.encoding = THREE.sRGBEncoding; this.screenTex.anisotropy = 4;
@@ -1035,7 +1264,174 @@
       this.screenKey = '';
 
       // ---- crowd: instanced textured cards (one draw call), animated in the vertex shader ----
+      this.crowdSpots = spots;
       this.buildCrowd(spots, rand);
+      // ---- pitch-side people rendered from the athlete model, baked once into one static mesh ----
+      if (R.Athlete && R.Athlete.available()) {
+        Promise.all([R.Athlete.ready(), R.Athlete.lod()]).then(() => { try { this.bakePeople(); } catch (e) { console.warn('pitch-side people failed', e); } }).catch(() => {});
+      }
+    }
+
+    // the athlete mask decoded on the GPU (a 2D canvas would premultiply the alpha channel and wipe the region codes)
+    maskPixelsGL() {
+      const img = R.Athlete.isReady() && R.Athlete.maskTexture && R.Athlete.maskTexture();
+      if (!img || !img.image) return null;
+      const w = img.image.width, h = img.image.height;
+      const rt = new THREE.WebGLRenderTarget(w, h, { format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+        uniforms: { t: { value: img } }, depthTest: false, depthWrite: false,
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { vec4 c = texture2D(t, vUv); gl_FragColor = vec4(c.r, c.g, c.a, 1.0); }',
+      }));
+      q.frustumCulled = false;
+      const sc = new THREE.Scene(); sc.add(q);
+      const gl = this.gl, prevRT = gl.getRenderTarget(), prevTM = gl.toneMapping, prevEnc = gl.outputEncoding;
+      gl.toneMapping = THREE.NoToneMapping;
+      gl.setRenderTarget(rt); gl.render(sc, this.camera);
+      const data = new Uint8Array(w * h * 4);
+      gl.readRenderTargetPixels(rt, 0, 0, w, h, data);
+      gl.setRenderTarget(prevRT); gl.toneMapping = prevTM; gl.outputEncoding = prevEnc;
+      rt.dispose(); q.geometry.dispose(); q.material.dispose();
+      // rows come bottom-up, which matches texture v (flipY) directly
+      return { w, h, data, glRows: true };
+    }
+
+    // Pitch-side people (photographers, TV crews, ball kids, subs, coaches, stewards) posed from the athlete model's
+    // mocap and skinned once on the CPU into one static, vertex-coloured mesh (light LOD geometry, ~4k vertices each).
+    bakePeople() {
+      const A = R.Athlete, mp = this.maskPixelsGL(), geo = A.geometry(true);
+      if (!mp || !geo || !this.staff) return;
+      const rig = A.create();
+      A.setLod(rig, true);
+      const rand = rng(777), n = geo.attributes.position.count;
+      const P0 = geo.attributes.position.array, N0 = geo.attributes.normal.array, UV = geo.attributes.uv.array, EX = geo.attributes.extra.array;
+      const SI = geo.attributes.skinIndex.array, SW = geo.attributes.skinWeight.array, MO = geo.morphAttributes.position.map((a) => a.array);
+      const IDX = geo.index.array;
+      // per-vertex region from the mask: kind 0 -> R channel / 32 (0 skin, 1 shirt, 2 shorts, 3 socks, 4 boot, 5 sole, 6 trim, 7 lips)
+      const reg = new Uint8Array(n), brow = new Uint8Array(n), scalp = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        const px = Math.min(mp.w - 1, Math.floor(UV[i * 2] * mp.w)), py = Math.min(mp.h - 1, Math.floor(UV[i * 2 + 1] * mp.h));
+        const o = (py * mp.w + px) * 4;
+        reg[i] = mp.data[o] >> 5; brow[i] = mp.data[o + 1]; scalp[i] = mp.data[o + 2];
+      }
+      const ROLE = {
+        photo: { clip: 'Crouch_Idle_Loop', t: 0.6, up: 'Pistol_Aim_Neutral', top: ['#ff7a1a', '#ff8c2a'], legs: '#1c1f26', cap: 0.3 },
+        tv: { clip: 'Idle_Loop', t: 0.4, up: 'Pistol_Idle_Loop', top: ['#111A2E', '#1d2b4a'], legs: '#15171c', cap: 0.5 },
+        ballkid: { clip: 'Idle_Loop', t: 1.2, top: ['#E8B64C'], legs: '#111A2E', cap: 0 },
+        sub: { clip: 'Sitting_Idle_Loop', t: 0.5, top: ['#111A2E', '#1a2440'], legs: '#0d1220', cap: 0, trim: '#E8B64C' },
+        coach: { clip: 'Idle_Talking_Loop', t: 0.8, top: ['#0A0E1A', '#1a2236'], legs: '#0A0E1A', cap: 0.25 },
+        official: { clip: 'Idle_Loop', t: 2.0, top: ['#E8B64C'], legs: '#0A0E1A', cap: 0 },
+        steward: { clip: 'Idle_Loop', t: 0.2, top: ['#ff7a1a'], legs: '#1c1f26', cap: 0.4 },
+      };
+      const NATS = ['FRA', 'FRA', 'FRA', 'ENG', 'NZL', 'FIJ', 'RSA', 'ARG', 'JPN', 'IRL'];
+      const total = this.staff.length;
+      const pos = new Float32Array(total * n * 3), nrm = new Float32Array(total * n * 3), col = new Float32Array(total * n * 3);
+      const local = []; // per person: its triangle list (local vertex ids)
+      const props = new Merger();
+      const c = new THREE.Color(), cs = {}, L = (css) => (cs[css] || (cs[css] = lin(css)));
+      const place = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
+      const m = new Float32Array(16), bm = rig.mesh.bindMatrix.elements;
+      const hl = new THREE.Vector3(), hr = new THREE.Vector3();
+      this.staff.forEach((s, k) => {
+        const [kind, x, z, ry] = s, role = ROLE[kind] || ROLE.coach;
+        const look = A.lookFor({ name: 'Staff ' + k * 13 + kind, nat: NATS[(rand() * NATS.length) | 0], pos: kind === 'sub' ? (rand() < 0.5 ? 'FL' : 'CE') : 'CE' });
+        const hat = rand() < role.cap;
+        look.style = hat ? 'cap' : look.style === 'cap' ? 'short' : look.style;
+        if (kind === 'ballkid') look.height = 0.86;
+        rig.setLook(look);
+        rig.play(role.clip, { loop: true, fade: 0.0001, at: role.t + rand() * 0.5 });
+        if (role.up) rig.layer(role.up, 1); else rig.layer(null);
+        for (let i = 0; i < 4; i++) { rig.locomote(0, 0.05); rig.update(0.05); }
+        rig.group.updateMatrixWorld(true);
+        rig.mesh.skeleton.update();
+        const BM = rig.mesh.skeleton.boneMatrices, MI = rig.mesh.morphTargetInfluences;
+        // a stable look, the role's clothing
+        const skin = L(look.skin), hair = L(look.hair), top = L(role.top[(rand() * role.top.length) | 0]), legs = L(role.legs), trim = L(role.trim || role.top[0]);
+        const capCol = L(kind === 'photo' || kind === 'steward' ? '#15171c' : '#111A2E');
+        const sh = look.style, hairOn = sh === 'short' || sh === 'medium' || sh === 'afro';
+        const buzz = sh !== 'bald';
+        const kk = (kind === 'ballkid' ? 1.0 : 1.1);
+        place.compose(sc.set(x, 0, z), q.setFromEuler(e.set(0, ry + Math.PI / 2, 0)), sc.clone().setScalar(kk));
+        const pe = place.elements, base = k * n;
+        for (let i = 0; i < n; i++) {
+          // morphs (relative), bind matrix, then the blend of up to four bones
+          let px = P0[i * 3], py = P0[i * 3 + 1], pz = P0[i * 3 + 2];
+          for (let t = 0; t < 3; t++) { const w = MI[t]; if (w) { px += MO[t][i * 3] * w; py += MO[t][i * 3 + 1] * w; pz += MO[t][i * 3 + 2] * w; } }
+          const bx = bm[0] * px + bm[4] * py + bm[8] * pz + bm[12], by = bm[1] * px + bm[5] * py + bm[9] * pz + bm[13], bz = bm[2] * px + bm[6] * py + bm[10] * pz + bm[14];
+          m.fill(0);
+          for (let j = 0; j < 4; j++) {
+            const w = SW[i * 4 + j]; if (!w) continue;
+            const o = SI[i * 4 + j] * 16;
+            for (let r = 0; r < 16; r++) m[r] += BM[o + r] * w;
+          }
+          const wx = m[0] * bx + m[4] * by + m[8] * bz + m[12], wy = m[1] * bx + m[5] * by + m[9] * bz + m[13], wz = m[2] * bx + m[6] * by + m[10] * bz + m[14];
+          const nx0 = N0[i * 3], ny0 = N0[i * 3 + 1], nz0 = N0[i * 3 + 2];
+          const nx = m[0] * nx0 + m[4] * ny0 + m[8] * nz0, ny = m[1] * nx0 + m[5] * ny0 + m[9] * nz0, nz = m[2] * nx0 + m[6] * ny0 + m[10] * nz0;
+          const o3 = (base + i) * 3;
+          pos[o3] = pe[0] * wx + pe[4] * wy + pe[8] * wz + pe[12]; pos[o3 + 1] = pe[1] * wx + pe[5] * wy + pe[9] * wz + pe[13]; pos[o3 + 2] = pe[2] * wx + pe[6] * wy + pe[10] * wz + pe[14];
+          const qx = pe[0] * nx + pe[4] * ny + pe[8] * nz, qy = pe[1] * nx + pe[5] * ny + pe[9] * nz, qz = pe[2] * nx + pe[6] * ny + pe[10] * nz;
+          const ql = Math.hypot(qx, qy, qz) || 1;
+          nrm[o3] = qx / ql; nrm[o3 + 1] = qy / ql; nrm[o3 + 2] = qz / ql;
+          // colour
+          const kd = Math.round(EX[i * 3 + 1]);
+          if (kd === 0) {
+            const r = reg[i];
+            c.copy(r === 1 ? top : r === 2 || r === 3 ? legs : r === 4 || r === 5 ? L('#16171b') : r === 6 ? trim : skin);
+            if (r === 7) c.multiplyScalar(0.75);
+            if (r === 0 && brow[i] > 120) c.lerp(hair, 0.7);
+            if (r === 0 && buzz && !hat && scalp[i] > 120) c.lerp(hair, 0.85);
+          } else if (kd === 1) c.set(0x1a1310);
+          else if (kd === 2) c.copy(hair);
+          else if (kd === 3) c.copy(capCol);
+          else c.copy(L('#16171b'));
+          c.multiplyScalar(0.35 + 0.65 * EX[i * 3 + 2]);
+          col[o3] = c.r; col[o3 + 1] = c.g; col[o3 + 2] = c.b;
+        }
+        const li = [];
+        for (let t = 0; t < IDX.length; t += 3) {
+          const a = IDX[t], b = IDX[t + 1], d = IDX[t + 2];
+          const pa = Math.round(EX[a * 3]);
+          if (pa === 1 && !hairOn) continue;
+          if (pa === 4 && !hat) continue;
+          li.push(a, b, d);
+        }
+        local.push({ li, chunk: z < 0 ? 0 : z > 70 ? 1 : x < 60 ? 2 : 3 });
+        // props: stills cameras in the hands, bibs read from the colour
+        if (kind === 'photo') {
+          rig.bone.hand_L.getWorldPosition(hl); rig.bone.hand_R.getWorldPosition(hr);
+          pv.copy(hl).add(hr).multiplyScalar(0.5).applyMatrix4(place);
+          const cm = new THREE.Matrix4().compose(pv, q.setFromEuler(e.set(0, ry, 0)), sc.set(1, 1, 1));
+          props.add('p', new THREE.BoxGeometry(0.16, 0.13, 0.13), cm, '#111111');
+          props.add('p', new THREE.CylinderGeometry(0.05, 0.06, rand() < 0.5 ? 0.45 : 0.25, 8).rotateZ(Math.PI / 2).translate(0.25, 0, 0), cm, rand() < 0.6 ? '#e9e9e4' : '#151515');
+        }
+      });
+      rig.mixer.stopAllAction();
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 });
+      mat.userData.envK = 0.6;
+      mat.envMapIntensity = 0.6 * (this.envIntensity || 1);
+      // four meshes (far / near touchline, each dead-ball end) so the camera and the shadow pass can cull them
+      this.people = [];
+      for (let ch = 0; ch < 4; ch++) {
+        const who = local.map((l, k) => [l, k]).filter(([l]) => l.chunk === ch);
+        if (!who.length) continue;
+        const P = new Float32Array(who.length * n * 3), N2 = new Float32Array(who.length * n * 3), C = new Float32Array(who.length * n * 3), ix = [];
+        who.forEach(([l, k], j) => {
+          P.set(pos.subarray(k * n * 3, (k + 1) * n * 3), j * n * 3); N2.set(nrm.subarray(k * n * 3, (k + 1) * n * 3), j * n * 3); C.set(col.subarray(k * n * 3, (k + 1) * n * 3), j * n * 3);
+          for (const v of l.li) ix.push(j * n + v);
+        });
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(N2, 3));
+        g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+        g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix), 1));
+        g.computeBoundingSphere(); g.computeBoundingBox();
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.castShadow = this.quality !== 'low'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+        this.scene.add(mesh); this.people.push(mesh);
+      }
+      const pg = props.geometry('p');
+      if (pg) { const pm = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 })); pm.matrixAutoUpdate = false; this.scene.add(pm); }
+      if (this.boxPeople) this.boxPeople.visible = false;
     }
 
     // people atlas: 8 cells (4 calm poses + the same 4 cheering). Channels are masks: R shirt, G skin, B hair, black = trousers/shadow
@@ -1145,7 +1541,9 @@
     }
 
     buildCrowd(spots, rand) {
-      const n = spots.length;
+      // shuffle once (seeded) so any prefix of the instances is an even sample of the stands (quality 'low' draws ~45 %)
+      for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const t = spots[i]; spots[i] = spots[j]; spots[j] = t; }
+      const n = this.crowdN = spots.length;
       // drawn cartoon atlas first; swapped for people rendered from the athlete model once its textures are in
       const atlas = null;
       const geo = new THREE.PlaneGeometry(0.72, 1.44); geo.translate(0, 0.62, 0);
@@ -1269,6 +1667,7 @@
       for (let i = 0; i < fn; i++) { flags.getMatrixAt(i, m4); m4.multiply(new THREE.Matrix4().makeTranslation(0, -1.0, 0)); poles.setMatrixAt(i, m4); }
       poles.frustumCulled = false;
       this.scene.add(poles);
+      this.flagN = fn; this.flagPoles = poles;
     }
 
     // crowd and flags wear the two teams' colours (home side louder)
@@ -1289,9 +1688,10 @@
 
     drawAds() {
       const BR = "'Unbounded', " + DISPLAY;
+      // house brands in the palette: ink navy, champagne gold, crimson, ivory, cobalt
       const ads = [
-        ['SEVENS', '#0a0d14', '#E8B64C', 'mark'], ['3ÈME MI-TEMPS', '#c2410c', '#fff4e0', ''], ['OFFLOAD', '#f4f1ea', '#0a0d14', ''], ['RUGBY À 7', '#123a8c', '#ffffff', ''],
-        ['SEVENS', '#E8B64C', '#0a0d14', 'mark'], ['GAINLINE', '#0f5132', '#e9ffe0', ''], ['TRY TIME', '#E8B64C', '#1a1205', ''], ['SIDESTEP', '#5a2ad1', '#ffffff', ''],
+        ['SEVENS', '#0A0E1A', '#E8B64C', 'mark'], ['3ÈME MI-TEMPS', '#E5484D', '#F4EFE6', ''], ['OFFLOAD', '#F4EFE6', '#0A0E1A', ''], ['COBALT BANK', '#3B6CFF', '#F4EFE6', ''],
+        ['SEVENS', '#E8B64C', '#0A0E1A', 'mark'], ['GAINLINE', '#111A2E', '#F5D58A', ''], ['TRY TIME', '#E5484D', '#0A0E1A', ''], ['SIDESTEP', '#F4EFE6', '#3B6CFF', ''],
       ];
       const draw = (ctx, w, h) => {
         const seg = w / ads.length;
@@ -1671,6 +2071,7 @@
         const pat = patternOf(def);
         const skey = `${k.main}|${k.stripe}|${pat}|${p.num}|${p.name}|${this.fontGen}`;
         if (r.shirtKey !== skey) { r.shirtKey = skey; this.drawShirt(r.shirtCanvas.getContext('2d'), k, pat, p, def); r.shirtTex.needsUpdate = true; }
+        r.dirt = 0; if (r.U && r.U.uDirt) r.U.uDirt.value = 0;
         if (r.ath) {
           const hsh = hashStr(p.name || String(p.id)), bt = BOOTS[(hsh >>> 15) % BOOTS.length];
           r.ath.setKit({ shorts: k.shorts, socks: k.socks, stripe: k.stripe, boot: bt[0], sole: bt[1] });
@@ -1887,6 +2288,144 @@
       this.shells = []; this.sparks = [];
     }
 
+    // ---------- rain: GPU-animated streaks in a world-aligned box that follows the camera, ripples on the turf ----------
+    buildRain() {
+      const N = this.rainN = 14000, rand = rng(4242);
+      const seed = new Float32Array(N * 4 * 3), corner = new Float32Array(N * 4 * 2), idx = new Uint32Array(N * 6);
+      for (let i = 0; i < N; i++) {
+        const sx = rand(), sy = rand(), sz = rand();
+        for (let k = 0; k < 4; k++) {
+          seed.set([sx, sy, sz], (i * 4 + k) * 3);
+          corner.set([k & 1 ? 1 : -1, k < 2 ? 0 : 1], (i * 4 + k) * 2);
+        }
+        idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3], i * 6);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(seed, 3)); // per-drop seed in the position slot
+      geo.setAttribute('corner', new THREE.BufferAttribute(corner, 2));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      this.rainU = {
+        uTime: { value: 0 }, uCenter: { value: new THREE.Vector3(60, 10, 50) }, uBox: { value: new THREE.Vector3(64, 34, 64) },
+        uVel: { value: new THREE.Vector3(-2.2, -15, 1.4) }, uLen: { value: 0.95 }, uOp: { value: 0 }, uColor: { value: new THREE.Color(1, 1, 1) },
+      };
+      const mat = new THREE.ShaderMaterial({
+        uniforms: this.rainU, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+        vertexShader: [
+          'attribute vec2 corner; uniform float uTime, uLen; uniform vec3 uCenter, uBox, uVel; varying float vAlong, vSide, vFade;',
+          'void main() {',
+          '  vec3 sd = position;',
+          '  float sp = 0.8 + 0.4 * fract(sd.x * 91.7 + sd.z * 13.1);',
+          '  vec3 lo = uCenter - 0.5 * uBox;',
+          '  vec3 p = mod(sd * uBox + uVel * sp * uTime - lo, uBox) + lo;',
+          '  vec3 dir = normalize(uVel);',
+          '  float L = uLen * (0.65 + 0.7 * fract(sd.y * 57.3));',
+          '  p -= dir * L * corner.y;',
+          '  vec3 toCam = cameraPosition - p; float dist = length(toCam);',
+          '  vec3 side = normalize(cross(dir, toCam / dist));',
+          '  p += side * corner.x * max(0.006, dist * 0.00085);',
+          '  vAlong = corner.y; vSide = corner.x;',
+          // fade out right at the lens, toward the edges of the box and below the turf
+          '  vFade = smoothstep(3.0, 12.0, dist) * (1.0 - smoothstep(0.62, 0.98, length((p - uCenter) / (0.5 * uBox)))) * step(0.0, p.y);',
+          '  vFade *= mix(1.0, 0.6, smoothstep(25.0, 70.0, dist));',
+          '  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);',
+          '}',
+        ].join('\n'),
+        fragmentShader: [
+          'uniform vec3 uColor; uniform float uOp; varying float vAlong, vSide, vFade;',
+          'void main() {',
+          '  float a = (1.0 - vSide * vSide) * mix(1.0, 0.25, vAlong) * vFade * uOp;',
+          '  if (a < 0.004) discard;',
+          '  gl_FragColor = vec4(uColor, a);',
+          '  #include <tonemapping_fragment>',
+          '  #include <encodings_fragment>',
+          '}',
+        ].join('\n'),
+      });
+      this.rain = new THREE.Mesh(geo, mat);
+      this.rain.frustumCulled = false; this.rain.renderOrder = 9; this.rain.visible = false;
+      this.scene.add(this.rain);
+      // ripples: flat instanced rings that pop up at random places around the play, re-seeded every cycle in the shader
+      const SN = this.splashN = 520;
+      const sgeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+      const ss = new Float32Array(SN); for (let i = 0; i < SN; i++) ss[i] = rand();
+      sgeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(ss, 1));
+      this.splashU = { uTime: this.rainU.uTime, uCenter: { value: new THREE.Vector3(60, 0, 35) }, uOp: { value: 0 }, uColor: this.rainU.uColor };
+      const smat = new THREE.ShaderMaterial({
+        uniforms: this.splashU, transparent: true, depthWrite: false, fog: false,
+        vertexShader: [
+          'attribute float aSeed; uniform float uTime; uniform vec3 uCenter; varying vec2 vUv; varying float vK;',
+          'float h1(float n) { return fract(sin(n) * 43758.5453); }',
+          'void main() {',
+          '  float per = 0.55 + 0.35 * h1(aSeed * 71.0);',
+          '  float t = uTime / per + aSeed * 13.0, cyc = floor(t); vK = fract(t);',
+          '  vec2 off = vec2(h1(cyc * 1.37 + aSeed * 91.1), h1(cyc * 2.11 + aSeed * 47.3)) - 0.5;',
+          '  vec3 c = vec3(uCenter.x + off.x * 70.0, 0.03, uCenter.z + off.y * 46.0);',
+          '  c.x = clamp(c.x, -2.0, 122.0); c.z = clamp(c.z, -2.0, 72.0);',
+          '  float sz = 0.08 + vK * 0.5;',
+          '  vUv = uv;',
+          '  gl_Position = projectionMatrix * viewMatrix * vec4(c + position * sz, 1.0);',
+          '}',
+        ].join('\n'),
+        fragmentShader: [
+          'uniform vec3 uColor; uniform float uOp; varying vec2 vUv; varying float vK;',
+          'void main() {',
+          '  float r = length(vUv - 0.5) * 2.0;',
+          '  float ring = smoothstep(0.55, 0.85, r) * (1.0 - smoothstep(0.85, 1.0, r)) + (1.0 - smoothstep(0.0, 0.35, r)) * (1.0 - smoothstep(0.0, 0.25, vK)) * 1.5;',
+          '  float a = ring * (1.0 - vK) * uOp;',
+          '  if (a < 0.004) discard;',
+          '  gl_FragColor = vec4(uColor, a);',
+          '  #include <tonemapping_fragment>',
+          '  #include <encodings_fragment>',
+          '}',
+        ].join('\n'),
+      });
+      this.splash = new THREE.InstancedMesh(sgeo, smat, SN);
+      const m4 = new THREE.Matrix4(); for (let i = 0; i < SN; i++) this.splash.setMatrixAt(i, m4);
+      this.splash.frustumCulled = false; this.splash.renderOrder = 2; this.splash.visible = false;
+      this.scene.add(this.splash);
+      this.wetK = 0;
+    }
+
+    updateRain(g, dt) {
+      // follow the game's weather (eased, so an intensity change mid-match doesn't pop)
+      const tgt = this.weatherOf(g.__base || g);
+      if (Math.abs(tgt - this.wetK) > 0.001 || this.snapWeather) {
+        this.wetK += clamp(tgt - this.wetK, -dt * 0.25, dt * 0.25);
+        if (this.snapWeather) this.wetK = tgt;
+        this.applyAtmos(Math.abs(this.wetK - (this.envWet || 0)) > 0.2 || (this.snapWeather && this.wetK !== this.envWet));
+      }
+      this.snapWeather = false;
+      const w = this.wetK, on = w > 0.02;
+      this.rain.visible = this.splash.visible = on;
+      // athletes look soaked: darker, glossier kit and skin
+      for (const r of this.rigs) if (r.U && r.U.uWet) r.U.uWet.value = w * 0.9;
+      if (!on) return;
+      this.rainU.uTime.value = this.time;
+      // streak box: from just in front of the lens to beyond the look-at point
+      const cp = this.camera.position, fw = this._v3.subVectors(this.camLook, cp);
+      const D = fw.length(); fw.normalize();
+      const k = Math.min(30, D * 0.55);
+      this.rainU.uCenter.value.set(cp.x + fw.x * k, Math.max(10, cp.y + fw.y * k), cp.z + fw.z * k);
+      this.rainU.uBox.value.set(clamp(D * 1.25, 30, 70), 34, clamp(D * 1.25, 30, 70));
+      this.splashU.uCenter.value.set(this.camLook.x, 0, this.camLook.z);
+      this.splashU.uOp.value = 0.6 * w;
+      // spray kicked up by running players
+      for (const p of g.players) {
+        const sp = Math.hypot(p.vx, p.vy);
+        if (sp > 3.5 && Math.random() < dt * sp * 1.6 * w && this.particles.length < this.PMAX - 8) {
+          for (let i = 0; i < 3; i++) this.particles.push({ x: p.x - p.vx * 0.04 + (Math.random() - 0.5) * 0.4, y: p.y - p.vy * 0.04 + (Math.random() - 0.5) * 0.4, z: 0.05, vx: -p.vx * 0.12 + (Math.random() - 0.5) * 1.2, vy: -p.vy * 0.12 + (Math.random() - 0.5) * 1.2, vz: 1.2 + Math.random() * 1.6, life: 0.35 + Math.random() * 0.2, color: '#c9d6e6' });
+        }
+      }
+    }
+
+    // a player loses their footing on the wet turf: spray and a few clods (main.js may route the engine's 'slip' event here)
+    slip(x, y) {
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2, s = 1 + Math.random() * 3;
+        this.particles.push({ x, y, z: 0.1, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vz: 1.5 + Math.random() * 2.5, life: 0.5 + Math.random() * 0.3, color: i % 3 ? '#cad6e4' : '#5a4a32' });
+      }
+    }
+
     // try celebration: a volley of fireworks in the scoring team's colours behind the try line
     celebrate(x, colors) {
       const end = x > 60 ? 124 : -4;
@@ -1968,15 +2507,21 @@
         // each fixture gets its own light: day, dusk or floodlit night (stable for a pairing)
         const h = hashStr(`${g.teamDefs[0].id}|${g.teamDefs[1].id}`);
         this.setTimeOfDay(this.menuMode ? 'dusk' : this.forceTod || ['day', 'dusk', 'night'][h % 3]);
+        this.snapWeather = true;
+        if (this.walk && this.walk.game !== base) this.walkoutEnd();
       }
       const key = `${g.teamDefs[0].id}|${g.teamDefs[1].id}|${g.teams[0].dir}|${kitOf(g, 0).main}|${kitOf(g, 1).main}|${this.fontGen}`;
       if (key !== this.pitchKey) { this.pitchKey = key; this.drawPitch(g); this.applyKits(g); }
-      this.updateCamera(g, dt);
-      this.updatePlayers(g, dt);
-      this.updateBall(g, dt);
-      this.updateMarkers(g, dt);
+      if (!(this.walk && this.updateWalk(g, dt))) {
+        this.updateCamera(g, dt);
+        this.updatePlayers(g, dt);
+        this.updateBall(g, dt);
+        this.updateMarkers(g, dt);
+      }
+      this.updateRain(g, dt);
       this.updateParticles(dt);
       this.updateFireworks(dt);
+      this.updatePyro(g, dt);
       this.updateStadium(g, dt);
       this.sky.position.copy(this.camera.position);
       this.skyU.uTime.value = this.time;
@@ -1987,10 +2532,330 @@
       this.drawOverlay(g, dt, ui);
     }
 
+    // ================= tunnel walk-out: pre-match cinematic (main.js plays it before the line-up card) =================
+    buildWalkout() {
+      const S = this.scene;
+      // inflatable players' tunnel from the tunnel mouth (z -5.5), over the boards, to the touchline
+      const zf = -5.5, zt = -0.4, L = zt - zf;
+      const skin = canvasTex(1024, 512, (ctx, w, h) => {
+        ctx.fillStyle = '#111A2E'; ctx.fillRect(0, 0, w, h);
+        const gr = ctx.createLinearGradient(0, 0, w, 0);
+        gr.addColorStop(0, 'rgba(0,0,0,0.35)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, 'rgba(0,0,0,0.35)');
+        ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#E8B64C'; ctx.fillRect(w * 0.47, 0, w * 0.06, h); ctx.fillRect(w * 0.06, 0, w * 0.02, h); ctx.fillRect(w * 0.92, 0, w * 0.02, h);
+        ctx.fillStyle = '#E5484D'; ctx.fillRect(w * 0.455, 0, w * 0.008, h); ctx.fillRect(w * 0.537, 0, w * 0.008, h);
+        for (const [u, rot] of [[0.24, -Math.PI / 2], [0.76, Math.PI / 2]]) {
+          ctx.save(); ctx.translate(u * w, h / 2); ctx.rotate(rot);
+          ctx.fillStyle = '#F4EFE6'; ctx.font = `900 150px 'Unbounded', ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.scale(-1, 1); ctx.transform(1, 0, -0.14, 1, 0, 0); ctx.fillText('SEVENS', 0, 0, h * 0.95);
+          ctx.restore();
+        }
+      });
+      const tm = new THREE.MeshStandardMaterial({ map: skin, roughness: 0.42, metalness: 0, side: THREE.DoubleSide });
+      tm.userData.envK = 1.1;
+      const grp = new THREE.Group();
+      const shell = new THREE.CylinderGeometry(1, 1, L, 32, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).scale(2.5, 3.5, 1);
+      const sm = new THREE.Mesh(shell, tm); sm.position.set(60, 0, (zf + zt) / 2); sm.castShadow = true; grp.add(sm);
+      const gold = new THREE.MeshStandardMaterial({ color: lin('#E8B64C'), roughness: 0.35, metalness: 0.4 });
+      gold.userData.envK = 1.2;
+      for (let z = zf + 0.4, i = 0; z <= zt + 0.01; z += 0.85, i++) {
+        const last = z > zt - 0.85;
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(1, last ? 0.07 : 0.035, 6, 32, Math.PI).scale(2.5 + (last ? 0.08 : 0.03), 3.5 + (last ? 0.08 : 0.03), 1), gold);
+        rib.position.set(60, 0, last ? zt : z); grp.add(rib);
+      }
+      grp.visible = false;
+      S.add(grp);
+      this.tunnel = grp;
+      // pyro: flame jets either side of the tunnel, flares in the stands, smoke
+      // flame: overlapping soft blobs tapering to a tip, white-hot at the nozzle
+      const flameTex = canvasTex(128, 512, (ctx, w, h) => {
+        ctx.globalCompositeOperation = 'lighter';
+        const rnd = rng(17);
+        for (let i = 0; i < 28; i++) {
+          const u = i / 27, y = h * (0.93 - u * 0.82), r = w * 0.4 * Math.pow(1 - u, 0.65) + 3, x = w / 2 + (rnd() - 0.5) * w * 0.12 * u;
+          const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+          const a = 0.16 * (1 - u * 0.6);
+          gr.addColorStop(0, `rgba(255,${Math.round(235 - u * 90)},${Math.round(170 - u * 140)},${a})`);
+          gr.addColorStop(0.5, `rgba(255,${Math.round(150 - u * 70)},40,${a * 0.6})`);
+          gr.addColorStop(1, 'rgba(200,40,10,0)');
+          ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+        }
+      });
+      const glowTex = this.radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+      this.jets = [];
+      const nozzle = new THREE.MeshStandardMaterial({ color: lin('#22252c'), roughness: 0.5, metalness: 0.6 });
+      for (const [x, z] of [[55.4, -1.4], [64.6, -1.4], [50, -3.2], [70, -3.2]]) {
+        const sprites = [];
+        for (let i = 0; i < 3; i++) {
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: new THREE.Color(1.7, 1.3, 1.0), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+          sp.visible = false; sp.renderOrder = 10; S.add(sp); sprites.push(sp);
+        }
+        const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.5, 10), nozzle); nz.position.set(x, 0.25, z); nz.visible = false; S.add(nz);
+        this.jets.push({ x, z, sprites, nz, k: 0 });
+      }
+      this.flareSprites = [];
+      this.flareK = 0;
+      const spots = (this.crowdSpots || []).filter((s) => s.row < 7);
+      const rand = rng(31);
+      for (let i = 0; i < 30 && spots.length; i++) {
+        const s = spots[(rand() * spots.length) | 0];
+        const red = rand() < 0.75;
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: red ? new THREE.Color(4, 0.7, 0.45) : new THREE.Color(4, 2.4, 0.8), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+        sp.position.copy(s.p).add(new THREE.Vector3(0, 1.95, 0)); sp.visible = false; sp.renderOrder = 10;
+        S.add(sp); this.flareSprites.push({ sp, red, seed: rand() });
+      }
+      // smoke: soft point sprites with per-particle size and colour
+      const SM = this.SMOKE = 700;
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SM * 3), 3));
+      sg.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(SM), 1));
+      sg.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(SM * 4), 4));
+      sg.setDrawRange(0, 0);
+      const puff = canvasTex(128, 128, (ctx, w) => {
+        const rnd = rng(9);
+        for (let i = 0; i < 22; i++) {
+          const x = w / 2 + (rnd() - 0.5) * w * 0.4, y = w / 2 + (rnd() - 0.5) * w * 0.4, r = w * (0.16 + rnd() * 0.18);
+          const gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = gr; ctx.fillRect(0, 0, w, w);
+        }
+      });
+      this.smokeU = { uTex: { value: puff }, uScale: { value: 400 } };
+      this.smokePts = new THREE.Points(sg, new THREE.ShaderMaterial({
+        uniforms: this.smokeU, transparent: true, depthWrite: false,
+        vertexShader: 'attribute float aSize; attribute vec4 aCol; uniform float uScale; varying vec4 vCol; void main() { vCol = aCol; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / max(0.5, -mv.z); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform sampler2D uTex; varying vec4 vCol; void main() { float a = texture2D(uTex, gl_PointCoord).a * vCol.a; if (a < 0.003) discard; gl_FragColor = vec4(vCol.rgb, a); \n#include <tonemapping_fragment>\n#include <encodings_fragment>\n}',
+      }));
+      this.smokePts.frustumCulled = false; this.smokePts.renderOrder = 11;
+      S.add(this.smokePts);
+      this.smoke = [];
+    }
+
+    // public: play the walk-out for this game, then call done() (also called when skipped with walkoutEnd())
+    walkout(g, done) {
+      if (this.walk) this.walkoutEnd(true);
+      const base = g.__base || g;
+      const W = { game: base, t: 0, T: 13, shot: -1, cut: 0, done, pl: [] };
+      const fakeBall = { x: 60, y: 10, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, spin: 0 };
+      const proxies = [];
+      for (const team of [0, 1]) {
+        const side = g.teams[team].dir > 0 ? -1 : 1;
+        const cx = 60 + side * 0.85;
+        const mine = g.players.filter((p) => p.team === team).sort((a, b) => a.num - b.num);
+        mine.forEach((p, k) => {
+          const pts = [[cx, -6.0 - k * 1.45], [cx, 0.6], [cx + side * (1.2 + k * 0.7), 3 + k * 0.35], [p.x, p.y]];
+          const seg = []; let tot = 0;
+          for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(l); tot += l; }
+          const pr = Object.create(p);
+          Object.assign(pr, { x: pts[0][0], y: pts[0][1], vx: 0, vy: 0, fx: 0, fy: 1, sprint: false, down: 0, dive: 0, held: null, bind: null, fend: 0, passAnim: 0, kickCharge: 0, kickAnim: 0, step: 0 });
+          proxies.push(pr);
+          W.pl.push({ p, pr, pts, seg, tot, walk: seg[0] + 1.2, s: 0, v: 0, face: g.teams[team].dir });
+        });
+      }
+      W.fg = Object.create(g);
+      Object.assign(W.fg, { state: 'walkout', ball: fakeBall, players: proxies, contact: null, ruck: null, conv: null, tryInfo: null, hitStop: 0, prompts: null });
+      this.walk = W;
+      this.tunnel.visible = true;
+      for (const j of this.jets) j.nz.visible = true;
+      for (const r of this.rigs) r.lastX = undefined;
+      this.snap = true;
+    }
+
+    walkoutEnd(silent) {
+      const W = this.walk;
+      if (!W) return;
+      this.walk = null;
+      this.tunnel.visible = false;
+      for (const j of this.jets) { j.nz.visible = false; j.k = 0; for (const s of j.sprites) s.visible = false; }
+      this.cine = false; this.snap = true; this.fovK = 1;
+      this.ballMesh.visible = true;
+      for (const r of this.rigs) r.lastX = undefined;
+      if (!silent && W.done) W.done();
+    }
+
+    placeCam(pos, look, fov) {
+      const c = this.camera;
+      if (Math.abs(c.fov - fov) > 0.01) { c.fov = fov; c.updateProjectionMatrix(); }
+      this.fovK = fov / this.baseFov;
+      c.position.copy(pos); c.lookAt(look);
+      this.camPos.copy(pos); this.camLook.copy(look);
+      const sx = Math.round(look.x / 0.5) * 0.5, sz = Math.round(look.z / 0.5) * 0.5;
+      this.sun.target.position.set(sx, 0, sz); this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
+      this.fill.target.position.set(sx, 0, sz); this.fill.position.copy(this.fill.target.position).add(this.fillOffset);
+    }
+
+    updateWalk(g, dt) {
+      const W = this.walk;
+      W.t += dt;
+      const t = W.t;
+      if (t >= W.T) { this.walkoutEnd(); return false; }
+      this.cine = true; this.lead = 0;
+      // players: walk out of the tunnel in two columns, then jog to their kick-off spots
+      for (const w of W.pl) {
+        const left = w.tot - w.s;
+        let vt = w.s < w.walk ? 1.9 : 5.0;
+        if (left < 4) vt = Math.min(vt, left * 1.3);
+        w.v += (vt - w.v) * Math.min(1, dt * 2.5);
+        w.s = Math.min(w.tot, w.s + w.v * dt);
+        let s = w.s, i = 0;
+        while (i < w.seg.length - 1 && s > w.seg[i]) { s -= w.seg[i]; i++; }
+        const a = w.pts[i], b = w.pts[i + 1], k = w.seg[i] > 0 ? Math.min(1, s / w.seg[i]) : 1;
+        const dx = b[0] - a[0], dy = b[1] - a[1], dl = Math.hypot(dx, dy) || 1;
+        const pr = w.pr;
+        pr.x = a[0] + dx * k; pr.y = a[1] + dy * k;
+        if (left > 0.05) { pr.fx = dx / dl; pr.fy = dy / dl; pr.vx = pr.fx * w.v; pr.vy = pr.fy * w.v; }
+        else { pr.fx += (w.face - pr.fx) * Math.min(1, dt * 3); pr.fy *= 1 - Math.min(1, dt * 3); pr.vx = pr.vy = 0; }
+      }
+      const shot = t < 4.4 ? 0 : t < 8.6 ? 1 : 2;
+      if (shot !== W.shot) {
+        W.shot = shot; W.cut = t;
+        if (shot === 2) {
+          // fireworks over the roofs as the teams fan out
+          const k0 = kitOf(g, 0), k1 = kitOf(g, 1), cols = [k0.main, k1.main, '#E8B64C', '#F4EFE6'];
+          for (let i = 0; i < 10; i++) this.shells.push({ x: 20 + i * 9 + Math.random() * 4, y: -26 + Math.random() * 4, z: 24, vx: 0, vy: 2, vz: 16 + Math.random() * 5, delay: i * 0.22 + Math.random() * 0.2, color: cols[i % cols.length] });
+        }
+      }
+      // the ball follows the camera so heads turn toward the lens
+      const fb = W.fg.ball; fb.x = this.camPos.x; fb.y = this.camPos.z;
+      this.updatePlayers(W.fg, dt);
+      this.ballMesh.visible = this.ballBlob.visible = this.ballGhost.visible = false;
+      this.trail.length = 0; this.trailPts.geometry.setDrawRange(0, 0);
+      this.updateMarkers(W.fg, dt);
+      // cameras: low at the tunnel mouth, a crane over the touchline, a wide sweep of the bowl
+      const ease = (u) => u * u * (3 - 2 * u);
+      const pos = this._v.set(0, 0, 0), look = this._v2.set(0, 0, 0);
+      let fov = 30;
+      if (shot === 0) {
+        pos.set(62.4 - 0.22 * t, 1.2 + 0.05 * t, 5.0 + 0.32 * t); look.set(60, 1.55, -4.0 + 0.3 * t); fov = 30;
+      } else if (shot === 1) {
+        const u = ease((t - 4.4) / 4.2);
+        pos.set(60 + lerp(-15, -4, u), lerp(2.4, 11, u), lerp(14, 19, u)); look.set(60 + lerp(-3, 1, u), lerp(1.6, 4, u), lerp(-1, -5, u)); fov = 40;
+      } else {
+        const u = ease((t - 8.6) / 4.4), a = lerp(-0.7, 0.1, u);
+        pos.set(60 + Math.sin(a) * 52, lerp(30, 22, u), 30 + Math.cos(a) * 44); look.set(60 - Math.sin(a) * 10, 2, 24); fov = 44;
+      }
+      if (this.w < this.h) fov *= 1.5; // portrait: wider
+      this.placeCam(pos, look, fov);
+      return true;
+    }
+
+    updatePyro(g, dt) {
+      const W = this.walk, t = W ? W.t : 0;
+      // jets fire in bursts during the walk-out
+      const fire = !!W && ((t > 0.9 && t < 2.1) || (t > 3.4 && t < 4.2) || (t > 6.4 && t < 7.5) || (t > 9.4 && t < 10.1));
+      for (const j of this.jets) {
+        j.k += ((fire ? 1 : 0) - j.k) * Math.min(1, dt * (fire ? 16 : 7));
+        const on = j.k > 0.02;
+        j.sprites.forEach((sp, i) => {
+          sp.visible = on;
+          if (!on) return;
+          const h = (5.2 + Math.random() * 1.6 - i * 1.1) * j.k, w = (1.05 + Math.random() * 0.3 - i * 0.15) * j.k;
+          sp.scale.set(w, h, 1);
+          sp.position.set(j.x + (Math.random() - 0.5) * 0.25 * i, 0.5 + h * 0.46, j.z + (Math.random() - 0.5) * 0.25 * i);
+          sp.material.opacity = 0.75 + Math.random() * 0.25;
+        });
+        if (fire && dt > 0) {
+          for (let i = 0; i < 3; i++) this.sparks.push({ x: j.x, y: j.z, z: 1 + Math.random() * 3, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, vz: 5 + Math.random() * 6, life: 0.6 + Math.random() * 0.5, max: 1.1, c: [3, 1.5, 0.45] });
+          if (Math.random() < dt * 14) this.smoke.push({ x: j.x, y: 5.5 * j.k, z: j.z, vx: (Math.random() - 0.5) * 0.6, vy: 1.6, vz: (Math.random() - 0.5) * 0.6, s: 1.6, gs: 2.2, a: 0.32, life: 3.5, max: 3.5, c: [0.62, 0.6, 0.6] });
+        }
+      }
+      // flares in the stands: lit for the walk-out and after a try, then burn down
+      if (W) this.flareK = Math.min(1, this.flareK + dt * (t > 1.2 ? 0.8 : 0));
+      else this.flareK = Math.max(0, this.flareK - dt / 9);
+      if (!W && g.state === 'try' && g.stateT < 0.2) this.flareK = Math.max(this.flareK, 0.85);
+      const fk = this.flareK;
+      for (const f of this.flareSprites) {
+        f.sp.visible = fk > 0.01;
+        if (!f.sp.visible) continue;
+        const fl = 0.7 + 0.3 * Math.sin(this.time * 23 + f.seed * 50) * Math.sin(this.time * 7.3 + f.seed * 9);
+        f.sp.scale.setScalar((1.2 + 0.5 * fl) * fk);
+        f.sp.material.opacity = fk * fl;
+        if (dt > 0 && Math.random() < dt * 2.2 * fk) {
+          const p = f.sp.position;
+          this.smoke.push({ x: p.x, y: p.y + 0.3, z: p.z, vx: 0.5 + Math.random() * 0.4, vy: 0.9 + Math.random() * 0.5, vz: (Math.random() - 0.5) * 0.4, s: 0.9, gs: 1.4, a: 0.3, life: 5, max: 5, c: f.red ? [0.85, 0.36, 0.33] : [0.85, 0.66, 0.4] });
+        }
+      }
+      // smoke update
+      if (this.smoke.length > this.SMOKE) this.smoke.splice(0, this.smoke.length - this.SMOKE);
+      const night = this.tod === 'night', L = night ? 0.55 : this.tod === 'dusk' ? 0.8 : 1;
+      const P = this.smokePts.geometry.attributes.position, Sz = this.smokePts.geometry.attributes.aSize, C = this.smokePts.geometry.attributes.aCol;
+      let n = 0;
+      for (const s of this.smoke) {
+        if ((s.life -= dt) <= 0) continue;
+        s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy *= 1 - dt * 0.25; s.s += s.gs * dt;
+        const u = 1 - s.life / s.max, a = s.a * Math.min(1, u * 6) * (1 - u);
+        P.array[n * 3] = s.x; P.array[n * 3 + 1] = s.y; P.array[n * 3 + 2] = s.z;
+        Sz.array[n] = s.s;
+        C.array[n * 4] = s.c[0] * L; C.array[n * 4 + 1] = s.c[1] * L; C.array[n * 4 + 2] = s.c[2] * L; C.array[n * 4 + 3] = a;
+        n++;
+      }
+      this.smoke = this.smoke.filter((s) => s.life > 0);
+      this.smokePts.geometry.setDrawRange(0, n);
+      P.needsUpdate = Sz.needsUpdate = C.needsUpdate = true;
+      this.smokeU.uScale.value = (this.h * (this.dpr || 1)) / (2 * Math.tan((this.camera.fov * DEG) / 2));
+    }
+
+    // letterbox, cut dips, titles: the walk-out's broadcast graphics
+    drawWalkOverlay(g) {
+      const ctx = this.ctx, W = this.walk, t = W.t, w = this.w, h = this.h;
+      const bar = Math.round(h * 0.085 * Math.min(1, t / 0.6));
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, bar); ctx.fillRect(0, h - bar, w, bar);
+      const k0 = kitOf(g, 0), k1 = kitOf(g, 1), d0 = g.teamDefs[0], d1 = g.teamDefs[1];
+      const sc = Math.min(1, w / 900);
+      const fadeIn = (t0, d = 0.4) => clamp((t - t0) / d, 0, 1);
+      ctx.save();
+      if (W.shot === 0) {
+        const a = fadeIn(0.5);
+        ctx.globalAlpha = a;
+        ctx.translate(22, bar + 18); ctx.scale(sc, sc);
+        ctx.fillStyle = PAL.crimson; slant(ctx, 0, 0, 62, 26, 5); ctx.fill();
+        ctx.fillStyle = PAL.ivory; ctx.font = `400 20px ${DISPLAY}`; ctx.textBaseline = 'middle'; ctx.fillText('LIVE', 14, 14);
+        ctx.fillStyle = 'rgba(10,14,26,0.82)'; slant(ctx, 66, 0, 220, 26, 5); ctx.fill();
+        ctx.fillStyle = PAL.ivory; ctx.fillText('RUGBY SEVENS ARENA', 82, 14);
+      } else if (W.shot === 1) {
+        const a = fadeIn(4.7, 0.35), x = 26 + (1 - a) * -40, y = h - bar - 96 * sc;
+        ctx.globalAlpha = a;
+        ctx.translate(x, y); ctx.scale(sc, sc);
+        const tw = 300;
+        ctx.fillStyle = 'rgba(10,14,26,0.9)'; slant(ctx, 0, 0, tw * 2 + 70, 64, 10); ctx.fill();
+        ctx.fillStyle = k0.main; slant(ctx, 0, 0, 12, 64, 10); ctx.fill();
+        ctx.fillStyle = k1.main; slant(ctx, tw * 2 + 58, 0, 12, 64, 10); ctx.fill();
+        ctx.fillStyle = PAL.gold; ctx.fillRect(10, 60, tw * 2 + 50, 4);
+        ctx.font = `400 40px ${DISPLAY}`; ctx.textBaseline = 'middle'; ctx.fillStyle = PAL.ivory;
+        ctx.textAlign = 'right'; ctx.fillText(String(d0.name).toUpperCase(), tw + 6, 33, tw - 20);
+        ctx.textAlign = 'center'; ctx.fillStyle = PAL.gold; ctx.fillText('v', tw + 35, 33);
+        ctx.textAlign = 'left'; ctx.fillStyle = PAL.ivory; ctx.fillText(String(d1.name).toUpperCase(), tw + 64, 33, tw - 20);
+        ctx.font = `600 13px ${BODY}`; ctx.fillStyle = 'rgba(244,239,230,0.7)'; ctx.textAlign = 'left';
+        ctx.fillText('THE TEAMS ARE OUT', 14, -12);
+      } else {
+        const a = fadeIn(8.9, 0.5);
+        ctx.globalAlpha = a;
+        ctx.translate(w / 2, h * 0.42); ctx.scale(sc, sc);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = PAL.gold; ctx.font = `600 15px ${BODY}`; ctx.fillText('K I C K - O F F', 0, -52);
+        ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 18;
+        ctx.fillStyle = PAL.ivory; ctx.font = `400 64px ${DISPLAY}`;
+        ctx.fillText(`${String(d0.short || d0.name).toUpperCase()}  v  ${String(d1.short || d1.name).toUpperCase()}`, 0, 0, w / sc - 40);
+        ctx.shadowBlur = 0;
+        const wk = this.wetK || 0, tod = this.tod;
+        const cond = `${tod === 'night' ? 'Under the floodlights' : tod === 'dusk' ? 'Evening kick-off' : 'Afternoon kick-off'}${wk > 0.5 ? ' · Heavy rain' : wk > 0.02 ? ' · Showers' : ''}`;
+        ctx.fillStyle = 'rgba(244,239,230,0.75)'; ctx.font = `500 16px ${BODY}`; ctx.fillText(cond, 0, 46);
+        ctx.fillStyle = k0.main; ctx.fillRect(-120, 70, 116, 4); ctx.fillStyle = k1.main; ctx.fillRect(4, 70, 116, 4);
+      }
+      ctx.restore();
+      // skip hint
+      ctx.save(); ctx.globalAlpha = 0.65 * Math.min(1, t / 1.2);
+      ctx.fillStyle = PAL.ivory; ctx.font = `500 ${this.w < 600 ? 11 : 13}px ${BODY}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.fillText(this.touchUI ? 'Tap to skip' : 'Press any key to skip', w - 22, h - bar / 2);
+      ctx.restore();
+      // dip to black on each cut, fade in at the start and out at the end
+      const dip = Math.max(t < 0.5 ? 1 - t / 0.5 : 0, W.cut > 0 ? 1 - (t - W.cut) / 0.28 : 0, (t - (W.T - 0.45)) / 0.45);
+      if (dip > 0) { ctx.fillStyle = `rgba(0,0,0,${clamp(dip, 0, 1)})`; ctx.fillRect(0, 0, w, h); }
+    }
+
     updateStadium(g, dt) {
       this.crowdU.uT.value = this.time;
       const tryOn = g.state === 'try';
-      const ex = tryOn ? 1 : g.state === 'conversion' && g.conv && g.conv.phase === 'done' && g.conv.result ? 0.8 : g.state === 'play' && g.ball.carrier && Math.abs(g.ball.carrier.x - (g.dir(g.ball.carrier.team) > 0 ? F.TRY_HI : F.TRY_LO)) < 15 ? 0.35 : 0.07;
+      const ex = this.walk ? 0.95 : this.flareK > 0.3 ? 0.5 : tryOn ? 1 : g.state === 'conversion' && g.conv && g.conv.phase === 'done' && g.conv.result ? 0.8 : g.state === 'play' && g.ball.carrier && Math.abs(g.ball.carrier.x - (g.dir(g.ball.carrier.team) > 0 ? F.TRY_HI : F.TRY_LO)) < 15 ? 0.35 : 0.07;
       this.crowdU.uE.value += (ex - this.crowdU.uE.value) * Math.min(1, dt * 3);
       // LED boards: scroll the ads; flash the scorers' colours during a try
       if (tryOn && g.tryInfo) {
@@ -2113,8 +2978,10 @@
         if (cv.phase !== 'done') this.convRev = false;
         fovK = clamp((cv.phase === 'done' ? 34 : 48) / this.baseFov, 0.5, 2.2);
       }
+      // debug: free camera {pos:[x,y,z], look:[x,y,z], fov} in three.js coordinates
+      if (this.debugCam) { pos.set(...this.debugCam.pos); look.set(...this.debugCam.look); fovK = (this.debugCam.fov || this.baseFov) / this.baseFov; this.snap = true; }
       // a touch of operator drift so the shot never feels locked off
-      const t = this.time, drift = this.menuMode ? 0.5 : 0.18;
+      const t = this.time, drift = this.debugCam ? 0 : this.menuMode ? 0.5 : 0.18;
       pos.x += (Math.sin(t * 0.37) + Math.sin(t * 0.91 + 1.3) * 0.4) * drift;
       pos.y += Math.sin(t * 0.53 + 2.1) * drift * 0.6;
       look.x += Math.sin(t * 0.29 + 0.7) * drift * 0.5;
@@ -2245,6 +3112,15 @@
             r.legs[1].kn.rotation.z = lerp(r.legs[1].kn.rotation.z, -0.9, f);
           }
         }
+        // going to ground: kit picks up mud (more in the rain) and the wet turf sprays
+        const dn = p.down > 0 || p.dive > 0;
+        if (dn && !r.wasDown && dt > 0) {
+          const w = this.wetK || 0;
+          r.dirt = Math.min(0.8, (r.dirt || 0) + 0.05 + 0.1 * w);
+          if (r.U && r.U.uDirt) r.U.uDirt.value = r.dirt;
+          if (w > 0.05) this.slip(p.x + p.fx * 0.6, p.y + p.fy * 0.6);
+        }
+        r.wasDown = dn;
         const f = r.fall;
         // contact shadow (ambient occlusion under the feet)
         r.blob.position.set(p.x + (f > 0.5 ? p.fx * 0.3 : 0), 0.015, p.y + (f > 0.5 ? p.fy * 0.3 : 0));
@@ -2454,6 +3330,7 @@
       ctx.clearRect(0, 0, this.hud.width, this.hud.height);
       if (this.menuMode) return;
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      if (this.walk) { this.drawWalkOverlay(g); return; }
       // soft broadcast vignette
       if (!this.vig || this.vig.w !== this.w || this.vig.h !== this.h) {
         const gr = ctx.createRadialGradient(this.w / 2, this.h / 2, Math.min(this.w, this.h) * 0.45, this.w / 2, this.h / 2, Math.hypot(this.w, this.h) * 0.62);

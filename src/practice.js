@@ -131,7 +131,7 @@
         for (const e of evs) {
           if (e.type === 'switch') ok('switch');
           if (e.type === 'dive') S.diveT = g.time;
-          if (e.type === 'tackle' && e.team === 0 && g.controlled && e.name === g.controlled.name) {
+          if (e.type === 'tackle' && e.team === 0 && S.prevCtrl && e.name === S.prevCtrl.name) { // control moves to the ruck on contact, so use who we controlled a moment ago
             ok('tackle');
             if (g.time - S.diveT < 0.9) ok('dive');
           }
@@ -181,6 +181,7 @@
     if (g.events !== S.arr) { S.arr = g.events; S.seen = 0; }
     const evs = g.events.slice(S.seen); S.seen = g.events.length;
     L.update(g, evs);
+    S.prevCtrl = g.controlled;
     if (L.objectives.every((o) => S.obj[o[0]])) { complete(); return; }
     // the attempt is lost when play stops for anything that is not a success
     const lost = g.state !== 'play' || (L.id !== 'defend' && g.ball.carrier && g.ball.carrier.team === 1) || (L.id === 'defend' && g.ball.carrier && g.ball.carrier.team === 0);

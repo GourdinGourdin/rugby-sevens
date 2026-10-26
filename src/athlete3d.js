@@ -56,9 +56,9 @@
     const near = new THREE.Texture(img), lin = new THREE.Texture(img);
     near.magFilter = near.minFilter = THREE.NearestFilter; near.generateMipmaps = false;
     lin.anisotropy = 4;
-    img.onload = () => { near.needsUpdate = true; lin.needsUpdate = true; };
+    const ready = new Promise((ok) => { img.onload = () => { near.needsUpdate = true; lin.needsUpdate = true; ok(); }; });
     img.src = data().mask;
-    return (MASKS = { near, lin });
+    return (MASKS = { near, lin, ready });
   }
 
   function skeleton() {
@@ -405,5 +405,5 @@
     return r;
   }
 
-  R.Athlete = { available, create, lookFor, clips, geometry, SKINS, HAIRS };
+  R.Athlete = { available, create, lookFor, clips, geometry, SKINS, HAIRS, ready: () => (available() ? masks().ready : Promise.reject(new Error('no athlete data'))) };
 })(typeof window !== 'undefined' ? window : globalThis);

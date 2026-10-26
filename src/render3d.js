@@ -1076,8 +1076,76 @@
       }, true);
     }
 
+    // people atlas rendered from the realistic athlete model: 8 cells (4 seated + 4 standing/cheering).
+    // Channels hold shaded masks (R shirt, G skin, B hair + trousers), alpha = coverage; the crowd shader colours them per person.
+    crowdAtlas3D() {
+      const A = R.Athlete;
+      if (!A || !A.available()) return null;
+      const gl = this.gl, W = 1024, H = 256, CW = 128;
+      const rts = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBAFormat }));
+      const scene = new THREE.Scene();
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 0.7));
+      const key = new THREE.DirectionalLight(0xffffff, 1.25); key.position.set(0.8, 2.2, 2.4); scene.add(key);
+      const cam = new THREE.OrthographicCamera(-0.55, 0.55, 2.0, -0.2, 0.1, 20);
+      cam.position.set(0, 0, 6); cam.lookAt(0, 0, 0);
+      const rig = A.create();
+      scene.add(rig.group);
+      const cells = [
+        ['Sitting_Idle_Loop', 0.3, 'short'], ['Sitting_Talking_Loop', 0.9, 'medium'], ['Sitting_Idle_Loop', 1.1, 'bald'], ['Sitting_Talking_Loop', 2.2, 'afro'],
+        ['Jump_Loop', 0.6, 'short'], ['Dance_Loop', 0.35, 'medium'], ['Idle_Torch_Loop', 0.6, 'buzz'], ['Jump_Loop', 1.6, 'afro'],
+      ];
+      const sc = rig.shirtCanvas.getContext('2d');
+      const prevTM = gl.toneMapping, prevRT = gl.getRenderTarget(), prevClear = gl.getClearAlpha(), prevAuto = gl.autoClear;
+      const prevCol = new THREE.Color(); gl.getClearColor(prevCol);
+      gl.toneMapping = THREE.NoToneMapping;
+      gl.setClearColor(0x000000, 0);
+      const W1 = '#ffffff', B0 = '#000000';
+      const passKits = [
+        { shirt: W1, skin: B0, hair: B0, shorts: B0, trim: W1 },
+        { shirt: B0, skin: W1, hair: B0, shorts: B0, trim: B0 },
+        { shirt: B0, skin: B0, hair: W1, shorts: W1, trim: B0 },
+      ];
+      gl.autoClear = false;
+      rts.forEach((rt) => { gl.setRenderTarget(rt); gl.clear(true, true, true); });
+      cells.forEach(([clip, t, style], i) => {
+        const look = A.lookFor({ name: 'Fan' + i * 7, nat: 'FRA' });
+        look.style = style; look.beard = i % 3 === 0 ? 'stubble' : 'clean'; look.height = 1; look.heavy = (i % 4) * 0.25;
+        rig.setLook(look);
+        rig.play(clip, { loop: true, fade: 0.0001, at: t });
+        for (let k = 0; k < 3; k++) { rig.locomote(0, 0.05); rig.update(0.05); }
+        rig.over.a.time = t; rig.update(0);
+        passKits.forEach((pk, pi) => {
+          sc.fillStyle = pk.shirt; sc.fillRect(0, 0, 512, 512); rig.shirtTex.needsUpdate = true;
+          rig.setKit({ shorts: pk.shorts, socks: pk.shorts, stripe: pk.trim, boot: B0, sole: B0 });
+          setLin(rig.U.uSkin.value, pk.skin); setLin(rig.U.uHair.value, pk.hair);
+          const rt = rts[pi];
+          rt.viewport.set(i * CW, 0, CW, H); rt.scissor.set(i * CW, 0, CW, H); rt.scissorTest = true;
+          gl.setRenderTarget(rt);
+          gl.render(scene, cam);
+        });
+      });
+      // combine the three passes into one RGBA atlas (mipmapped)
+      const atlas = new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+        uniforms: { a: { value: rts[0].texture }, b: { value: rts[1].texture }, c: { value: rts[2].texture } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: 'uniform sampler2D a, b, c; varying vec2 vUv; void main() { vec4 x = texture2D(a, vUv), y = texture2D(b, vUv), z = texture2D(c, vUv); gl_FragColor = vec4(x.r, y.r, z.r, max(x.a, max(y.a, z.a))); }',
+        depthTest: false, depthWrite: false,
+      }));
+      q.frustumCulled = false;
+      const qs = new THREE.Scene(); qs.add(q);
+      gl.setRenderTarget(atlas); gl.clear(true, true, true); gl.render(qs, cam);
+      gl.toneMapping = prevTM; gl.autoClear = prevAuto; gl.setClearColor(prevCol, prevClear); gl.setRenderTarget(prevRT);
+      rts.forEach((rt) => rt.dispose()); q.geometry.dispose(); q.material.dispose();
+      rig.mixer.stopAllAction();
+      this.crowd3D = true; this.crowdRT = atlas;
+      return atlas.texture;
+    }
+
     buildCrowd(spots, rand) {
       const n = spots.length;
+      // drawn cartoon atlas first; swapped for people rendered from the athlete model once its textures are in
+      const atlas = null;
       const geo = new THREE.PlaneGeometry(0.72, 1.44); geo.translate(0, 0.62, 0);
       const seed = new Float32Array(n);
       const mesh = new THREE.InstancedMesh(geo, null, n);
@@ -1092,7 +1160,7 @@
       });
       geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
       this.crowdU = {
-        uT: { value: 0 }, uE: { value: 0.1 }, uAtlas: { value: this.crowdAtlas() }, uLight: { value: new THREE.Color(1, 1, 1) },
+        uT: { value: 0 }, uE: { value: 0.1 }, uAtlas: { value: atlas || this.crowdAtlas() }, uReal: { value: atlas ? 1 : 0 }, uLight: { value: new THREE.Color(1, 1, 1) },
         uSkinA: { value: lin('#f1c9a5') }, uSkinB: { value: lin('#5a3522') },
       };
       mesh.material = new THREE.ShaderMaterial({
@@ -1115,7 +1183,7 @@
           '}',
         ].join('\n'),
         fragmentShader: [
-          'uniform sampler2D uAtlas; uniform vec3 uLight, uSkinA, uSkinB; varying vec2 vUv; varying vec3 vShirt; varying float vSeed, vCell, vShade;',
+          'uniform sampler2D uAtlas; uniform vec3 uLight, uSkinA, uSkinB; uniform float uReal; varying vec2 vUv; varying vec3 vShirt; varying float vSeed, vCell, vShade;',
           '#include <fog_pars_fragment>',
           'void main() {',
           '  vec4 m = texture2D(uAtlas, vec2((vUv.x + vCell) / 8.0, vUv.y));',
@@ -1123,7 +1191,8 @@
           '  vec3 skin = mix(uSkinA, uSkinB, pow(fract(vSeed * 13.7), 1.6));',
           '  vec3 hair = mix(vec3(0.012, 0.009, 0.006), vec3(0.2, 0.12, 0.05), fract(vSeed * 5.3) * fract(vSeed * 2.9));',
           '  vec3 col = vShirt * m.r + skin * m.g + hair * m.b + vec3(0.02, 0.022, 0.03) * max(0.0, 1.0 - m.r - m.g - m.b);',
-          '  col *= uLight * vShade * (0.6 + 0.5 * vUv.y);',
+          '  if (uReal > 0.5) col = vShirt * m.r + skin * m.g * 1.15 + hair * m.b * 1.6;',
+          '  col *= uLight * vShade * mix(0.6 + 0.5 * vUv.y, 0.9 + 0.15 * vUv.y, uReal);',
           '  gl_FragColor = vec4(col, 1.0);',
           '  #include <tonemapping_fragment>',
           '  #include <encodings_fragment>',
@@ -1133,6 +1202,18 @@
       });
       Object.assign(mesh.material.uniforms, this.crowdU);
       mesh.frustumCulled = false;
+      if (R.Athlete && R.Athlete.available()) {
+        R.Athlete.ready().then(() => {
+          let tex = null;
+          try { tex = this.crowdAtlas3D(); } catch (e) { console.warn('3D crowd atlas failed', e); }
+          if (!tex) return;
+          // a 3D cell covers 1.1 x 2.2 m with the feet 0.2 m above its bottom edge; drawn at ~85 % scale
+          const g2 = new THREE.PlaneGeometry(0.93, 1.86); g2.translate(0, 0.93 - 0.17 - 0.3, 0);
+          g2.setAttribute('aSeed', geo.getAttribute('aSeed'));
+          mesh.geometry = g2; geo.dispose();
+          this.crowdU.uAtlas.value = tex; this.crowdU.uReal.value = 1;
+        }).catch(() => {});
+      }
       this.scene.add(mesh);
       this.crowd = mesh; this.crowdSeed = seed;
       // flags waved in the crowd (team colours, set with the kits)
@@ -1938,7 +2019,7 @@
       if (halfW * 2 > 130) cx = 60;
       const cy = clamp(this.cam.y * 0.8 + 35 * 0.2, 6, 64) + (portrait ? 5 : 0); // portrait: keep play above the touch controls
       const preset = this.menuMode || this.replayCam ? null : this.camMode;
-      const el = (portrait ? 40 : this.menuMode ? 30 : this.replayCam ? 17 : preset === 'close' ? 27 : preset === 'high' ? 48 : 35) * DEG;
+      const el = (portrait ? 40 : this.menuMode ? 26 : this.replayCam ? 15 : preset === 'close' ? 23 : preset === 'high' ? 45 : 30) * DEG;
       const look = this._v.set(cx, 0.6, cy);
       const pos = this._v2.set(cx, Math.sin(el) * D, cy + Math.cos(el) * D);
       // portrait (phones): camera behind our own try line, so we attack up the screen
@@ -2277,7 +2358,7 @@
     // metres of pitch visible across the screen at the look-at point
     viewWidth() {
       const k = this.menuMode || this.replayCam ? 1 : this.camMode === 'close' ? 0.78 : this.camMode === 'high' ? 1.12 : 1;
-      return (this.w < this.h ? 27 : this.w < 900 ? 35 : 40) * k / this.cam.zoom;
+      return (this.w < this.h ? 27 : this.w < 900 ? 34 : 37) * k / this.cam.zoom;
     }
 
     // world point -> overlay pixels

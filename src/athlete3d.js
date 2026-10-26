@@ -1,0 +1,421 @@
+// Realistic rugby player: MakeHuman body (CC0) skinned to the Quaternius mocap skeleton (CC0), data in src/data/athlete.js
+// (built by tools/athlete/mh_build.py). Shared by the match renderer, the pub mini-game and the card portraits.
+// Rugby.Athlete.create() -> a rig with an AnimationMixer, kit/skin uniforms, hair styles and a locomotion blender.
+(function (root) {
+  'use strict';
+  const R = root.Rugby = root.Rugby || {};
+  const THREE = root.THREE;
+  if (!THREE) return;
+
+  const b64 = (s) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  const view = (s, T) => { const u = b64(s); return new T(u.buffer, 0, u.byteLength / T.BYTES_PER_ELEMENT); };
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const setLin = (c, hex) => c.set(hex).convertSRGBToLinear();
+
+  let GEO = null, CLIPS = null, MASKS = null, D = null;
+  const PARTS = ['body', 'short', 'afro', 'medium', 'cap', 'beard'];
+  const MORPHS = ['african', 'asian', 'heavy', 'face', 'nose', 'blink', 'open', 'smile'];
+
+  function data() { return D || (D = R.ATHLETE || null); }
+  function available() { return !!data(); }
+
+  function geometry() {
+    if (GEO) return GEO;
+    const m = data().mesh, n = m.count;
+    const g = new THREE.BufferGeometry();
+    const pos = view(m.pos, Int16Array), P = new Float32Array(n * 3);
+    for (let i = 0; i < n * 3; i++) P[i] = pos[i] / 10000;
+    const nr = view(m.nrm, Int8Array), N = new Float32Array(n * 3);
+    for (let i = 0; i < n * 3; i++) N[i] = nr[i] / 127;
+    const f16 = (s, k) => { const u = view(s, Uint16Array), o = new Float32Array(n * k); for (let i = 0; i < n * k; i++) o[i] = u[i] / 65535; return o; };
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(f16(m.uv, 2), 2));
+    g.setAttribute('kituv', new THREE.BufferAttribute(f16(m.uv2, 2), 2));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from(b64(m.si)), 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(Array.from(b64(m.sw), (x) => x / 255)), 4));
+    // part (hair style / beard id), kind (body, eye, hair, cap), baked ambient occlusion: one attribute (16-attribute GPUs)
+    const pa = b64(m.part), ki = b64(m.kind), ao = b64(m.ao), ex = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { ex[i * 3] = pa[i]; ex[i * 3 + 1] = ki[i]; ex[i * 3 + 2] = ao[i] / 255; }
+    g.setAttribute('extra', new THREE.BufferAttribute(ex, 3));
+    g.setIndex(new THREE.BufferAttribute(m.idx32 ? view(m.idx, Uint32Array) : view(m.idx, Uint16Array), 1));
+    g.morphAttributes.position = MORPHS.map((k) => {
+      const sp = m.morphs[k], o = new Float32Array(n * 3);
+      const ix = n >= 65536 ? view(sp.i, Uint32Array) : view(sp.i, Uint16Array), d = view(sp.d, Int16Array);
+      for (let j = 0; j < sp.n; j++) { const v = ix[j] * 3; o[v] = d[j * 3] / 10000; o[v + 1] = d[j * 3 + 1] / 10000; o[v + 2] = d[j * 3 + 2] / 10000; }
+      return new THREE.BufferAttribute(o, 3);
+    });
+    g.morphTargetsRelative = true;
+    g.computeBoundingSphere();
+    g.boundingSphere.radius = 2.2;
+    return (GEO = g);
+  }
+
+  function masks() {
+    if (MASKS) return MASKS;
+    const img = new Image();
+    const near = new THREE.Texture(img), lin = new THREE.Texture(img);
+    near.magFilter = near.minFilter = THREE.NearestFilter; near.generateMipmaps = false;
+    lin.anisotropy = 4;
+    const ready = new Promise((ok) => { img.onload = () => { near.needsUpdate = true; lin.needsUpdate = true; MASKS.ok = true; ok(); }; });
+    img.src = data().mask;
+    return (MASKS = { near, lin, ready });
+  }
+
+  function skeleton() {
+    const d = data();
+    const bones = d.bones.map((name, i) => {
+      const b = new THREE.Bone(); b.name = name;
+      const [t, q, s] = d.rest[i];
+      b.position.fromArray(t); b.quaternion.fromArray(q); b.scale.fromArray(s);
+      return b;
+    });
+    d.parent.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
+    const by = {}; bones.forEach((b) => (by[b.name] = b));
+    return { root: bones[0], bones, by };
+  }
+
+  function clips() {
+    if (CLIPS) return CLIPS;
+    const d = data(); CLIPS = {};
+    for (const [name, c] of Object.entries(d.clips)) {
+      const tracks = [];
+      const times = (k) => { const t = new Float32Array(k); for (let i = 0; i < k; i++) t[i] = k > 1 ? (i / (k - 1)) * c.d : 0; return t; };
+      for (const [bi, s] of Object.entries(c.r)) {
+        const q = view(s, Int16Array), v = new Float32Array(q.length);
+        for (let i = 0; i < q.length; i++) v[i] = q[i] / 32767;
+        tracks.push(new THREE.QuaternionKeyframeTrack(d.bones[bi] + '.quaternion', times(q.length / 4), v));
+      }
+      if (c.t) {
+        const t = view(c.t, Int16Array), v = new Float32Array(t.length);
+        for (let i = 0; i < t.length; i++) v[i] = t[i] / 10000;
+        tracks.push(new THREE.VectorKeyframeTrack('hips.position', times(t.length / 3), v));
+      }
+      CLIPS[name] = new THREE.AnimationClip(name, c.d, tracks);
+    }
+    // upper-body only versions (spine, arms, neck, head) for layering over the run
+    const UPPER = /^(spine_00[23]|neck|head|shoulder_|upper_arm_|forearm_|hand_)/;
+    for (const n of ['Driving_Loop', 'Pistol_Idle_Loop', 'Sword_Idle', 'Spell_Simple_Shoot', 'Punch_Cross', 'Punch_Jab', 'Interact', 'Idle_Torch_Loop', 'Pistol_Aim_Neutral', 'PickUp_Table']) {
+      if (!CLIPS[n]) continue;
+      CLIPS[n + '@upper'] = new THREE.AnimationClip(n + '@upper', CLIPS[n].duration, CLIPS[n].tracks.filter((t) => UPPER.test(t.name)));
+    }
+    return CLIPS;
+  }
+
+  // ---------- material ----------
+  const SKINS = ['#e9bf9f', '#deb08e', '#cf9e7a', '#bd8763', '#a5704e', '#8a5a3c', '#6f472e', '#573620', '#432817'];
+  const HAIRS = ['#1b1410', '#2a1c14', '#3d2a1c', '#5a3c24', '#7a5634', '#a57a48', '#c9a06a', '#d8b886', '#8a3c1c', '#5b5550'];
+  const IRIS = ['#4a2e1a', '#5d3b22', '#3b2616', '#6b8299', '#4b6a52', '#7a6a3a'];
+
+  function makeMaterial(shirtTex) {
+    const mk = masks();
+    const cols = {};
+    for (const k of ['uSkin', 'uHair', 'uShorts', 'uSocks', 'uTrim', 'uBoot', 'uSole', 'uIris', 'uCap']) cols[k] = { value: new THREE.Color(1, 1, 1) };
+    const U = Object.assign(cols, {
+      uMaskN: { value: mk.near }, uShirt: { value: shirtTex }, uLook: { value: new THREE.Vector4(1, 0.4, 0, 0) },
+      uParts: { value: [1, 1, 0, 0, 0, 0] }, uRim: { value: new THREE.Color(0, 0, 0) }, uWet: { value: 0 }, uDirt: { value: 0 },
+    });
+    const m = new THREE.MeshStandardMaterial({ map: mk.lin, skinning: true, morphTargets: true, roughness: 0.6, metalness: 0 });
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 kituv; attribute vec3 extra;\nuniform float uParts[6];\nvarying vec2 vKitUv; varying float vKind, vAo, vHide; varying vec3 vObjN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKitUv = kituv; vKind = extra.y; vAo = extra.z; vObjN = normal;\nvHide = 0.0; for (int i = 0; i < 6; i++) { if (i == int(extra.x + 0.5) && uParts[i] < 0.5) vHide = 1.0; }')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nif (vHide > 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', [
+          '#include <common>',
+          'uniform sampler2D uMaskN, uShirt; uniform vec3 uSkin, uHair, uShorts, uSocks, uTrim, uBoot, uSole, uIris, uCap, uRim; uniform vec4 uLook; uniform float uWet, uDirt;',
+          'varying vec2 vKitUv; varying float vKind, vAo, vHide; varying vec3 vObjN;',
+          'float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+          'float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }',
+        ].join('\n'))
+        .replace('#include <map_fragment>', [
+          'float kitRough = 0.55; float kitSpec = 1.0;',
+          '{',
+          '  int kd = int(vKind + 0.5);',
+          '  vec4 ml = texture2D(map, vUv);',
+          '  vec3 col = uSkin;',
+          '  if (kd == 0) {',
+          '    float reg = floor(texture2D(uMaskN, vUv).r * 255.0 / 32.0);',
+          '    float n1 = vnoise(vUv * 900.0), n2 = vnoise(vUv * 240.0);',
+          '    col *= 0.94 + 0.12 * n2;',                                                     // skin tone variation
+          '    col = mix(col, uHair * 0.6, clamp(ml.b * uLook.y * (0.35 + 0.65 * n1), 0.0, 1.0));',   // stubble / beard shadow
+          '    col = mix(col, uHair, clamp(ml.a * uLook.z * (0.55 + 0.45 * n1), 0.0, 1.0));',          // buzz cut
+          '    col = mix(col, uHair * 0.8, clamp(ml.g * uLook.x * (0.55 + 0.45 * n1), 0.0, 0.92));',                  // eyebrows
+          '    kitRough = 0.5 - 0.12 * uWet;',
+          '    if (reg > 6.5) { col = mix(col, uSkin * vec3(0.82, 0.6, 0.58), 0.75); kitRough = 0.38; }',
+          '    else if (reg > 5.5) { col = uTrim; kitRough = 0.7; }',
+          '    else if (reg > 4.5) { col = uSole; kitRough = 0.45; }',
+          '    else if (reg > 3.5) { col = uBoot; kitRough = 0.28; kitSpec = 1.4; }',
+          '    else if (reg > 2.5) { col = uSocks * (0.9 + 0.1 * step(0.5, fract(vUv.y * 160.0))); kitRough = 0.9; }',
+          '    else if (reg > 1.5) { col = uShorts; kitRough = 0.72; }',
+          '    else if (reg > 0.5) {',
+          '      col = pow(texture2D(uShirt, vKitUv).rgb, vec3(2.2));',                          // approx sRGB -> linear
+          '      float weave = 0.93 + 0.07 * step(0.5, fract(vKitUv.x * 700.0)) * step(0.5, fract(vKitUv.y * 500.0));',
+          '      col *= weave; kitRough = 0.8;',
+          '    }',
+          '    col = mix(col, col * vec3(0.55, 0.45, 0.32), uDirt * smoothstep(0.35, 0.75, vnoise(vUv * 40.0)) * step(reg, 3.5) * step(0.5, reg));',
+          '  } else if (kd == 1) {',
+          '    vec2 d = vUv - 0.5; float r = length(d) * 2.0;',
+          '    float front = smoothstep(0.7, 0.8, vKitUv.x);',
+          '    vec3 sclera = vec3(0.62, 0.57, 0.53);',
+          '    float ang = atan(d.y, d.x);',
+          '    vec3 iris = uIris * (0.65 + 0.5 * vnoise(vec2(ang * 9.0, r * 30.0))) * mix(1.0, 0.45, smoothstep(0.32, 0.46, r));',
+          '    col = mix(sclera, iris, front * (1.0 - smoothstep(0.44, 0.48, r)));',
+          '    col = mix(col, vec3(0.01), front * (1.0 - smoothstep(0.15, 0.18, r)));',
+          '    kitRough = 0.08; kitSpec = 1.6;',
+          '  } else if (kd == 2) {',
+          '    float strand = vnoise(vec2(vUv.x * 1400.0, vUv.y * 90.0));',
+          '    float clump = vnoise(vec2(vUv.x * 260.0, vUv.y * 40.0));',
+          '    col = uHair * (0.55 + 0.35 * strand + 0.25 * clump);',
+          '    kitRough = 0.68; kitSpec = 0.7;',
+          '  } else if (kd == 4) {',
+          '    float h = vUv.x;',
+          '    col = h < 0.075 ? uSole : uBoot;',
+          '    float swoosh = abs(h - 0.2 - (vUv.y - 0.5) * 0.35);',
+          '    if (swoosh < 0.022 && h > 0.1) col = uSole;',
+          '    if (h > 0.6) col = uBoot * 0.85;',
+          '    kitRough = h < 0.075 ? 0.6 : 0.3; kitSpec = 1.3;',
+          '  } else {',
+          '    float pad = step(0.5, fract(vUv.x * 60.0 + vUv.y * 4.0));',
+          '    col = mix(uCap, uCap * 0.82, pad); kitRough = 0.6;',
+          '  }',
+          '  diffuseColor.rgb *= col * mix(0.35, 1.0, vAo);',
+          '}',
+        ].join('\n'))
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kitRough;')
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vAo) * kitSpec;')
+        .replace('#include <tonemapping_fragment>', [
+          '{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);',
+          '  gl_FragColor.rgb += uRim * pow(fr, 3.0) * 0.6;',
+          '  if (vKind > 1.5 && vKind < 2.5) gl_FragColor.rgb *= mix(1.0, 0.55, pow(fr, 1.6)); }',
+          '#include <tonemapping_fragment>',
+        ].join('\n'));
+    };
+    m.customProgramCacheKey = () => 'athlete-v1';
+    m.userData.U = U;
+    return m;
+  }
+
+  function depthMaterial(U) {
+    const m = new THREE.MeshDepthMaterial({ skinning: true, morphTargets: true, depthPacking: THREE.RGBADepthPacking });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uParts = U.uParts;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 extra; uniform float uParts[6]; varying float vHide;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHide = 0.0; for (int i = 0; i < 6; i++) { if (i == int(extra.x + 0.5) && uParts[i] < 0.5) vHide = 1.0; }')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nif (vHide > 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);');
+    };
+    m.customProgramCacheKey = () => 'athlete-depth-v1';
+    return m;
+  }
+
+  // ---------- a stable look per player (seeded by name, nudged by nationality) ----------
+  const ORIGIN = { FIJ: 'pacific', SAM: 'pacific', TGA: 'pacific', NZL: 'mixed', AUS: 'mixed', RSA: 'mixed', FRA: 'mixed', ENG: 'mixed', JPN: 'asian', ARG: 'latin', URU: 'latin', COD: 'african', CIV: 'african', SEN: 'african', CMR: 'african', NAM: 'mixed', GEO: 'euro', ITA: 'euro', IRL: 'euro', SCO: 'euro', WAL: 'euro', ROU: 'euro', POR: 'euro', ESP: 'euro', MDA: 'euro' };
+  function lookFor(p) {
+    const name = (p && p.name) || 'Player', h = hashStr(name), r = (k) => ((h >>> k) & 255) / 255;
+    const origin = ORIGIN[p && p.nat] || 'euro';
+    let skin, african = 0, asian = 0;
+    if (origin === 'pacific') { skin = 4 + Math.floor(r(3) * 3); african = 0.35 + r(5) * 0.3; asian = 0.15; }
+    else if (origin === 'african') { skin = 6 + Math.floor(r(3) * 3); african = 0.8 + r(5) * 0.2; }
+    else if (origin === 'asian') { skin = 1 + Math.floor(r(3) * 3); asian = 0.75 + r(5) * 0.25; }
+    else if (origin === 'latin') { skin = 1 + Math.floor(r(3) * 4); }
+    else if (origin === 'mixed') { const k = r(3); if (k < 0.3) { skin = 5 + Math.floor(r(9) * 4); african = 0.6 + r(5) * 0.4; } else { skin = Math.floor(r(9) * 4); } }
+    else skin = Math.floor(r(3) * 4);
+    skin = clamp(skin, 0, SKINS.length - 1);
+    const darkHair = skin >= 4 || origin === 'asian' || r(11) < 0.55;
+    const hair = darkHair ? HAIRS[Math.floor(r(13) * 3)] : HAIRS[3 + Math.floor(r(13) * 7)];
+    const fwd = ['PR', 'HK', 'LK', 'FL', 'N8'].includes(p && p.pos);
+    let style = 'short';
+    const s = r(17);
+    if (african > 0.5 && s < 0.35) style = 'afro';
+    else if (s < 0.2) style = 'buzz';
+    else if (s < 0.32) style = 'medium';
+    else if (s < 0.38) style = 'bald';
+    if (fwd && r(19) < 0.22) style = 'cap';
+    const beard = r(21) < 0.3 ? 'full' : r(21) < 0.6 ? 'stubble' : 'clean';
+    return {
+      skin: SKINS[skin], hair, iris: IRIS[skin >= 4 || darkHair ? Math.floor(r(23) * 3) : Math.floor(r(23) * IRIS.length)],
+      african, asian, heavy: fwd ? 0.55 + r(25) * 0.45 : r(25) * 0.25, face: r(27), style, beard,
+      nose: (r(4) - 0.5) * 2, smile: 0,
+      height: (p && p.pos === 'LK' ? 1.05 : p && p.pos === 'SH' ? 0.95 : 1) * (0.97 + r(29) * 0.06),
+    };
+  }
+
+  // ---------- the rig ----------
+  const LOCO = [ // clip, reference ground speed (m/s), stride cycles per clip
+    ['Idle_Loop', 0], ['Walk_Loop', 1.35], ['Jog_Fwd_Loop', 3.6], ['Sprint_Loop', 7.0],
+  ];
+  class Rig {
+    constructor(opts = {}) {
+      const geo = geometry();
+      const sk = skeleton();
+      this.shirtCanvas = opts.shirtCanvas || document.createElement('canvas');
+      if (!opts.shirtCanvas) { this.shirtCanvas.width = this.shirtCanvas.height = 512; }
+      this.shirtTex = new THREE.CanvasTexture(this.shirtCanvas);
+      this.shirtTex.anisotropy = 8;
+      this.mat = makeMaterial(this.shirtTex);
+      this.U = this.mat.userData.U;
+      const mesh = new THREE.SkinnedMesh(geo, this.mat);
+      mesh.add(sk.root);
+      mesh.updateMatrixWorld(true);
+      mesh.bind(new THREE.Skeleton(sk.bones));
+      mesh.frustumCulled = false;
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.customDepthMaterial = depthMaterial(this.U);
+      mesh.morphTargetInfluences = MORPHS.map(() => 0);
+      this.mesh = mesh; this.bone = sk.by; this.bones = sk.bones;
+      this.group = new THREE.Group(); this.group.add(mesh);
+      this.mixer = new THREE.AnimationMixer(mesh);
+      this.act = {};
+      const C = clips();
+      for (const name of Object.keys(C)) this.act[name] = this.mixer.clipAction(C[name]);
+      // locomotion actions all run, weighted
+      this.loco = LOCO.map(([n, sp]) => ({ a: this.act[n], speed: sp, dur: C[n].duration, w: 0 }));
+      for (const l of this.loco) { l.a.play(); l.a.setEffectiveWeight(0); }
+      this.loco[0].a.setEffectiveWeight(1);
+      this.phase = Math.random();
+      this.over = null;      // full-body one-shot / loop override {a, w, target}
+      this.upper = null;     // upper-body layer
+      this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = new THREE.Vector3();
+      this.look = null;
+    }
+    setLook(look) {
+      this.look = look;
+      const U = this.U;
+      setLin(U.uSkin.value, look.skin); setLin(U.uHair.value, look.hair); setLin(U.uIris.value, look.iris);
+      const mi = this.mesh.morphTargetInfluences;
+      mi[0] = look.african; mi[1] = look.asian; mi[2] = look.heavy; mi[3] = look.face * 0.9;
+      mi[4] = look.nose || 0; mi[5] = 0; mi[6] = 0; mi[7] = look.smile || 0;
+      const parts = U.uParts.value;
+      parts[0] = 1;
+      parts[1] = look.style === 'short' ? 1 : 0;
+      parts[2] = look.style === 'afro' ? 1 : 0;
+      parts[3] = look.style === 'medium' ? 1 : 0;
+      parts[4] = look.style === 'cap' ? 1 : 0;
+      parts[5] = look.beard === 'full' ? 1 : 0;
+      U.uLook.value.set(look.style === 'bald' ? 0.9 : 1, look.beard === 'clean' ? 0.18 : look.beard === 'stubble' ? 0.75 : 0.9, look.style === 'buzz' || look.style === 'short' || look.style === 'medium' ? 1 : look.style === 'cap' ? 0.8 : 0, 0);
+      this.group.scale.setScalar(look.height || 1);
+    }
+    // facial expression on top of the look: blink 0..1, open (mouth) 0..1, smile 0..1
+    express(o) {
+      const mi = this.mesh.morphTargetInfluences;
+      if (o.blink != null) mi[5] = o.blink;
+      if (o.open != null) mi[6] = o.open;
+      if (o.smile != null) mi[7] = o.smile;
+    }
+    setKit(kit) {
+      const U = this.U;
+      setLin(U.uShorts.value, kit.shorts); setLin(U.uSocks.value, kit.socks); setLin(U.uTrim.value, kit.stripe);
+      setLin(U.uCap.value, kit.cap || kit.stripe);
+      setLin(U.uBoot.value, kit.boot || '#16161a'); setLin(U.uSole.value, kit.sole || '#f2f2f2');
+    }
+    // speed in m/s; returns nothing. Blends idle/walk/jog/sprint with a shared stride phase.
+    locomote(speed, dt, opts = {}) {
+      const L = this.loco;
+      // pick the two gaits that bracket the speed
+      let w = [0, 0, 0, 0];
+      if (speed < 0.25) w[0] = 1;
+      else if (speed < L[1].speed) { const t = (speed - 0.25) / (L[1].speed - 0.25); w[0] = 1 - t; w[1] = t; }
+      else if (speed < L[2].speed) { const t = (speed - L[1].speed) / (L[2].speed - L[1].speed); w[1] = 1 - t; w[2] = t; }
+      else if (speed < L[3].speed) { const t = (speed - L[2].speed) / (L[3].speed - L[2].speed); w[2] = 1 - t; w[3] = t; }
+      else w[3] = 1;
+      if (opts.sprint && speed > 4) { const k = clamp((speed - 4) / 2, 0, 1) * 0.5; w = w.map((x, i) => (i === 3 ? x + k : x * (1 - k))); }
+      // stride frequency: weighted by the moving gaits, scaled to hit the ground speed
+      let cyc = 0, ws = 0;
+      for (let i = 1; i < 4; i++) { if (w[i] > 0) { cyc += w[i] * (speed / L[i].speed) / L[i].dur; ws += w[i]; } }
+      const k = this.smooth || (this.smooth = [1, 0, 0, 0]);
+      const f = Math.min(1, dt * 10);
+      for (let i = 0; i < 4; i++) k[i] += (w[i] - k[i]) * f;
+      if (ws > 0) this.phase = (this.phase + dt * cyc / ws * Math.max(0.6, opts.cadence || 1)) % 1;
+      const fade = this.over ? 1 - this.over.w : 1;
+      for (let i = 0; i < 4; i++) {
+        const l = L[i];
+        l.a.setEffectiveWeight(k[i] * fade);
+        if (i > 0) l.a.time = ((this.phase + (l.off || 0)) % 1) * l.dur;
+      }
+      L[0].a.timeScale = 1;
+    }
+    // play a full-body clip on top of locomotion: {loop, fade, speed, hold}
+    play(name, o = {}) {
+      const a = this.act[name];
+      if (!a) return;
+      if (this.over && this.over.name === name && !o.restart) { this.over.target = 1; return; }
+      if (this.over && this.over.a !== a) this.over.a.stop();
+      a.reset(); a.setLoop(o.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true;
+      a.timeScale = o.speed || 1; a.play(); a.setEffectiveWeight(0);
+      if (o.at != null) a.time = o.at;
+      this.over = { name, a, w: this.over ? this.over.w : 0, target: 1, fade: o.fade || 0.15 };
+    }
+    stop(fade) { if (this.over) { this.over.target = 0; if (fade) this.over.fade = fade; } }
+    // upper-body layer (arms/torso) over whatever the legs are doing
+    layer(name, weight = 1, o = {}) {
+      const a = name ? this.act[name + '@upper'] || this.act[name] : null;
+      if (this.upper && this.upper.a !== a) { this.upper.target = 0; this.upper.old = true; }
+      if (!a) return;
+      if (!this.upper || this.upper.a !== a) {
+        if (this.upper) this.upper.a.stop();
+        a.reset(); a.setLoop(o.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true; a.play(); a.setEffectiveWeight(0);
+        a.timeScale = o.speed || 1;
+        if (o.at != null) a.time = o.at;
+        this.upper = { a, w: 0, target: weight };
+      } else this.upper.target = weight;
+    }
+    update(dt) {
+      const o = this.over;
+      if (o) {
+        o.w += clamp(o.target - o.w, -dt / o.fade, dt / o.fade);
+        o.a.setEffectiveWeight(o.w);
+        if (o.target === 0 && o.w <= 0) { o.a.stop(); this.over = null; }
+      }
+      const u = this.upper;
+      if (u) {
+        u.w += clamp(u.target - u.w, -dt / 0.12, dt / 0.12);
+        u.a.setEffectiveWeight(u.w);
+        if (u.target === 0 && u.w <= 0) { u.a.stop(); this.upper = null; }
+      }
+      this.mixer.update(dt);
+    }
+    // rotate a bone about an axis given in the rig's (character) space, after the mixer has run
+    turn(name, axis, ang) {
+      const b = this.bone[name]; if (!b || !ang) return;
+      const pq = this._q2;
+      b.parent.updateMatrixWorld(true);
+      // parent orientation relative to the mesh
+      const m = this._m || (this._m = new THREE.Matrix4());
+      pq.setFromRotationMatrix(m.copy(this.mesh.matrixWorld).invert().multiply(b.parent.matrixWorld));
+      const r = this._q.setFromAxisAngle(this._v.copy(axis).normalize(), ang);
+      // local' = pq^-1 * r * pq * local
+      const inv = pq.clone().invert();
+      b.quaternion.premultiply(inv.multiply(r).multiply(pq));
+    }
+  }
+
+  // stride alignment: shift each moving gait so its left foot plants at the same phase
+  function alignGaits(rig) {
+    const foot = rig.bone.foot_L, v = new THREE.Vector3();
+    for (let i = 1; i < 4; i++) {
+      const l = rig.loco[i];
+      for (const m of rig.loco) m.a.setEffectiveWeight(m === l ? 1 : 0);
+      let best = -1e9, bt = 0;
+      for (let k = 0; k < 24; k++) {
+        l.a.time = (k / 24) * l.dur; rig.mixer.update(0);
+        rig.mesh.updateMatrixWorld(true); foot.getWorldPosition(v);
+        if (v.z > best) { best = v.z; bt = k / 24; }
+      }
+      l.offTime = bt;
+    }
+    for (const l of rig.loco.slice(1)) l.off = l.offTime;
+  }
+  let OFFS = null;
+  function create(opts) {
+    const r = new Rig(opts);
+    if (!OFFS) { alignGaits(r); OFFS = r.loco.map((l) => l.off || 0); }
+    r.loco.forEach((l, i) => (l.off = OFFS[i]));
+    return r;
+  }
+
+  R.Athlete = { available, create, lookFor, clips, geometry, SKINS, HAIRS, MORPHS, ready: () => (available() ? masks().ready : Promise.reject(new Error('no athlete data'))), isReady: () => !!(MASKS && MASKS.ok) };
+})(typeof window !== 'undefined' ? window : globalThis);

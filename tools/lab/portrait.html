@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Portrait lab</title><body style="background:#333;margin:0">
+<script src="../../src/engine.js"></script><script src="../../src/data/teams_top14.js"></script><script src="../../src/data/teams_intl.js"></script><script src="../../src/data/icons.js"></script>
+<script src="../../src/data.js"></script><script src="../../src/data/photos.js"></script><script src="../../src/cards.js"></script>
+<script src="../../vendor/three.min.js"></script><script src="../../vendor/three-post.js"></script><script src="../../src/data/athlete.js"></script><script src="../../src/athlete3d.js"></script>
+<script src="../../src/render3d.js"></script><script src="../../src/portraits.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+Rugby.Athlete.ready().then(() => {
+  const c = Rugby.Portraits._ctx();
+  for (const k of ['key', 'rimL', 'rimR', 'fill']) if (q.has(k)) c[k].intensity = +q.get(k);
+  if (q.has('exp')) c.gl.toneMappingExposure = +q.get('exp');
+  if (q.has('noenv')) c.scene.environment = null;
+  c.scene.traverse((o) => { if (o.isHemisphereLight && q.has('hemi')) o.intensity = +q.get('hemi'); });
+  for (const id of (q.get('ids') || 'antoine-dupont').split(',')) { const img = new Image(); img.src = Rugby.Portraits._render(Rugby.cardById(id)); img.style.width = '420px'; document.body.appendChild(img); }
+  window.done = true;
+});
+</script>

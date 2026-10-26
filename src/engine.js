@@ -44,7 +44,7 @@
   function ratingsFor(r, slot) {
     const n = (v, d) => (typeof v === 'number' ? v : d);
     return {
-      name: r.name, pos: r.pos, ovr: n(r.ovr, 75),
+      name: r.name, pos: r.pos, nat: r.nat, ovr: n(r.ovr, 75),
       spd: 0.85 + n(r.pac, 75) * 0.0025, str: 0.7 + n(r.pow, 75) * 0.0058,
       tac: n(r.tac, 75), han: n(r.han, 75), kic: n(r.kic, 60),
     };
@@ -1063,6 +1063,6 @@
   }
 
   const api = { Game, F, SLOT_Y, DIFF, TUNE, buildLineup, DEFAULT_TEAMS };
-  root.Rugby = api;
+  root.Rugby = Object.assign(root.Rugby || {}, api);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

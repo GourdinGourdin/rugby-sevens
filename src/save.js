@@ -9,13 +9,12 @@
     cup: null,                      // Sevens Cup run in progress (see cup.js), or null
     trophies: 0, cupHistory: [],    // trophy cabinet
     training: { done: [], rewarded: false },
+    daily: { last: null, streak: 0 },  // daily login rewards (daily.js)
+    welcomed: false,                   // free welcome pack claimed
   }, SETTINGS());
 
   let data = fresh();
   try { const raw = localStorage.getItem(KEY); if (raw) data = Object.assign(fresh(), JSON.parse(raw)); } catch (e) { /* private mode: play without saving */ }
-
-  // one-off testing gift requested by the user (2026-10-25)
-  if (!data.gift10k) { data.credits += 10000; data.gift10k = true; try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ } }
 
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ } };
   const listeners = new Set();
@@ -37,7 +36,7 @@
     reset() {
       const keep = {};
       for (const k of Object.keys(SETTINGS())) keep[k] = data[k];
-      data = Object.assign(fresh(), keep, { gift10k: true });
+      data = Object.assign(fresh(), keep, { welcomed: true });
       changed();
     },
   };

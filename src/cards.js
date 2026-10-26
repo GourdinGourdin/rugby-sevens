@@ -101,7 +101,7 @@
       <div class="rc-inner">
         <div class="rc-face rc-front"><div class="rc-bezel"></div><div class="rc-plate">
           <div class="rc-fx"></div><div class="rc-halo"></div>
-          <div class="rc-art">${bust(c, t)}</div>
+          <div class="rc-art">${bust(c, t)}<img class="rc-photo" data-pid="${esc(c.id || '')}" alt="" decoding="async" draggable="false"></div>
           <svg class="rc-lines" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true"><path class="l1" d="M4 30 Q20 26 26 10"/><path class="l2" d="M96 96 Q78 92 74 104"/><path class="l1" d="M10 124 Q50 134 90 124"/></svg>
           <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div>${flag(c.nat)}${badge}</div>
           <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>

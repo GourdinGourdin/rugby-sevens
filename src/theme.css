@@ -243,3 +243,43 @@ kbd { background: #1a2030; border-color: #2a3346; }
 .rc .xi { position: absolute; top: 6px; right: 6px; z-index: 5; padding: 3px 6px; border-radius: 6px; background: var(--accent); color: #0a0e1a; font: 900 10px/1 var(--brand); }
 @media (max-width: 900px) { .club-layout { grid-template-columns: 1fr; } .sq-pitch { max-width: 420px; margin: 0 auto; } }
 @media (max-width: 420px) { .sq-slot { width: 62px; height: 80px; } .sq-ovr { font-size: 23px; } .sq-nm { font-size: 13px; } }
+
+/* ---------- team select: matchup panels ---------- */
+.matchup { max-width: 1180px; margin: 0 auto 16px; align-items: stretch; }
+.side { position: relative; overflow: hidden; min-height: 196px; padding: 0; text-align: left; border-radius: 20px; }
+.side .side-label { position: absolute; top: 12px; left: 16px; z-index: 2; }
+#sideB .side-label { left: auto; right: 16px; }
+.side-team { display: block; margin: 0; font: inherit; height: 100%; }
+.sd { position: relative; height: 100%; min-height: 196px; padding: 34px 18px 14px; display: flex; flex-direction: column; gap: 10px;
+  background: radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--c1) 45%, transparent), transparent 65%), linear-gradient(160deg, rgba(20, 26, 44, .9), rgba(10, 14, 26, .95)); }
+#sideB .sd { background: radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--c1) 45%, transparent), transparent 65%), linear-gradient(200deg, rgba(20, 26, 44, .9), rgba(10, 14, 26, .95)); }
+.sd-hero { position: absolute; right: -10px; bottom: -6px; height: 112%; opacity: .95; pointer-events: none; filter: drop-shadow(0 12px 20px rgba(0, 0, 0, .55)); animation: sd-in .5s cubic-bezier(.2, 1.2, .3, 1); }
+#sideB .sd-hero { right: auto; left: -10px; }
+#sideB .sd > :not(.sd-hero) { margin-left: 34%; }
+.sd > :not(.sd-hero) { position: relative; z-index: 1; max-width: 64%; }
+@keyframes sd-in { from { opacity: 0; transform: translateY(14px); } }
+.sd-top { display: flex; align-items: center; gap: 10px; }
+.sd-top .crest { width: 40px; height: 46px; flex: none; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .5)); }
+.sd-name { font: 900 clamp(16px, 1.6vw, 22px)/1.05 var(--brand); text-transform: uppercase; letter-spacing: -.01em; }
+.sd-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.sd-ovr { margin-left: auto; font: 400 40px/0.9 'Bebas Neue', var(--display); color: var(--accent); text-align: center; }
+.sd-ovr small { display: block; font: 800 9px/1 var(--body); letter-spacing: .2em; color: var(--muted); }
+.sd-bars { display: grid; gap: 5px; }
+.sd-bar { display: grid; grid-template-columns: 38px 1fr 26px; align-items: center; gap: 8px; font: 800 10px/1 var(--body); letter-spacing: .1em; color: var(--muted); }
+.sd-bar i { height: 5px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.sd-bar b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent-dark, #b8862a), var(--accent)); transition: width .6s cubic-bezier(.2, .9, .3, 1); }
+.sd-bar em { font: 400 16px/1 'Bebas Neue', var(--display); font-style: normal; color: var(--ink); text-align: right; letter-spacing: .02em; }
+.sd-bar em.up { color: #5fd38d; } .sd-bar em.dn { color: #ff8a8d; }
+.sd-star { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.sd-star small { display: block; font: 800 9px/1 var(--body); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.sd-star b { color: var(--accent); margin-left: 4px; }
+.sd-empty { height: 100%; min-height: 196px; display: grid; place-items: center; font: 900 20px/1 var(--brand); text-transform: uppercase; color: var(--muted); letter-spacing: .02em; }
+.side.active .sd-empty { color: var(--accent); }
+.team .crest { width: 36px; height: 42px; flex: none; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .45)); }
+.team.pickB { border-color: var(--coral); }
+@media (max-width: 760px) {
+  .side, .sd, .sd-empty { min-height: 150px; }
+  .sd-hero { display: none; }
+  .sd > :not(.sd-hero), #sideB .sd > :not(.sd-hero) { max-width: none; margin-left: 0; }
+  .sd-bars { display: none; } .sd-ovr { font-size: 30px; }
+}

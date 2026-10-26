@@ -74,17 +74,44 @@
       if (!owned) { grid.innerHTML = `<div class="empty">Your club has no players yet — open packs in the store to sign some.</div>`; updateSides(); return; }
     } else list = R.ALL_TEAMS.filter((t) => t.league === pick.league).sort((a, b) => (pick.league === 'intl' ? (a.rank || 99) - (b.rank || 99) : b.rating - a.rating));
     grid.innerHTML = list.map((t) => `<button class="team ${pick.A === t.id ? 'pickA' : ''} ${pick.B === t.id ? 'pickB' : ''}" data-id="${t.id}" style="--c1:${t.colors.primary}">
-      ${jersey(t.colors)}<div><div class="team-name">${esc(t.name)}</div><div class="team-meta">${t.rank ? '#' + t.rank + ' world · ' : ''}<span class="stars">${stars(t.rating)}</span> ${t.rating}</div>
+      ${t.league === 'club' ? jersey(t.colors) : R.Cards.crest(t)}<div><div class="team-name">${esc(t.name)}</div><div class="team-meta">${t.rank ? '#' + t.rank + ' world · ' : ''}<span class="stars">${stars(t.rating)}</span> ${t.rating}</div>
       ${t.id === 'myclub' ? `<div class="team-meta">${t.players.length} players${t.players.length < 7 ? ' · amateurs fill the gaps' : ''}</div>` : ''}</div></button>`).join('');
     updateSides();
   }
+  // team profile for the matchup panels: averages of the seven the engine would pick
+  function profile(t) {
+    const lu = (t.lineup && t.lineup.length === 7 ? t.lineup.map((p, i) => p || R.buildLineup(t.players)[i]) : R.buildLineup(t.players)).filter(Boolean);
+    const avg = (f) => Math.round(lu.reduce((a, p) => a + f(p), 0) / Math.max(1, lu.length));
+    const n = (v) => (typeof v === 'number' ? v : 70);
+    const star = lu.slice().sort((a, b) => n(b.ovr) - n(a.ovr))[0];
+    return { att: avg((p) => (n(p.han) + n(p.pac)) / 2), def: avg((p) => (n(p.tac) + n(p.pow)) / 2), pac: avg((p) => n(p.pac)), kic: avg((p) => n(p.kic)), star };
+  }
+  function sideHero(t, star, flip) {
+    if (!R.Portraits || !R.Portraits.hero || !star) return '';
+    const c = t.colors || {};
+    const url = R.Portraits.hero({ pose: 'Idle_Loop', t: 0.4, yaw: flip ? 0.35 : -0.35, name: star.name, nat: star.nat, pos: star.pos, w: 360, h: 520, zoom: 1.04, num: 9,
+      kit: { main: c.primary, stripe: c.secondary || '#fff', shorts: c.shorts || '#1c1c22', socks: c.socks || c.primary }, team: t });
+    return url ? `<img class="sd-hero" src="${url}" alt="">` : '';
+  }
+  function sideHTML(t, k, other) {
+    const P = profile(t), O = other ? profile(other) : null;
+    const bar = (l, v, key) => `<div class="sd-bar"><span>${l}</span><i><b style="width:${Math.max(4, Math.min(100, (v - 50) * 2.2))}%"></b></i><em class="${O ? (v > O[key] ? 'up' : v < O[key] ? 'dn' : '') : ''}">${v}</em></div>`;
+    return `<div class="sd" style="--c1:${t.colors.primary};--c2:${t.colors.secondary || '#fff'}">
+      ${sideHero(t, P.star, k === 'B')}
+      <div class="sd-top">${R.Cards.crest(t)}<div><div class="sd-name">${esc(t.name)}</div><div class="sd-meta">${t.rank ? `World #${t.rank}` : t.league === 'club' ? `Chemistry ${t.chemistry || 0}/21` : 'Top 14'}</div></div><div class="sd-ovr">${t.rating}<small>OVR</small></div></div>
+      <div class="sd-bars">${bar('ATT', P.att, 'att')}${bar('DEF', P.def, 'def')}${bar('PACE', P.pac, 'pac')}${bar('KICK', P.kic, 'kic')}</div>
+      ${P.star ? `<div class="sd-star"><small>Key player</small>${esc(P.star.name)} <b>${P.star.ovr}</b></div>` : ''}
+    </div>`;
+  }
   function updateSides() {
+    const cup = pick.mode === 'cup';
     for (const k of ['A', 'B']) {
       const el = $('side' + k), t = pick[k] && teamFor(pick[k]);
+      const o = pick[k === 'A' ? 'B' : 'A'], other = o && teamFor(o);
       el.classList.toggle('active', pick.side === k);
-      el.querySelector('.side-team').innerHTML = t ? `${jersey(t.colors)}<span>${esc(t.short)}</span>` : (pick.side === k ? 'Pick a team ↓' : '—');
+      el.classList.toggle('filled', !!t);
+      el.querySelector('.side-team').innerHTML = t ? sideHTML(t, k, other) : `<div class="sd-empty">${pick.side === k ? 'Pick a team below' : '—'}</div>`;
     }
-    const cup = pick.mode === 'cup';
     $('teams').classList.toggle('cup-mode', cup);
     $('pickTitle').textContent = cup ? 'CHOOSE YOUR CUP TEAM' : pick.side === 'A' ? 'CHOOSE YOUR TEAM' : 'CHOOSE THE OPPONENT';
     $('kickoff').textContent = cup ? 'ENTER THE CUP' : 'KICK OFF';

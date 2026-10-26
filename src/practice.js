@@ -10,7 +10,7 @@
   const TEAM_A = { id: 'trainees', name: 'Training Squad', short: 'YOU', league: 'club', rating: 78, colors: { primary: '#1e5bff', secondary: '#f5c542', shorts: '#0a1d55', socks: '#1e5bff', text: '#ffffff' }, players: SQUAD_A };
   const TEAM_B = { id: 'dummies', name: 'Sparring Partners', short: 'OPP', league: 'club', rating: 70, colors: { primary: '#d8343a', secondary: '#ffffff', shorts: '#1c1c22', socks: '#d8343a', text: '#ffffff' }, players: SQUAD_A.map((p) => Object.assign({}, p, { name: p.name.replace('Rookie', 'Partner') })) };
 
-  const S = { on: false, game: null, idx: 0, flags: {}, obj: {}, pins: new Map(), arr: null, seen: 0, t: 0, doneAt: null, failAt: null, failMsg: '', attempts: 0, hooks: null, finished: false, me: null, foe: null, start: 0, diveT: -9 };
+  const S = { on: false, game: null, idx: 0, flags: {}, obj: {}, pins: new Map(), arr: null, seen: 0, t: 0, doneAt: null, failAt: null, failMsg: '', attempts: 0, hooks: null, finished: false, me: null, foe: null, start: 0, diveT: -9, offX: 0, knocked: false, smothered: false, badKick: false, phases: 0, lastRuck: null };
 
   // ---------- layout helpers ----------
   const T0 = (g, slot) => g.players[slot], T1 = (g, slot) => g.players[7 + slot];
@@ -155,6 +155,112 @@
       },
       fail: (g) => (g.state === 'try' ? 'He scored. Tackle him before the line.' : 'Your team-mate got there first. Press SPACE to take control of the defender nearest the ball and tackle him yourself.'),
     },
+    {
+      id: 'offload', title: 'Offload out of the tackle', keys: ['SPACE'],
+      text: 'Take the tackle and keep the move alive. Press SPACE while you are being brought down — but only in the first moments of contact, while your arms are still free. Your support runner is on your inside shoulder: offload to him and he takes it upfield.',
+      objectives: [['offload', 'Offload with SPACE in the tackle'], ['gain', 'The receiver takes it upfield']],
+      layout(g) {
+        const me = T0(g, 5), a = T0(g, 1), e = T1(g, 5);
+        pin(g, me, 46, 35); S.pins.delete(me); giveTo(g, me);
+        me.han = 92; // soft hands: a clean, early offload nearly always comes off
+        pin(g, a, 50.5, 31.5); // the support runner: just off the shoulder, inside the offload window
+        pin(g, e, 54, 35); e.tac = 99; e.str = 1.25; // a sure, never-dominant tackler
+        S.offX = 0; S.knocked = false; S.smothered = false;
+        return new Set([me, a, e]);
+      },
+      update(g, evs) {
+        for (const e of evs) {
+          if (e.type === 'offload' && e.team === 0) { ok('offload'); S.offX = g.ball.x; }
+          else if (e.type === 'knockon' && e.team === 0) S.knocked = true;
+          else if (e.type === 'popup' && e.text === 'OFFLOAD SMOTHERED') S.smothered = true;
+        }
+        const c = g.ball.carrier;
+        if (S.obj.offload && c && c.team === 0 && c !== S.me && c.x > S.offX + 2) ok('gain');
+      },
+      failIf(g, evs) {
+        if (!S.obj.offload) {
+          if (evs.some((e) => e.type === 'pass' && e.team === 0)) return 'That was a pass, not an offload. Take the tackle first, then press SPACE in contact.';
+          if (evs.some((e) => e.type === 'kick' && e.team === 0)) return 'Keep the ball in hand — this drill is about the offload.';
+        }
+        return null;
+      },
+      fail(g) {
+        if (S.knocked) return 'Knocked on in the contact. Press SPACE just as the tackle lands — early, while your arms are still free.';
+        if (S.smothered || g.state === 'ruck') return 'The offload was smothered. Press SPACE the moment the tackle starts, not after it bites.';
+        if (g.state === 'try') return 'You went solo. This drill is about keeping the ball alive: offload with SPACE in the tackle.';
+        if (g.ball.carrier && g.ball.carrier.team === 1) return 'Lost it. Take the tackle and offload with SPACE while your arms are free.';
+        return 'Tackled and the ball died. Press SPACE during the tackle — early, while your arms are still free.';
+      },
+    },
+    {
+      id: 'chase', title: 'Grubber & regather', keys: ['G'],
+      text: 'A grubber is a low kick that skids along the ground. The defender blocks the straight run, so steer up or down with the stick and press G to kick into the open grass past him — then run onto the ball and regather it. A chip (a quick tap of L) works too.',
+      objectives: [['kick', 'Grubber into the gap with G'], ['gather', 'Regather your own kick']],
+      layout(g) {
+        const me = T0(g, 5), a = T1(g, 5), b = T1(g, 3), c = T1(g, 4);
+        pin(g, me, 52, 30); S.pins.delete(me); giveTo(g, me);
+        pin(g, a, 60, 30); a.tac = 99; // right in the lane: he blocks the run and the straight kick
+        pin(g, b, 70, 18);
+        pin(g, c, 70, 42);
+        S.badKick = false;
+        return new Set([me, a, b, c]);
+      },
+      update(g, evs) {
+        for (const e of evs) {
+          if (e.type === 'kick' && e.team === 0) {
+            if (e.kind === 'grubber' || e.kind === 'chip' || e.kind === 'cross') { ok('kick'); S.badKick = false; }
+            else S.badKick = true; // a punt cannot be regathered
+          } else if (e.type === 'regather' && e.team === 0) ok('gather');
+        }
+      },
+      failIf(g, evs) {
+        if (evs.some((e) => e.type === 'pass' && e.team === 0)) return 'Keep the ball in hand here. Press G to grubber into the gap.';
+        if (S.badKick && g.ball.state === 'carried' && g.ball.carrier && g.ball.carrier.team === 0)
+          return 'A punt cannot be regathered. Use G for a grubber (or a quick tap of L for a chip).';
+        return null;
+      },
+      fail(g) {
+        if (g.state === 'restart') return 'Out of play. Keep it in the field: steer the grubber into the gap with the stick.';
+        if (g.state === 'try') return 'You scored on your own — nice step, but this drill is about the kick. Grubber with G into the gap.';
+        if (g.state === 'ruck') return 'Tackled. Do not take the contact here: kick past him with G, then chase.';
+        if (g.ball.carrier && g.ball.carrier.team === 1) return 'The defender gathered it. Steer away from him with the stick, then press G.';
+        return 'Lost the ball. Kick into the gap, then run onto it and pick it up.';
+      },
+    },
+    {
+      id: 'tempo', title: 'Tempo: recycle the ball', keys: ['F', 'SPACE'],
+      text: 'Matches are won at the breakdown. When you are tackled, press F to secure the ball — safe, but slow, and the defence sets. At the next ruck press SPACE for quick ball: the half-back sweeps it off the floor while the defence is still scattered. Score within 4 phases — every extra ruck lets their line reset.',
+      objectives: [['secure', 'Secure the ball with F at the ruck'], ['quick', 'Quick ball with SPACE at the next ruck'], ['try', 'Score within 4 phases']],
+      ruckOK: true, // the drill lives in the ruck state: recycling IS the lesson
+      layout(g) {
+        const me = T0(g, 5), sh = T0(g, 1), w1 = T0(g, 0), fl = T0(g, 4), e1 = T1(g, 5), e2 = T1(g, 6);
+        pin(g, me, 48, 35); S.pins.delete(me); giveTo(g, me);
+        put(g, sh, 44, 32); put(g, w1, 42, 28); put(g, fl, 43, 40); // support: bodies at the ruck mean quick ball
+        put(g, e1, 63, 34); e1.tac = 99; // a sure first tackler
+        pin(g, e2, 78, 38); e2.tac = 99; // the second contact: recycle again behind him
+        S.phases = 0; S.lastRuck = null;
+        return new Set([me, sh, w1, fl, e1, e2]);
+      },
+      update(g, evs) {
+        if (g.state === 'ruck' && g.ruck && g.ruck !== S.lastRuck) { S.lastRuck = g.ruck; if (g.ruck.team === 0) S.phases++; }
+        if (g.ruck && g.ruck.team === 0) {
+          if (g.ruck.att === 'secure') ok('secure');
+          if (S.obj.secure && g.ruck.att === 'quick') ok('quick');
+        }
+        if (evs.some((e) => e.type === 'try' && e.team === 0)) ok('try');
+      },
+      failIf(g, evs) {
+        if (S.phases > 4) return 'Too many phases — the defence has reset. Secure with F, then SPACE right away for quick ball.';
+        if (evs.some((e) => e.type === 'kick' && e.team === 0)) return 'Keep the ball in hand — this drill is about the recycle.';
+        return null;
+      },
+      fail(g) {
+        if (g.state === 'try') return 'Good finish — but this drill is about the recycle: take the tackle, secure with F, then quick ball with SPACE.';
+        if (g.state === 'restart') return 'Out of play. Keep the ball in hand and go forward: take the tackle, then recycle.';
+        if (g.ball.carrier && g.ball.carrier.team === 1) return 'Turnover. Keep your support close to the ball at every breakdown.';
+        return 'Attempt lost. Run at the defender to take the tackle, then recycle.';
+      },
+    },
   ];
 
   const ok = (k) => { if (!S.obj[k]) { S.obj[k] = true; S.dirty = true; } };
@@ -200,8 +306,11 @@
     S.prevCtrl = g.controlled;
     if (L.objectives.every((o) => S.obj[o[0]])) { complete(); return; }
     // the attempt is lost when play stops for anything that is not a success
-    const lost = (L.failOn && evs.some((e) => L.failOn.includes(e.type))) || g.state !== 'play' || (L.id !== 'defend' && g.ball.carrier && g.ball.carrier.team === 1) || (L.id === 'defend' && g.ball.carrier && g.ball.carrier.team === 0);
-    if (lost) { S.attempts++; S.failAt = S.t + 1.3; S.failMsg = L.fail(g); render(); }
+    const foeBall = g.ball.carrier && g.ball.carrier.team === (L.id === 'defend' ? 0 : 1);
+    const badState = g.state !== 'play' && !(L.ruckOK && g.state === 'ruck'); // the tempo drill lives in the ruck
+    const why = L.failIf ? L.failIf(g, evs) : null; // a lesson can flag its own loss with its own message
+    const lost = (L.failOn && evs.some((e) => L.failOn.includes(e.type))) || badState || foeBall || !!why;
+    if (lost) { S.attempts++; S.failAt = S.t + 1.3; S.failMsg = why || L.fail(g); render(); }
     else if (S.dirty) render();
   }
 

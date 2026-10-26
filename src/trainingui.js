@@ -3,7 +3,7 @@
   'use strict';
   const R = root.Rugby, UI = R.UI, P = R.Practice;
   const $ = (id) => document.getElementById(id);
-  const KEYS = { 'WASD': 'WASD', 'SHIFT': 'Shift', 'SPACE': 'Space', 'J': 'J', 'K': 'K', 'E': 'E', 'F': 'F', 'L (hold)': 'hold L', 'L': 'L', 'H (hold)': 'hold H' };
+  const KEYS = { 'WASD': 'WASD', 'SHIFT': 'Shift', 'SPACE': 'Space', 'J': 'J', 'K': 'K', 'E': 'E', 'F': 'F', 'G': 'G', 'L (hold)': 'hold L', 'L': 'L', 'H (hold)': 'hold H' };
 
   function start(i) {
     UI.ctx.startMatch(P.TEAM_A, P.TEAM_B, { difficulty: 'easy', halfLength: 9999, timeScale: 0.75, practice: i });

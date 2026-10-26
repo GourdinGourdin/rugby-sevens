@@ -1,5 +1,5 @@
 // Simulates simple human strategies against the CPU to catch exploits.
-// node tests/human.js [matches] [difficulty] [strategy]  (prints turnovers lost per match too)
+// node tests/human.js [matches] [difficulty] [strategy]  (prints turnovers lost per match too; WET=1 plays in the rain)
 const { Game } = require('../src/engine.js');
 const N = parseInt(process.argv[2] || '4', 10);
 const diff = process.argv[3] || 'normal';
@@ -52,7 +52,7 @@ for (const [name, fn] of Object.entries(strategies)) {
   if (only && name !== only) continue;
   let pf = 0, pa = 0, tf = 0, ta = 0, lost = 0, passes = 0;
   for (let m = 0; m < N; m++) {
-    const g = new Game({ seed: 77 + m, difficulty: diff, halfLength: 180 });
+    const g = new Game({ seed: 77 + m, difficulty: diff, halfLength: 180, weather: process.env.WET === '1' ? 'rain' : 'clear' });
     const st = { t: 0 };
     let steps = 0;
     while (g.state !== 'fulltime' && steps++ < 60 * 60 * 15) g.update(dt, fn(g, st));

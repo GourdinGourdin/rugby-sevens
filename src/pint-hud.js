@@ -151,6 +151,7 @@
 .pq-bubble { position:absolute; left:0; top:0; font:400 30px/1 var(--disp); letter-spacing:1px; padding:7px 14px 4px; border-radius:14px; background: var(--ivory); color: var(--ink); box-shadow: 0 10px 24px rgba(0,0,0,.45); opacity:0; white-space:nowrap; max-width: 46vw; }
 .pq-bubble.talk { font: 600 15px/1.3 var(--body); letter-spacing:0; white-space:normal; width:max-content; max-width:min(320px, 44vw); padding:10px 14px; }
 .pq-bubble::after { content:''; position:absolute; left:50%; bottom:-9px; margin-left:-8px; border:8px solid transparent; border-top-color: var(--ivory); border-bottom:0; }
+.pq-bubble.docked::after { bottom:auto; top:-9px; border-top-color:transparent; border-bottom:8px solid var(--ivory); border-top:0; }
 .pq-bubble.red { background: #FFD5D6; color: #5A0E12; } .pq-bubble.red::after { border-top-color: #FFD5D6; }
 .pq-bubble.gold { background: var(--gold2); } .pq-bubble.gold::after { border-top-color: var(--gold2); }
 
@@ -297,6 +298,7 @@
   .pq-panel { padding:16px 16px 14px; border-radius:18px; } .pq-panel.low { bottom:52px; }
   .pq-panel.right, .pq-panel.side.end { top:auto; bottom:14px; left:50%; right:auto; transform:translateX(-50%); width:calc(100% - 24px); max-height:64%; animation-name: pqInLow; }
   .pq-panel .pq-final { margin:2px 0 8px; } .pq-panel .pq-final b { font-size:48px; }
+  .pq-lab:has(em:not(:empty)) .bl { display:none; } .pq-lab em { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .pq-hud:not(.calm) .pq-x { top:96px; bottom:auto; left:auto; right:8px; transform:none; padding:5px 9px; font-size:10px; }
   .pq-call { bottom:96px; font-size:22px; } .pq-call.c0 { left:8px; } .pq-call.c1 { right:8px; }
 }
@@ -379,6 +381,7 @@
         hint: q('.pq-hint'), panel: q('.pq-panel'), toast: q('.pq-toast'), x: q('.pq-x'),
       };
       this.el.x.removeAttribute('style');
+      this.topEl = q('.pq-top');
       this.el.x.className = 'pq-btn pq-x';
       this.el.x.textContent = 'ÉCHAP ✕';
       this.calls = [null, null]; this.bub = [null, null]; this.bigT = null; this.chantT = null; this.toasts = []; this.toastT = 0;
@@ -548,16 +551,21 @@
       } else e.chant.style.opacity = '0';
       // speech bubbles over heads (positions come from the 3D scene)
       for (let i = 0; i < 2; i++) {
-        const b = this.bub[i], be = e.bubbles[i], pos = vm.heads && vm.heads[i];
+        const b = this.bub[i], be = e.bubbles[i];
+        let pos = vm.heads && vm.heads[i];
+        // a line from someone off screen: dock it under his plate (the plates show who is who)
+        const docked = !pos && b && b.cls.includes('talk') && !this.root.classList.contains('calm'); // (plates hidden when calm)
+        if (docked) { const pr = e.plates[i].c.getBoundingClientRect(), rr = this.root.getBoundingClientRect(); pos = [pr.left - rr.left + pr.width / 2, pr.bottom - rr.top + 22]; }
         if (!b || b.t > b.dur || !pos) { be.style.opacity = '0'; continue; }
         b.t += dt;
         if (be.textContent !== b.text) be.textContent = b.text;
-        be.className = 'pq-bubble b' + i + ' ' + b.cls;
+        be.className = 'pq-bubble b' + i + ' ' + b.cls + (docked ? ' docked' : '');
         be.style.opacity = (1 - smooth((b.t - b.dur + 0.3) / 0.3)).toFixed(3);
         const rise = b.cls.includes('talk') ? 0 : b.t * 26;
         // keep the bubble on screen when the head is close to the top (close-ups) or the edges
         const bh = be.offsetHeight || 40, bw = be.offsetWidth || 120, W = this.root.clientWidth || 800;
-        const y = Math.max(pos[1] - rise, bh + 12), x = clamp(pos[0], bw / 2 + 10, W - bw / 2 - 10);
+        const topY = this.root.classList.contains('calm') ? 12 : this.topEl.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top + 12; // never over the plates / scoreboard
+        const y = docked ? pos[1] + bh : Math.max(pos[1] - rise, bh + topY), x = clamp(pos[0], bw / 2 + 10, W - bw / 2 - 10);
         be.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${(0.6 + 0.4 * smooth(b.t * 8)).toFixed(3)})`;
       }
       // achievement toasts, one at a time

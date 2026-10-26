@@ -200,7 +200,7 @@
   .pub-ladder { gap: 8px; }
   .pub-reg { border-radius: 14px; }
   .pr-info { padding: 7px 8px 9px; margin-top: -18px; }
-  .pr-name { font-size: 13px; } .pub-reg.boss .pr-name { font-size: 14px; }
+  .pr-name { font-size: 12.5px; line-height: 1.12; white-space: normal; overflow-wrap: anywhere; } .pub-reg.boss .pr-name { font-size: 13px; }
   .pr-nick { font-size: 10.5px; }
   .pr-stars { font-size: 8.5px; letter-spacing: 0; }
   .pr-rank { width: 20px; height: 20px; font-size: 10px; left: 6px; top: 6px; border-radius: 7px; }

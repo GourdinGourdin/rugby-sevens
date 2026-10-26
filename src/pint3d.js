@@ -1393,7 +1393,7 @@
           lerpTo(tmp.v8.set(-sg * 0.02, 1.32, 0.2).applyMatrix4(this.root.matrixWorld), s.chest);
           const hp = this.head.getWorldPosition(tmp.v10);
           lerpTo(tmp.v8.copy(hp).add(tmp.v5.set(sg * 0.02, 0.06, 0.12).applyQuaternion(rootQ)), s.face);
-          lerpTo(tmp.v8.set(-this.side * 0.5 * (1 - s.cam) + sg * 0.1, 1.5, 0.55 + s.cam * 0.3).applyMatrix4(this.root.matrixWorld), s.point);
+          lerpTo(tmp.v8.set(-this.side * 0.5 * (1 - s.cam) + sg * (0.1 + 0.2 * s.cam), 1.5 - 0.17 * s.cam, 0.55 + s.cam * 0.2).applyMatrix4(this.root.matrixWorld), s.point); // to camera: low and aside, never over the face
           this.ik(k, T, new THREE.Vector3(sg * 0.8, -0.4, -0.6).applyQuaternion(rootQ).normalize());
         }
       }
@@ -1852,6 +1852,7 @@
       this.hud.calm = false; this.hud.menu = false;
       this.hud.setRound({ idx: this.match.round, drink: this.match.def, score: this.match.score, belle: this.match.round === 2 });
       this._showReady();
+      if (this.match.round === 2) this._banter('belle', 0.6);
     }
     _countdown() {
       this._setPhase('countdown');
@@ -1937,7 +1938,16 @@
         <div class="pq-foot"><span>${duo ? `J1 <kbd>${this.touch ? 'GAUCHE' : 'ESPACE'}</kbd> · J2 <kbd>${this.touch ? 'DROITE' : 'ENTRÉE'}</kbd>` : `Bois avec <kbd>${esc(k0)}</kbd>`}</span><span class="pq-go">${this.touch ? 'TAPE' : 'ESPACE'} : TRINQUER</span></div>`;
       this.hud.panel(html, tut && d.kind !== 'shots' ? '' : 'low');
     }
+    // the regular's personality between rounds: a line in a speech bubble (delayed a little)
+    _banter(kind, delay) {
+      const b = !this.duo && this.reg.banter && this.reg.banter[kind];
+      if (!b || !b.length) return;
+      const line = b[(Math.random() * b.length) | 0];
+      clearTimeout(this._banterT);
+      this._banterT = setTimeout(() => { if (this.dead) return; this.vis[1].talk = 1; this.talkT = 0; this.hud.bubble(1, line, 'talk', 2.8); }, (delay || 0) * 1000);
+    }
     _showRoundEnd() {
+      this._banter(this.lastWinner === 1 ? 'up' : 'down', 0.9);
       const w = this.lastWinner, n = this._names(), esc = Rugby.PintHUD.esc, sc = this.match.score, duo = this.duo;
       const title = !duo && w === 0 ? 'MANCHE GAGNÉE !' : (esc(n[w]).toUpperCase() + ' PREND LA MANCHE');
       const next = this.PINT.DRINKS[this.match.format[this.match.round + 1]];
@@ -2018,7 +2028,7 @@
         sim.step(dt, null); sim.drainEvents();
         if (ph === 'roundEnd' && this.phaseT > 7) this._nextRound();
       }
-      if (ph === 'versus' || ph === 'lobby') { this.talkT = (this.talkT || 0) + dt; }
+      this.talkT = (this.talkT || 0) + dt;
       this._chants(dt);
       this.excite = Math.max(0, this.excite - dt * 0.6);
       this.shake *= Math.exp(-7 * dt);
@@ -2055,7 +2065,7 @@
             break;
           case 'combo': this.hud.call(i, `${COMBO_CALL[ev.tier]} ×${this.PINT.TUNE.comboMul[ev.tier - 1].toFixed(2)}`, 'gold', 1.2); if (ev.tier === 3) this.excite = Math.max(this.excite, 0.7); break;
           case 'perfectstart': this.hud.call(i, 'DÉPART CANON !', 'gold', 1.3); this.hud.judge(i, 'start'); break;
-          case 'falsestart': this.hud.call(i, 'FAUX DÉPART !', 'red', 1.4); this.hud.bubble(i, 'Oups…', 'red', 1); v.shakeT = 0.8; this._snd('error'); break;
+          case 'falsestart': this.hud.call(i, 'FAUX DÉPART !', 'red', 1.4); this.hud.bubble(i, 'Oups…', 'red', 1); v.shakeT = 0.8; this._snd('error'); if (me) this._banter('mock', 1.1); break;
           case 'inspire': this.hud.call(i, 'GRANDE INSPIRATION', 'blue', 1.3); v.inhale = 1; break;
           case 'bubblewarn': v.bubble = { warn: ev.open - this.PINT.TUNE.bubbleWarn, open: ev.open, close: ev.close }; if (me || this.duo) this.hud.call(i, 'ATTENTION, BULLE !', 'ivory', 0.9); break;
           case 'glouglou':
@@ -2206,6 +2216,7 @@
         v.tilt = damp(v.tilt, Math.max(T.tilt, v.drink > 0.3 ? tilt * 0.8 : 0), shots ? 12 : 8, dt);
         for (const k of ['slump']) v[k] = damp(v[k], T[k], 3, dt);
         for (const k of ['arms', 'face', 'point', 'pump', 'hop', 'cam', 'smile']) v[k] = damp(v[k], T[k], 5, dt);
+        if (i === 1 && !this.duo && (ph === 'roundEnd' || ph === 'ready') && this.talkT < 2.4) T.talk = 1; // banter
         for (const k of ['mouth', 'squint', 'glou', 'talk']) v[k] = damp(v[k], T[k], 12, dt);
         for (const k of ['chest', 'shake', 'nod', 'back']) v[k] = damp(v[k], T[k], 8, dt);
         v.look = damp(v.look, T.look, 4, dt);

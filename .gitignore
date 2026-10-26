@@ -3,3 +3,4 @@ tools/athlete/__pycache__/
 tools/athlete/mask_preview.png
 tools/photos/cache/
 tools/photos/__pycache__/
+.claude/worktrees/

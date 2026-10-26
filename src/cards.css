@@ -28,8 +28,8 @@
 .rc-halo { position: absolute; left: 18%; right: -10%; top: -6%; height: 66%;
   background: radial-gradient(ellipse 58% 62% at 56% 46%, color-mix(in srgb, var(--c1) 70%, #fff) 0%, var(--c1) 45%, transparent 100%); opacity: var(--halo-o, .75); }
 .rc-fx { position: absolute; display: none; pointer-events: none; }
-.rc-art { position: absolute; left: calc(var(--u) * 22); right: calc(var(--u) * -1); top: calc(var(--u) * 3); height: calc(var(--u) * 73);
-  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 100%); mask-image: linear-gradient(to bottom, #000 80%, transparent 100%); }
+.rc-art { position: absolute; left: calc(var(--u) * 12); right: calc(var(--u) * -2); top: calc(var(--u) * 3); height: calc(var(--u) * 84);
+  -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent 100%); mask-image: linear-gradient(to bottom, #000 78%, transparent 100%); }
 .rc-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; opacity: 0; transition: opacity .35s ease; filter: drop-shadow(0 calc(var(--u) * 1.2) calc(var(--u) * 2) rgba(0,0,0,.35)); pointer-events: none; }
 .rc.has-photo .rc-photo { opacity: 1; }
 .rc.has-photo .rc-bust { opacity: 0; }
@@ -38,21 +38,20 @@
 .rc-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .rc-lines path { fill: none; vector-effect: non-scaling-stroke; stroke-width: 1px; }
 .rc-lines .l1 { stroke: var(--line1); } .rc-lines .l2 { stroke: var(--line2); }
-.rc-left { position: absolute; left: calc(var(--u) * 7); top: calc(var(--u) * 7); width: calc(var(--u) * 20); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 2); z-index: 1; }
-.rc-ovr { font-size: calc(var(--w) * .27); line-height: .82; color: var(--rating, var(--ink)); text-shadow: var(--rating-shadow, none); letter-spacing: -.01em; }
-.rc-pos { font-size: calc(var(--w) * .11); letter-spacing: .05em; padding-bottom: calc(var(--u) * 1.6); border-bottom: max(1px, calc(var(--u) * .6)) solid var(--rule); min-width: calc(var(--u) * 14); text-align: center; }
-.rc-left .flag { width: calc(var(--u) * 15); height: calc(var(--u) * 10); border-radius: calc(var(--u) * .8); box-shadow: 0 0 0 max(1px, calc(var(--u) * .4)) rgba(255,255,255,.7), 0 calc(var(--u) * .6) calc(var(--u) * 1.4) rgba(0,0,0,.35); }
-.rc-left .crest { width: calc(var(--u) * 14); height: calc(var(--u) * 16); filter: drop-shadow(0 calc(var(--u) * .5) calc(var(--u) * .8) rgba(0,0,0,.4)); }
+.rc-left { position: absolute; left: calc(var(--u) * 8); top: calc(var(--u) * 9); width: calc(var(--u) * 22); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1); z-index: 1; }
+.rc-ovr { font-size: calc(var(--w) * .3); line-height: .8; color: var(--rating, var(--ink)); text-shadow: var(--rating-shadow, none); letter-spacing: -.02em; }
+.rc-pos { font-size: calc(var(--w) * .1); letter-spacing: .06em; color: var(--ink); opacity: .9; padding-top: calc(var(--u) * 1.4); border-top: max(1px, calc(var(--u) * .5)) solid var(--rule); min-width: calc(var(--u) * 14); text-align: center; }
+.rc-badges .flag { width: calc(var(--u) * 15); height: calc(var(--u) * 10); border-radius: calc(var(--u) * .8); box-shadow: 0 0 0 max(1px, calc(var(--u) * .4)) rgba(255,255,255,.7), 0 calc(var(--u) * .6) calc(var(--u) * 1.4) rgba(0,0,0,.35); }
+.rc-badges .crest { width: calc(var(--u) * 14); height: calc(var(--u) * 16); filter: drop-shadow(0 calc(var(--u) * .5) calc(var(--u) * .8) rgba(0,0,0,.4)); }
 .rc-tag { font-size: calc(var(--w) * .06); letter-spacing: .1em; padding: calc(var(--u) * 1) calc(var(--u) * 2); color: #fff3c9; background: linear-gradient(180deg, #2a1c02, #120c01); border: 1px solid #c9a24a; border-radius: 2px; }
-.rc-name { position: absolute; left: calc(var(--u) * 7); right: calc(var(--u) * 7); top: calc(var(--u) * 75); text-align: center; text-transform: uppercase;
-  font-size: calc(var(--w) * .13 * var(--nk)); letter-spacing: .03em; white-space: nowrap; overflow: hidden; color: var(--name, var(--ink)); text-shadow: var(--name-shadow, none); }
-.rc-rule { position: absolute; left: calc(var(--u) * 14); right: calc(var(--u) * 14); top: calc(var(--u) * 90); height: max(1px, calc(var(--u) * .6)); background: linear-gradient(90deg, transparent, var(--rule) 20%, var(--rule) 80%, transparent); }
-.rc-stats { position: absolute; left: calc(var(--u) * 13); right: calc(var(--u) * 13); top: calc(var(--u) * 93); display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(var(--u) * 4); }
-.rc-col { display: flex; flex-direction: column; gap: calc(var(--u) * .6); }
-.rc-col + .rc-col { border-left: max(1px, calc(var(--u) * .5)) solid var(--rule); padding-left: calc(var(--u) * 4); }
-.rc-stat { display: flex; align-items: baseline; gap: .3em; font-size: calc(var(--w) * .095); white-space: nowrap; }
-.rc-stat b { font-weight: 400; min-width: 1.2em; text-align: right; color: var(--stat, var(--ink)); }
-.rc-stat span { font-family: var(--body); font-weight: 700; font-size: .62em; letter-spacing: .06em; color: var(--ink-soft); }
+.rc-name { position: absolute; left: calc(var(--u) * 6); right: calc(var(--u) * 6); top: calc(var(--u) * 86); text-align: center; text-transform: uppercase; z-index: 1;
+  font-size: calc(var(--w) * .14 * var(--nk)); letter-spacing: .02em; white-space: nowrap; overflow: hidden; color: var(--name, var(--ink)); text-shadow: var(--name-shadow, none); }
+.rc-rule { display: none; }
+.rc-stats { position: absolute; left: calc(var(--u) * 9); right: calc(var(--u) * 9); top: calc(var(--u) * 101); display: grid; grid-template-columns: repeat(5, 1fr); z-index: 1;
+  border-top: max(1px, calc(var(--u) * .5)) solid var(--rule); padding-top: calc(var(--u) * 2.2); }
+.rc-stat { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .6); white-space: nowrap; }
+.rc-stat b { font-weight: 400; font-size: calc(var(--w) * .1); line-height: .9; color: var(--stat, var(--ink)); }
+.rc-stat span { font-family: var(--body); font-weight: 800; font-size: calc(var(--w) * .043); letter-spacing: .06em; color: var(--ink-soft); }
 .rc-tier span { font-size: .5em; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
 .rc-glare { position: absolute; inset: 0; clip-path: var(--shape); pointer-events: none; mix-blend-mode: overlay; opacity: .1; transition: opacity .25s;
   background: radial-gradient(circle at var(--mx, 28%) var(--my, 14%), rgba(255,255,255,.75) 0%, rgba(255,255,255,.15) 30%, transparent 58%); }
@@ -60,6 +59,15 @@
 .rc .badge { position: absolute; top: calc(var(--w) * -.05); left: 50%; transform: translateX(-50%) translateZ(30px); z-index: 3; font-family: var(--body); background: var(--green); color: #04210f; font-size: 10px; font-weight: 900; padding: 3px 9px; border-radius: 999px; letter-spacing: 1px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
 .rc .badge.dupe { background: #1b2233; color: var(--accent); }
 .rc .qty { position: absolute; bottom: 6%; right: 0; z-index: 3; font-family: var(--body); font-size: 11px; font-weight: 900; background: #0b1220; color: #fff; padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+
+/* bottom badge row: nation · competition · club */
+.rc-badges { position: absolute; left: 0; right: 0; top: calc(var(--u) * 118.5); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 4); z-index: 1; }
+.rc-badges .flag { width: calc(var(--u) * 14) !important; height: calc(var(--u) * 9.4) !important; }
+.rc-badges .crest { width: calc(var(--u) * 11.5) !important; height: calc(var(--u) * 13.2) !important; }
+.rc-lg { font-family: var(--display); font-size: calc(var(--w) * .075); letter-spacing: .04em; line-height: 1; padding: calc(var(--u) * .9) calc(var(--u) * 1.6); border-radius: calc(var(--u) * 1.2); background: rgba(0,0,0,.72); color: #fff; }
+.rc-lg b { font-weight: 400; color: #E8B64C; margin-left: .1em; }
+.rc-lg-int { background: linear-gradient(135deg, #1d3fbb, #0b1a4a); }
+.rc-lg-icon { background: linear-gradient(135deg, #2a1c02, #120c01); color: #f5d77a; box-shadow: inset 0 0 0 1px #c9a24a; }
 
 /* ---- rarities ---- */
 .rc-bronze { --ink: #fff4e6; --ink-soft: #f3d6b8; --rule: rgba(255,228,196,.55); --line1: rgba(255,220,180,.5); --line2: rgba(70,30,8,.5); --rating-shadow: 0 1px 0 rgba(60,24,6,.6); --halo-o: .55;

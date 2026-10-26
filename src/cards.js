@@ -88,8 +88,10 @@
     const colors = c.rarity === 'icon' ? { primary: '#b8891d', secondary: '#f5d77a' } : (t && t.colors) || c.colors || { primary: '#556', secondary: '#ccd' };
     const surname = surnameOf(c.name);
     const nk = Math.min(1, 9 / Math.max(6, surname.length));
-    const badge = c.rarity === 'icon' ? `<span class="rc-tag">ICON</span>` : t ? crest(t) : '';
-    const statCell = ([k, l]) => `<div class="rc-stat"><b>${c[k] ?? '–'}</b><span>${l}</span></div>`;
+    const statCell = ([k, l]) => `<div class="rc-stat"><span>${l}</span><b>${c[k] ?? '–'}</b></div>`;
+    // bottom badge row: nation · competition · club (icons: nation · ICON)
+    const league = c.rarity === 'icon' ? `<span class="rc-lg rc-lg-icon">ICON</span>` : t && t.league === 'top14' ? `<span class="rc-lg">TOP<b>14</b></span>` : `<span class="rc-lg rc-lg-int">INT</span>`;
+    const badges = `<div class="rc-badges">${flag(c.nat)}${league}${c.rarity !== 'icon' && t ? crest(t) : ''}</div>`;
     const back = `<div class="rc-face rc-back"><div class="rc-bezel"></div><div class="rc-plate">
         <div class="rc-bk"><div class="rc-bk-name">${esc(c.name)}</div>
         <div class="rc-bk-sub">${flag(c.nat)}<span>${esc(COUNTRY[c.nat] || c.nat || '')}</span><span>·</span><span>${esc(POSITION[c.pos] || c.pos)}</span></div>
@@ -103,10 +105,10 @@
           <div class="rc-fx"></div><div class="rc-halo"></div>
           <div class="rc-art">${bust(c, t)}<img class="rc-photo" data-pid="${esc(c.id || '')}" alt="" decoding="async" draggable="false"></div>
           <svg class="rc-lines" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true"><path class="l1" d="M4 30 Q20 26 26 10"/><path class="l2" d="M96 96 Q78 92 74 104"/><path class="l1" d="M10 124 Q50 134 90 124"/></svg>
-          <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div>${flag(c.nat)}${badge}</div>
+          <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div></div>
           <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>
-          <div class="rc-rule"></div>
-          <div class="rc-stats"><div class="rc-col">${STATS.slice(0, 3).map(statCell).join('')}</div><div class="rc-col">${STATS.slice(3).map(statCell).join('')}<div class="rc-stat rc-tier"><span>${TIER_LABEL[tr]}</span></div></div></div>
+          <div class="rc-stats">${STATS.map(statCell).join('')}</div>
+          ${badges}
         </div><div class="rc-glare"></div></div>
         ${opts.flippable ? back : ''}
       </div>${extra}</div>`;

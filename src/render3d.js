@@ -2669,4 +2669,6 @@
   }
 
   R.Renderer3D = Renderer3D;
+  // kit helpers shared with the card portraits (src/portraits.js)
+  R.Kit = { kitOf, patternOf, drawShirt: (ctx, kit, pat, p, def) => Renderer3D.prototype.drawShirt.call(null, ctx, kit, pat, p, def) };
 })(globalThis);

@@ -15,6 +15,7 @@
 
   let GEO = null, CLIPS = null, MASKS = null, D = null;
   const PARTS = ['body', 'short', 'afro', 'medium', 'cap', 'beard'];
+  const MORPHS = ['african', 'asian', 'heavy', 'face', 'nose', 'jaw', 'mouth', 'smile'];
 
   function data() { return D || (D = R.ATHLETE || null); }
   function available() { return !!data(); }
@@ -39,9 +40,10 @@
     for (let i = 0; i < n; i++) { ex[i * 3] = pa[i]; ex[i * 3 + 1] = ki[i]; ex[i * 3 + 2] = ao[i] / 255; }
     g.setAttribute('extra', new THREE.BufferAttribute(ex, 3));
     g.setIndex(new THREE.BufferAttribute(m.idx32 ? view(m.idx, Uint32Array) : view(m.idx, Uint16Array), 1));
-    g.morphAttributes.position = ['african', 'asian', 'heavy', 'face'].map((k) => {
-      const d = view(m.morphs[k], Int16Array), o = new Float32Array(n * 3);
-      for (let i = 0; i < n * 3; i++) o[i] = d[i] / 10000;
+    g.morphAttributes.position = MORPHS.map((k) => {
+      const sp = m.morphs[k], o = new Float32Array(n * 3);
+      const ix = n >= 65536 ? view(sp.i, Uint32Array) : view(sp.i, Uint16Array), d = view(sp.d, Int16Array);
+      for (let j = 0; j < sp.n; j++) { const v = ix[j] * 3; o[v] = d[j * 3] / 10000; o[v + 1] = d[j * 3 + 1] / 10000; o[v + 2] = d[j * 3 + 2] / 10000; }
       return new THREE.BufferAttribute(o, 3);
     });
     g.morphTargetsRelative = true;
@@ -56,7 +58,7 @@
     const near = new THREE.Texture(img), lin = new THREE.Texture(img);
     near.magFilter = near.minFilter = THREE.NearestFilter; near.generateMipmaps = false;
     lin.anisotropy = 4;
-    const ready = new Promise((ok) => { img.onload = () => { near.needsUpdate = true; lin.needsUpdate = true; ok(); }; });
+    const ready = new Promise((ok) => { img.onload = () => { near.needsUpdate = true; lin.needsUpdate = true; MASKS.ok = true; ok(); }; });
     img.src = data().mask;
     return (MASKS = { near, lin, ready });
   }
@@ -102,7 +104,7 @@
   }
 
   // ---------- material ----------
-  const SKINS = ['#f3d0b4', '#eac0a0', '#dcae8a', '#c99572', '#b07a58', '#93603f', '#784a30', '#5e3822', '#472918'];
+  const SKINS = ['#e9bf9f', '#deb08e', '#cf9e7a', '#bd8763', '#a5704e', '#8a5a3c', '#6f472e', '#573620', '#432817'];
   const HAIRS = ['#1b1410', '#2a1c14', '#3d2a1c', '#5a3c24', '#7a5634', '#a57a48', '#c9a06a', '#d8b886', '#8a3c1c', '#5b5550'];
   const IRIS = ['#4a2e1a', '#5d3b22', '#3b2616', '#6b8299', '#4b6a52', '#7a6a3a'];
 
@@ -158,7 +160,7 @@
           '  } else if (kd == 1) {',
           '    vec2 d = vUv - 0.5; float r = length(d) * 2.0;',
           '    float front = smoothstep(0.7, 0.8, vKitUv.x);',
-          '    vec3 sclera = vec3(0.86, 0.8, 0.76);',
+          '    vec3 sclera = vec3(0.62, 0.57, 0.53);',
           '    float ang = atan(d.y, d.x);',
           '    vec3 iris = uIris * (0.65 + 0.5 * vnoise(vec2(ang * 9.0, r * 30.0))) * mix(1.0, 0.45, smoothstep(0.32, 0.46, r));',
           '    col = mix(sclera, iris, front * (1.0 - smoothstep(0.44, 0.48, r)));',
@@ -236,6 +238,7 @@
     return {
       skin: SKINS[skin], hair, iris: IRIS[skin >= 4 || darkHair ? Math.floor(r(23) * 3) : Math.floor(r(23) * IRIS.length)],
       african, asian, heavy: fwd ? 0.55 + r(25) * 0.45 : r(25) * 0.25, face: r(27), style, beard,
+      nose: (r(4) - 0.5) * 1.8, jaw: (r(6) - 0.5) * 1.8, mouth: (r(10) - 0.5) * 1.6, smile: 0,
       height: (p && p.pos === 'LK' ? 1.05 : p && p.pos === 'SH' ? 0.95 : 1) * (0.97 + r(29) * 0.06),
     };
   }
@@ -261,7 +264,7 @@
       mesh.frustumCulled = false;
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.customDepthMaterial = depthMaterial(this.U);
-      mesh.morphTargetInfluences = [0, 0, 0, 0];
+      mesh.morphTargetInfluences = MORPHS.map(() => 0);
       this.mesh = mesh; this.bone = sk.by; this.bones = sk.bones;
       this.group = new THREE.Group(); this.group.add(mesh);
       this.mixer = new THREE.AnimationMixer(mesh);
@@ -284,6 +287,7 @@
       setLin(U.uSkin.value, look.skin); setLin(U.uHair.value, look.hair); setLin(U.uIris.value, look.iris);
       const mi = this.mesh.morphTargetInfluences;
       mi[0] = look.african; mi[1] = look.asian; mi[2] = look.heavy; mi[3] = look.face * 0.9;
+      mi[4] = look.nose || 0; mi[5] = look.jaw || 0; mi[6] = look.mouth || 0; mi[7] = look.smile || 0;
       const parts = U.uParts.value;
       parts[0] = 1;
       parts[1] = look.style === 'short' ? 1 : 0;
@@ -405,5 +409,5 @@
     return r;
   }
 
-  R.Athlete = { available, create, lookFor, clips, geometry, SKINS, HAIRS, ready: () => (available() ? masks().ready : Promise.reject(new Error('no athlete data'))) };
+  R.Athlete = { available, create, lookFor, clips, geometry, SKINS, HAIRS, ready: () => (available() ? masks().ready : Promise.reject(new Error('no athlete data'))), isReady: () => !!(MASKS && MASKS.ok) };
 })(typeof window !== 'undefined' ? window : globalThis);

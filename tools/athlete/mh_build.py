@@ -41,6 +41,10 @@ MORPHS = {  # name: {target: weight} added on top of BASE (deltas)
     'face': {'head/head-square.target': 0.7, 'chin/chin-width-incr.target': 0.6, 'nose/nose-scale-horiz-incr.target': 0.5,
              'nose/nose-hump-incr.target': 0.6, 'eyebrows/eyebrows-trans-down.target': 0.4, 'chin/chin-prominent-incr.target': 0.4,
              'ears/l-ear-flap-incr.target': 0.5, 'ears/r-ear-flap-incr.target': 0.5},
+    'nose': {'nose/nose-scale-horiz-incr.target': 0.6, 'nose/nose-volume-incr.target': 0.5, 'nose/nose-hump-incr.target': 0.5, 'nose/nose-flaring-incr.target': 0.4, 'nose/nose-point-width-incr.target': 0.4},
+    'jaw': {'chin/chin-bones-incr.target': 0.6, 'chin/chin-height-incr.target': 0.5, 'cheek/l-cheek-bones-incr.target': 0.6, 'cheek/r-cheek-bones-incr.target': 0.6, 'head/head-rectangular.target': 0.4},
+    'mouth': {'mouth/mouth-scale-horiz-incr.target': 0.4, 'mouth/mouth-lowerlip-volume-incr.target': 0.5, 'mouth/mouth-upperlip-volume-incr.target': 0.4, 'eyebrows/eyebrows-angle-down.target': 0.4, 'head/head-oval.target': 0.4},
+    'smile': {'expression/units/caucasian/mouth-corner-puller.target': 1.0},
 }
 def existing(d): return {k: w for k, w in d.items() if os.path.exists(os.path.join(MH_DIR, 'targets', k))}
 BASE = existing(BASE); MORPHS = {k: existing(v) for k, v in MORPHS.items()}
@@ -437,6 +441,10 @@ CLIPS = ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Crouch_Idle_L
          'Idle_Talking_Loop', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'PickUp_Table', 'Interact', 'Spell_Simple_Shoot', 'Walk_Formal_Loop',
          'Driving_Loop', 'Pistol_Idle_Loop', 'Sword_Idle', 'Idle_Torch_Loop', 'Swim_Fwd_Loop', 'Swim_Idle_Loop', 'Fixing_Kneeling', 'Spell_Simple_Idle_Loop', 'Pistol_Aim_Neutral', 'Sword_Attack']
 def b64(a): return base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
+def sparse_morph(d):
+    q = np.round(d * 10000).astype(np.int16)
+    idx = np.where(np.abs(q).max(1) > 0)[0]
+    return {'i': b64(idx.astype(np.uint32 if len(d) >= 65536 else np.uint16)), 'd': b64(q[idx]), 'n': int(len(idx))}
 def pack_clip(name, fps=30):
     tracks, dur, Fn = G.clip(name, fps)
     out = {'d': round(dur, 4), 'f': Fn, 'r': {}, 't': None}
@@ -554,7 +562,7 @@ def main():
         'uv': b64(np.round(np.clip(UV, 0, 1) * 65535).astype(np.uint16)), 'uv2': b64(np.round(np.clip(UV2, 0, 1) * 65535).astype(np.uint16)),
         'si': b64(si), 'sw': b64(sw), 'part': b64(PT), 'kind': b64(SL), 'ao': b64(np.round(np.clip(AOa, 0, 1) * 255).astype(np.uint8)),
         'idx': b64(F.astype(np.uint16 if len(V) < 65536 else np.uint32)), 'idx32': bool(len(V) >= 65536),
-        'morphs': {k: b64(np.round(d * 10000).astype(np.int16)) for k, d in MO.items()},
+        'morphs': {k: sparse_morph(d) for k, d in MO.items()},
     }
     data = {
         'credits': 'Body: MakeHuman hm08 + targets (CC0). Animations: Quaternius Universal Animation Library (CC0).',

@@ -1,0 +1,4 @@
+# Cloudflare Pages / Netlify: friendly URLs
+/play    /index.html   301
+/about   /site/        301
+/legal   /site/legal.html  301

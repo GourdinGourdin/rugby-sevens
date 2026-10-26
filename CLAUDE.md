@@ -69,3 +69,9 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
 - Kicked balls: only the receiving side catches reliably (kicking side 0.3); a dropped pass or kick is a knock-on → scrum.
 - After the time-up siren, the next ruck, out, dead ball or try ends the half.
 - One-shot inputs live in `pressed` until a frame actually runs a sub-step (high-refresh safety).
+
+## Cards & packs
+- `src/cards.js` + `src/cards.css`: `Rugby.Cards.html(card, extra, {flippable, size})` renders `.rc` cards (tiers bronze/silver/gold/elite ≥90/icon, SVG-noise metal and marble textures, flip side with stat bars). Also `flag()`, `crest()`, `tier()`.
+- `src/packs.js`: `Rugby.Packs.shelfHTML()`, `open(pack, results, {audio, canAgain, onAgain, onClub, onDone})`: pack charge, tear, per-card reveal (walkout for gold+), recap, confetti. Quality reference: the owner's GUT repo (`GourdinGourdin/gouvernement-ultimate-team`).
+- `vendor/three-post.js`: r128 post-processing (EffectComposer, UnrealBloom, FXAA), used by render3d.js.
+- See `NEXT_STEPS.md` for the current priorities.

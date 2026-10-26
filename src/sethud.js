@@ -2,6 +2,8 @@
 //  - lineout call (your throw): pick a jumper (J front / SPACE middle / K back) while the timing bar sweeps;
 //    the ends of the bar are a crooked throw (not straight -> scrum to them)
 //  - lineout read (their throw): guess which jumper to contest
+//  - scrum feed (your put-in): SPACE on the gold as the packs settle — early is telegraphed, dawdling
+//    fades the strike and it goes in on its own (restart.sc)
 //  - drop goal: the power bar with the window that splits the posts, plus a "drop goal in range" chip
 // Reads Game state only. Buttons are tappable (touch screens): they call opts.press(code) like a key press.
 (function (root) {
@@ -20,6 +22,7 @@
   #setHud .sh-bar .z { position: absolute; top: 0; bottom: 0; }
   #setHud .sh-bar .bad { background: rgba(229,72,77,.75); }
   #setHud .sh-bar .ok { background: linear-gradient(90deg, #B8862A, #F5D58A, #B8862A); }
+  #setHud .sh-bar .fade { background: linear-gradient(90deg, rgba(184,134,42,.8), rgba(184,134,42,0)); }
   #setHud .sh-bar .m { position: absolute; top: -3px; bottom: -3px; width: 5px; margin-left: -2.5px; background: #F4EFE6; border-radius: 2px; box-shadow: 0 0 6px rgba(244,239,230,.8); }
   #setHud .sh-bar .tick { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(244,239,230,.25); }
   #setHud .sh-opts { display: flex; gap: 8px; justify-content: center; }
@@ -66,6 +69,7 @@
     const pad = !!o.pad, touch = !!o.touch;
     let html = '', key = '', mk = -1, zone = null;
     const r = g.restart, lo = g.state === 'restart' && r && r.kind === 'LINEOUT' ? r.lo : null;
+    const sc = g.state === 'restart' && r && r.kind === 'SCRUM' && r.sc && r.sc.human && r.sc.phase === 'feed' ? r.sc : null;
     if (lo && lo.phase === 'call' && lo.humanAtt) {
       // throw: marker on a bar whose ends (|m| > 0.88) are crooked
       key = 'lo-att' + pad + touch;
@@ -81,6 +85,16 @@
       html = `<div class="sh-box"><div class="sh-k">Their lineout</div><div class="sh-t">READ THE THROW · CONTEST A JUMPER</div>
         ${options(pad, touch, lo.read)}
         <div class="sh-note">${lo.read >= 0 ? `Your pack goes up at the ${['front', 'middle', 'back'][lo.read]}` : 'Guess right and your jumper competes for the ball'}</div></div>`;
+    } else if (sc) {
+      // your put-in: the feed window as the packs settle — early is telegraphed, the strike fades
+      // if the half-back dawdles, and it goes in on its own at 3.2 s (marker = time across the bar)
+      const T = 3.2, E = 0.18 / T, S = 0.95 / T;
+      const m = Math.min(1, sc.t / T);
+      key = 'sc-feed' + pad + touch; mk = m;
+      html = `<div class="sh-box"><div class="sh-k">Your scrum · ${touch ? 'tap' : `press ${pad ? 'A' : 'SPACE'}`} on the gold</div>
+        <div class="sh-t">TIME THE FEED</div>
+        <div class="sh-bar"><i class="z bad" style="left:0;width:${pct(E)}"></i><i class="z ok" style="left:${pct(E)};width:${pct(S - E)}"></i><i class="z fade" style="left:${pct(S)};width:${pct(1 - S)}"></i><i class="m" style="left:${pct(m)}"></i></div>
+        <div class="sh-note">Packs settled = clean strike · early or late telegraphs it</div></div>`;
     } else if (g.state === 'play' && g.controlled && g.ball.carrier === g.controlled && g.dropOdds) {
       const h = g.controlled;
       const od = g.dropOdds(h);

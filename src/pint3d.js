@@ -244,6 +244,9 @@
       this.buildBackBar();
       this.buildDecor();
       this.buildLights();
+      this.buildWindows();
+      this.buildScoreboard();
+      this.buildMotes();
       if (this.opts.patrons !== false) this.buildPatrons();
       this.buildBarrel();
     }
@@ -255,11 +258,12 @@
     }
     buildRoom(renderer) {
       const aniso = renderer.capabilities.getMaxAnisotropy();
-      // floor: worn oak planks
+      // floor: worn oak planks — scuffed in front of the bar, ring stains, polished patches
       const fc = woodCanvas(1024, 1024, { base: '#6a4426', plank: 96, len: 700, gap: 'rgba(15,8,3,0.8)' });
+      this.wearFloor(fc);
       const ft = tex(fc, { repeat: [3, 3] }); ft.anisotropy = aniso;
       const fb = tex(fc, { repeat: [3, 3], color: false });
-      this.floorMat = new THREE.MeshStandardMaterial({ map: ft, bumpMap: fb, bumpScale: 0.004, roughness: 0.42, metalness: 0, envMapIntensity: 0.6 });
+      this.floorMat = new THREE.MeshStandardMaterial({ map: ft, bumpMap: fb, bumpScale: 0.004, roughnessMap: tex(this.floorRoughCanvas(), { repeat: [3, 3], color: false }), roughness: 1, metalness: 0, envMapIntensity: 0.7 });
       const floor = this.mesh(new THREE.PlaneGeometry(14, 12), this.floorMat, 0, 0, -0.5);
       floor.rotation.x = -Math.PI / 2;
       // brick walls
@@ -285,12 +289,65 @@
       const beamMat = new THREE.MeshStandardMaterial({ map: tex(woodCanvas(512, 128, { base: '#3a2414', plank: 128 }), { repeat: [3, 1] }), roughness: 0.7 });
       for (const z of [-2.6, -0.8, 1.0, 2.8]) this.mesh(new THREE.BoxGeometry(12, 0.22, 0.2), beamMat, 0, 3.49, z);
     }
+    wearFloor(c) {
+      const x = c.getContext('2d'), W = c.width, H = c.height;
+      // the strip in front of the bar (canvas y ~ 0.39 of the tile) is worn to bare wood
+      const band = H * 0.39;
+      const g = x.createLinearGradient(0, band - 90, 0, band + 90);
+      g.addColorStop(0, 'rgba(20,10,4,0)'); g.addColorStop(0.5, 'rgba(22,11,4,0.32)'); g.addColorStop(1, 'rgba(20,10,4,0)');
+      x.fillStyle = g; x.fillRect(0, band - 90, W, 180);
+      for (let i = 0; i < 260; i++) { // scuff streaks under the regulars' feet
+        const yy = band + (rnd() - 0.5) * 130;
+        x.strokeStyle = rnd() < 0.5 ? `rgba(18,9,3,${0.05 + rnd() * 0.12})` : `rgba(214,170,110,${0.03 + rnd() * 0.07})`;
+        x.lineWidth = 0.8 + rnd() * 2.4;
+        x.beginPath(); x.moveTo(rnd() * W, yy); x.lineTo(rnd() * W, yy + (rnd() - 0.5) * 8); x.stroke();
+      }
+      for (let i = 0; i < 14; i++) { // glass rings and old stains
+        const cx = rnd() * W, cy = rnd() * H, r = 12 + rnd() * 30;
+        x.strokeStyle = `rgba(24,12,4,${0.1 + rnd() * 0.15})`; x.lineWidth = 2 + rnd() * 3;
+        x.beginPath(); x.ellipse(cx, cy, r, r * 0.8, rnd() * 3, 0, 7); x.stroke();
+        x.fillStyle = 'rgba(26,13,4,0.05)'; x.beginPath(); x.ellipse(cx, cy, r * 0.8, r * 0.6, 0, 0, 7); x.fill();
+      }
+      for (let i = 0; i < 26; i++) { // sheen where the varnish survives
+        const px = rnd() * W, py = rnd() * H, r = 40 + rnd() * 60;
+        const gg = x.createRadialGradient(px, py, 2, px, py, r);
+        gg.addColorStop(0, 'rgba(255,214,150,0.10)'); gg.addColorStop(1, 'rgba(255,214,150,0)');
+        x.fillStyle = gg; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+      }
+    }
+    floorRoughCanvas() {
+      // roughness map: the worn strip and the sheen patches are polished (darker = smoother)
+      const c = canvas(512, 512), x = c.getContext('2d');
+      x.fillStyle = '#787878'; x.fillRect(0, 0, 512, 512);
+      const band = 512 * 0.39;
+      const g = x.createLinearGradient(0, band - 60, 0, band + 60);
+      g.addColorStop(0, 'rgba(120,120,120,0)'); g.addColorStop(0.5, 'rgba(64,64,64,1)'); g.addColorStop(1, 'rgba(120,120,120,0)');
+      x.fillStyle = g; x.fillRect(0, band - 60, 512, 120);
+      for (let i = 0; i < 90; i++) {
+        const px = rnd() * 512, py = rnd() * 512, r = 8 + rnd() * 36, v = rnd() < 0.5 ? 40 : 160;
+        const gg = x.createRadialGradient(px, py, 0, px, py, r);
+        gg.addColorStop(0, `rgba(${v},${v},${v},0.5)`); gg.addColorStop(1, `rgba(${v},${v},${v},0)`);
+        x.fillStyle = gg; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+      }
+      for (let i = 0; i < 500; i++) { const v = (100 + rnd() * 60) | 0; x.fillStyle = `rgba(${v},${v},${v},0.35)`; x.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 3, 1 + rnd() * 3); }
+      return c;
+    }
     buildBar() {
       const darkWood = tex(woodCanvas(1024, 256, { base: '#4a2a16', plank: 64, gap: 'rgba(0,0,0,0.35)' }), { repeat: [3, 1] });
       this.topMat = new THREE.MeshStandardMaterial({ map: darkWood, roughness: 0.22, metalness: 0, envMapIntensity: 1.2 });
       const panel = panelCanvas(2048, 256, 12, 1, '#3d2213');
       const frontMat = new THREE.MeshStandardMaterial({ map: tex(panel), bumpMap: tex(panel, { color: false }), bumpScale: 0.01, roughness: 0.45, envMapIntensity: 0.7 });
-      this.brass = new THREE.MeshStandardMaterial({ color: 0xd9a84e, metalness: 1, roughness: 0.25 });
+      const brassR = (() => { // brushed metal: faint lengthwise streaks in the roughness
+        const c = canvas(128, 128), x = c.getContext('2d');
+        x.fillStyle = '#404040'; x.fillRect(0, 0, 128, 128);
+        for (let i = 0; i < 260; i++) {
+          const v = (48 + rnd() * 80) | 0, px = rnd() * 128;
+          x.strokeStyle = `rgba(${v},${v},${v},0.5)`; x.lineWidth = 0.5 + rnd() * 1.2;
+          x.beginPath(); x.moveTo(px, 0); x.lineTo(px + (rnd() - 0.5) * 4, 128); x.stroke();
+        }
+        return tex(c, { color: false, repeat: [2, 1] });
+      })();
+      this.brass = new THREE.MeshStandardMaterial({ color: 0xd9a84e, metalness: 1, roughness: 1, roughnessMap: brassR, envMapIntensity: 1.1 });
       const L = 8.6;
       this.mesh(new THREE.BoxGeometry(L, 1.0, 0.08), frontMat, 0, 0.52, -1.52, true);
       this.mesh(new THREE.BoxGeometry(L, 1.0, 0.6), new THREE.MeshStandardMaterial({ color: 0x1c1009, roughness: 0.8 }), 0, 0.52, -1.86);
@@ -343,6 +400,16 @@
       this.mesh(new THREE.PlaneGeometry(5.4, 1.25), mirror, 0, 1.68, -3.42, false);
       const frame = new THREE.MeshStandardMaterial({ color: 0x2a160b, roughness: 0.4 });
       for (const [w, h, x, y] of [[5.6, 0.1, 0, 2.33], [5.6, 0.1, 0, 1.03], [0.1, 1.4, -2.75, 1.68], [0.1, 1.4, 2.75, 1.68]]) this.mesh(new THREE.BoxGeometry(w, h, 0.08), frame, x, y, -3.4);
+      // glass sheen: soft vertical streaks across the mirror
+      const shC = canvas(64, 256), shX = shC.getContext('2d');
+      const shG = shX.createLinearGradient(0, 0, 64, 0);
+      shG.addColorStop(0, 'rgba(255,228,186,0)'); shG.addColorStop(0.5, 'rgba(255,228,186,0.55)'); shG.addColorStop(1, 'rgba(255,228,186,0)');
+      shX.fillStyle = shG; shX.fillRect(0, 0, 64, 256);
+      const shT = tex(shC);
+      for (const [sx, sw] of [[-1.7, 0.3], [0.55, 0.42]]) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(sw, 1.24), new THREE.MeshBasicMaterial({ map: shT, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+        m.position.set(sx + sw / 2, 1.68, -3.405); m.rotation.z = 0.1; this.scene.add(m);
+      }
       // shelves with LED strips underneath and bottles on top
       const shelfMat = new THREE.MeshStandardMaterial({ color: 0x3a2213, roughness: 0.35 });
       const led = new THREE.MeshBasicMaterial({ color: 0xffc98a, toneMapped: false });
@@ -457,6 +524,8 @@
       const cordM = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 });
       const shadeGeo = lathe([[0.02, 0.2], [0.05, 0.19], [0.07, 0.14], [0.17, 0.03], [0.2, 0], [0.205, -0.005]], 32, 0);
       const glowT = glowTex('255,190,120');
+      const poolGeo = new THREE.CircleGeometry(0.5, 28);
+      const poolMat = (op) => new THREE.MeshBasicMaterial({ map: glowT, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
       for (const x of [-3.1, -1.55, 1.55, 3.1]) {
         const y = 2.55, z = -2.0;
         const grp = new THREE.Group(); grp.position.set(x, y, z); this.scene.add(grp);
@@ -466,7 +535,12 @@
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), bulbMat); bulb.position.y = 0.02; grp.add(bulb);
         const gl = glowSprite(glowT, 0.9, 0.55); gl.position.y = -0.02; grp.add(gl);
         const l = new THREE.PointLight(0xffb066, 1.1, 5.5, 2); l.position.set(x, y - 0.1, z); this.scene.add(l);
-        this.lamps.push({ grp, ph: rnd() * 6 });
+        // warm pools: on the bar top under the lamp, and a soft disc on the floor
+        const pool = new THREE.Mesh(poolGeo, poolMat(0.3));
+        pool.rotation.x = -Math.PI / 2; pool.position.set(x, 1.0965, -1.82); pool.scale.set(0.85, 1.55, 1); this.scene.add(pool);
+        const fpool = new THREE.Mesh(poolGeo, poolMat(0.13));
+        fpool.rotation.x = -Math.PI / 2; fpool.position.set(x, 0.013, -1.55); fpool.scale.set(1.2, 1.8, 1); this.scene.add(fpool);
+        this.lamps.push({ grp, light: l, ph: rnd() * 6 });
       }
       // glow halo for the neon
       const ng = glowSprite(glowTex('255,60,110'), 3.6, 0.25); ng.position.set(0, 2.7, -3.3); ng.scale.set(4.2, 1.4, 1); this.scene.add(ng);
@@ -662,11 +736,121 @@
       }
       this.barrel = g;
     }
+    buildWindows() {
+      // frosted panes with the dusk outside: cool sky, warm band at the horizon, rooftop silhouettes
+      const dusk = (() => {
+        const c = canvas(256, 256), x = c.getContext('2d');
+        const g = x.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0, '#1c2c50'); g.addColorStop(0.5, '#5c4a6e'); g.addColorStop(0.74, '#c67c48'); g.addColorStop(0.9, '#8a4a30'); g.addColorStop(1, '#3a2820');
+        x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+        x.fillStyle = '#241a20';
+        for (let i = 0; i < 8; i++) { const w = 18 + rnd() * 40, h2 = 12 + rnd() * 34, px = i * 32 + rnd() * 10; x.fillRect(px, 190 - h2, w, h2 + 34); }
+        for (let i = 0; i < 26; i++) { // frost bloom
+          const px = rnd() * 256, py = rnd() * 256, r = 24 + rnd() * 60;
+          const gg = x.createRadialGradient(px, py, 0, px, py, r);
+          gg.addColorStop(0, 'rgba(228,236,246,0.22)'); gg.addColorStop(1, 'rgba(228,236,246,0)');
+          x.fillStyle = gg; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+        }
+        for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(226,234,244,${0.05 + rnd() * 0.1})`; x.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2, 16 + rnd() * 60); } // frost runs
+        return tex(c);
+      })();
+      const paneMat = new THREE.MeshStandardMaterial({ map: dusk, emissive: 0xd8c8b8, emissiveMap: dusk, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0 });
+      const frameMat = new THREE.MeshStandardMaterial({ map: tex(woodCanvas(256, 64, { base: '#2c1a0e', plank: 64 })), roughness: 0.6 });
+      const mkWindow = (s, z, lit) => {
+        const g = new THREE.Group(); g.position.set(s * 5.17, 1.98, z); g.rotation.y = -s * Math.PI / 2; this.scene.add(g);
+        const W = 0.92, H = 1.06, D = 0.045;
+        for (const [fw, fh, fx, fy] of [[W + 2 * D, D, 0, H / 2 + D / 2], [W + 2 * D, D, 0, -H / 2 - D / 2], [D, H + 2 * D, -W / 2 - D / 2, 0], [D, H + 2 * D, W / 2 + D / 2, 0]]) {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.1), frameMat); m.position.set(fx, fy, 0); m.castShadow = true; g.add(m);
+        }
+        const pane = new THREE.Mesh(new THREE.PlaneGeometry(W, H), paneMat); pane.position.z = -0.02; g.add(pane);
+        const mull = new THREE.MeshStandardMaterial({ color: 0x1c120a, roughness: 0.6 });
+        const m1 = new THREE.Mesh(new THREE.BoxGeometry(0.035, H, 0.05), mull); m1.position.z = 0.012; g.add(m1);
+        const m2 = new THREE.Mesh(new THREE.BoxGeometry(W, 0.035, 0.05), mull); m2.position.z = 0.012; g.add(m2);
+        const gl = glowSprite(glowTex('150,170,230'), 1.5, 0.26); gl.position.set(s * 5.0, 1.98, z); this.scene.add(gl);
+        // dusk pool + shaft across the floor
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(0.85, 28), new THREE.MeshBasicMaterial({ map: glowTex('255,196,150'), transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+        pool.rotation.x = -Math.PI / 2; pool.position.set(s * 4.35, 0.015, z + s * 0.85); pool.scale.set(1, 1.5, 1); this.scene.add(pool);
+        const shaft = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 2.5), new THREE.MeshBasicMaterial({ color: 0x9db4ff, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+        shaft.position.set(s * 4.62, 1.02, z + s * 0.5); shaft.rotation.set(-s * 0.2, -s * Math.PI / 2, 0); this.scene.add(shaft);
+        if (lit) { const l = new THREE.PointLight(0x9fb4e8, 0.32, 4, 2); l.position.set(s * 4.5, 1.9, z + s * 0.4); this.scene.add(l); }
+      };
+      mkWindow(-1, -1.5, true); mkWindow(-1, 1.1, true); mkWindow(1, 0.9, false);
+    }
+    buildScoreboard() {
+      // chalk scoreboard on the back wall, redrawn each round by PintGame3D
+      this.scoreC = canvas(512, 320);
+      this.score = { names: ['', ''], sc: [0, 0], round: 0, drink: '', note: '' };
+      this.drawScore();
+      const g = new THREE.Group(); g.position.set(4.42, 2.56, -3.36); g.rotation.y = -0.16; this.scene.add(g);
+      const w = 1.06, h = 0.64, d = 0.03;
+      const fm = new THREE.MeshStandardMaterial({ map: tex(woodCanvas(256, 64, { base: '#2c1a0e', plank: 64 })), roughness: 0.6 });
+      for (const [fw, fh, fx, fy] of [[w + 2 * d, d, 0, h / 2 + d / 2], [w + 2 * d, d, 0, -h / 2 - d / 2], [d, h, -w / 2 - d / 2, 0], [d, h, w / 2 + d / 2, 0]]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.04), fm); m.position.set(fx, fy, 0.02); m.castShadow = true; g.add(m);
+      }
+      const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: this.scoreTex = tex(this.scoreC), roughness: 0.92 }));
+      pic.position.z = 0.012; g.add(pic);
+    }
+    drawScore() {
+      if (!this.scoreC) return;
+      const x = this.scoreC.getContext('2d'), W = 512, H = 320, s = this.score;
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.fillStyle = '#232a24'; x.fillRect(0, 0, W, H);
+      for (let i = 0; i < 700; i++) { x.fillStyle = `rgba(255,255,255,${rnd() * 0.05})`; x.fillRect(rnd() * W, rnd() * H, 4 + rnd() * 5, 1.5 + rnd() * 2); }
+      for (let i = 0; i < 6; i++) { const px = rnd() * W, py = rnd() * H; x.fillStyle = 'rgba(255,255,255,0.03)'; x.save(); x.translate(px, py); x.rotate(rnd() * 3); x.fillRect(-60, -5, 120, 10); x.restore(); } // half-erased smears
+      x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+      x.fillStyle = '#f2efe6'; x.font = `400 30px ${DISPLAY}`;
+      x.fillText('AU COMPTOIR', W / 2, 44);
+      x.strokeStyle = 'rgba(242,239,230,0.45)'; x.lineWidth = 2; x.beginPath(); x.moveTo(70, 60); x.lineTo(W - 70, 60); x.stroke();
+      const n0 = String(s.names[0] || '—').toUpperCase(), n1 = String(s.names[1] || '—').toUpperCase();
+      x.font = `400 42px ${DISPLAY}`;
+      x.fillStyle = '#f5d58a'; x.fillText(n0, W * 0.28, 122); x.fillText(n1, W * 0.72, 122);
+      x.fillStyle = '#f2efe6'; x.font = `400 96px ${DISPLAY}`;
+      x.fillText(String(s.sc[0] || 0), W * 0.36, 216); x.fillText(String(s.sc[1] || 0), W * 0.64, 216);
+      x.fillStyle = 'rgba(242,239,230,0.4)'; x.font = `400 54px ${DISPLAY}`; x.fillText('–', W / 2, 206);
+      x.fillStyle = 'rgba(242,239,230,0.82)'; x.font = `700 19px ${BODY}`;
+      x.fillText(String(s.note || ('MANCHE ' + (s.round + 1) + ' · ' + s.drink)).toUpperCase().slice(0, 30), W / 2, 254);
+      // tally of manches won, in chalk strokes
+      x.lineWidth = 5; x.lineCap = 'round'; x.strokeStyle = '#f5d58a';
+      for (let i = 0; i < 3; i++) {
+        for (const [cx, on] of [[W * 0.28 - 40 + i * 40, i < (s.sc[0] || 0)], [W * 0.72 - 40 + i * 40, i < (s.sc[1] || 0)]]) {
+          x.globalAlpha = on ? 0.95 : 0.14;
+          x.beginPath(); x.moveTo(cx - 11, 290); x.lineTo(cx + 11, 276); x.stroke();
+        }
+      }
+      x.globalAlpha = 1;
+      if (this.scoreTex) this.scoreTex.needsUpdate = true;
+    }
+    buildMotes() {
+      // dust drifting in the lamp columns and the dusk shafts
+      const N = 190, pos = new Float32Array(N * 3);
+      this.motes = [];
+      const lampX = [-3.1, -1.55, 1.55, 3.1];
+      for (let i = 0; i < N; i++) {
+        let x, y, z;
+        const r = rnd();
+        if (r < 0.6) { const lx = lampX[(rnd() * 4) | 0]; x = lx + (rnd() - 0.5) * 1.0; y = 0.35 + rnd() * 2.1; z = -2.0 + (rnd() - 0.5) * 1.1; }
+        else if (r < 0.8) { const s = rnd() < 0.62 ? -1 : 1; x = s * (4.1 + rnd() * 0.9); y = 0.25 + rnd() * 1.9; z = (rnd() < 0.5 ? -1.5 : 1.0) + (rnd() - 0.5) * 0.9; }
+        else { x = (rnd() - 0.5) * 9; y = 0.3 + rnd() * 3.1; z = -3.1 + rnd() * 5.8; }
+        this.motes.push({ x, y, z, ph: rnd() * 7, am: 0.03 + rnd() * 0.09 });
+        pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+      }
+      this.motesGeo = new THREE.BufferGeometry();
+      this.motesGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      this.scene.add(new THREE.Points(this.motesGeo, new THREE.PointsMaterial({ size: 0.02, map: glowTex('255,226,180'), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+    }
     update(dt, excite, chant) {
       this.t += dt;
       const t = this.t;
       for (const f of this.flags) f.m.rotation.x = Math.sin(t * 1.4 + f.ph) * 0.18;
-      for (const l of this.lamps) l.grp.rotation.z = Math.sin(t * 0.7 + l.ph) * 0.015;
+      for (const l of this.lamps) { l.grp.rotation.z = Math.sin(t * 0.7 + l.ph) * 0.015; if (l.light) l.light.intensity = 1.08 + 0.06 * Math.sin(t * 9.3 + l.ph) + 0.03 * Math.sin(t * 23 + l.ph * 2); }
+      if (this.motes && this.motesGeo) { // dust drifts slowly through the light
+        const p = this.motesGeo.attributes.position;
+        for (let i = 0; i < this.motes.length; i++) {
+          const m = this.motes[i];
+          p.setXYZ(i, m.x + Math.sin(t * 0.16 + m.ph) * m.am, m.y + Math.sin(t * 0.23 + m.ph * 1.7) * m.am * 1.6, m.z + Math.cos(t * 0.13 + m.ph) * m.am * 0.6);
+        }
+        p.needsUpdate = true;
+      }
       // neon flicker
       if (!this._nf) this._nf = 0;
       this._nf -= dt;
@@ -1229,10 +1413,11 @@
         const holding = arm.s === this.hs && s.grip > 0.5;
         if (holding) T = this.wrist.getWorldPosition(tmp.v8).applyMatrix4(inv);
         else {
-          // free arm: hang / rest on the barrel / punch the air
-          const rest = tmp.v8.set(arm.s * 0.3 * L.W / 1.16, 0.98 * L.height - s.slump * 0.08, 0.1 + s.breathHand * 0.12);
+          // free arm: hang / rest on the barrel / punch the air / wipe the bar
+          const rest = tmp.v8.set(arm.s * 0.3 * L.W / 1.16, 0.98 * L.height - s.slump * 0.08, 0.1 + (s.breathHand || 0) * 0.12);
           const up = tmp.v9.set(arm.s * (0.38 + 0.03 * Math.sin(t * 6 + arm.s)), 2.0 * L.height + Math.sin(t * 9 + arm.s) * 0.04, 0.12);
           T = rest.lerp(up, s.arms);
+          if (s.wipe > 0.02) T.lerp(tmp.v10.set(0.02 + Math.sin(t * 2.3 + this.side) * 0.16, 1.07, 0.3 + Math.cos(t * 1.8 + this.side) * 0.09), s.wipe);
         }
         const pole = tmp.v10.set(arm.s * 0.8, -0.6 + s.arms * -0.3, -0.5 + (holding ? 0.2 : 0)).normalize();
         this.ik(S, T, arm, pole, tmp);
@@ -1373,14 +1558,16 @@
         glass.g.position.copy(pos);
         glass.g.quaternion.copy(q).multiply(tiltQ);
         glass.g.updateMatrixWorld(true);
-        // the holding hand wraps the glass from the outside
+        // the holding hand wraps the glass from the outside; the elbow lifts as the glass rises
         if (s.grip > 0.5) {
           const grip = tmp.v7.set(this.hs * (glass.rim + 0.022), glass.H * glass.G.grip, 0.0).applyMatrix4(glass.g.matrixWorld);
-          this.ik(hold, grip, new THREE.Vector3(this.hs * 0.8, -0.7, -0.3).applyQuaternion(rootQ).normalize());
+          this.ik(hold, grip, new THREE.Vector3(this.hs * 0.8, -0.7 + 0.32 * s.drink, -0.3 + 0.22 * s.drink).applyQuaternion(rootQ).normalize());
+          // wrist follows the tilt so the fingers stay wrapped on the glass
+          this.rig.turn('hand_' + hold, X, -(s.tilt || 0) * 0.26 * (0.25 + 0.75 * s.drink));
         }
       }
-      // the free hand: arms up (celebrating), hand on the chest (choking), facepalm (beaten), pointing (taunt)
-      const wantsFree = s.arms > 0.02 || s.chest > 0.02 || s.face > 0.02 || s.point > 0.02 || s.pump > 0.02;
+      // the free hand: arms up (celebrating), hand on the chest (choking), facepalm (beaten), pointing (taunt), wiping the bar
+      const wantsFree = s.arms > 0.02 || s.chest > 0.02 || s.face > 0.02 || s.point > 0.02 || s.pump > 0.02 || s.wipe > 0.02;
       const arms = s.grip > 0.5 && glass ? [[free, fs]] : [['L', 1], ['R', -1]];
       if (wantsFree) {
         for (const [k, sg] of arms) {
@@ -1394,6 +1581,8 @@
           const hp = this.head.getWorldPosition(tmp.v10);
           lerpTo(tmp.v8.copy(hp).add(tmp.v5.set(sg * 0.02, 0.06, 0.12).applyQuaternion(rootQ)), s.face);
           lerpTo(tmp.v8.set(-this.side * 0.5 * (1 - s.cam) + sg * (0.1 + 0.2 * s.cam), 1.5 - 0.17 * s.cam, 0.55 + s.cam * 0.2).applyMatrix4(this.root.matrixWorld), s.point); // to camera: low and aside, never over the face
+          // wiping the table: a slow oval pass near his own glass
+          lerpTo(tmp.v8.set(this.side * 0.34 + Math.sin(t * 2.3 + this.side) * 0.13, tableP.y + 0.03, tableP.z - 0.22 + Math.cos(t * 1.8 + this.side) * 0.09), s.wipe);
           this.ik(k, T, new THREE.Vector3(sg * 0.8, -0.4, -0.6).applyQuaternion(rootQ).normalize());
         }
       }
@@ -1658,7 +1847,8 @@
     }
     _mkVis() {
       return { hold: 0, drink: 0, tilt: 0, back: 0, slump: 0, jolt: 0, cough: 0, red: 0, mouth: 0, smile: 0, arms: 0, grip: 1, gulp: 0, look: 1, cam: 0, squint: 0, pant: 0,
-        slam: 0, raise: 0, chest: 0, face: 0, point: 0, pump: 0, hop: 0, nod: 0, shake: 0, glou: 0, talk: 0, foam: 0.6, level: 1, slammed: false, agitate: 0, air: null, rumble: 0 };
+        slam: 0, raise: 0, chest: 0, face: 0, point: 0, pump: 0, hop: 0, nod: 0, shake: 0, glou: 0, talk: 0, wipe: 0, foam: 0.6, level: 1, slammed: false, agitate: 0, air: null, rumble: 0,
+        microT: 1 + Math.random() * 2, microAct: null };
     }
     _buildEnv() {
       // a warm, dim "room" for reflections on glass, brass and bottles
@@ -1840,6 +2030,7 @@
       this.hud.bubble(1, this.reg.taunt, 'talk', 3.4);
       this.hud.calm = true; this.hud.menu = false;
       this._showVersus();
+      this._scoreboard();
     }
     _ready() {
       this._setPhase('ready');
@@ -1851,6 +2042,7 @@
       this.chant = null; this.hud.chant(null);
       this.hud.calm = false; this.hud.menu = false;
       this.hud.setRound({ idx: this.match.round, drink: this.match.def, score: this.match.score, belle: this.match.round === 2 });
+      this._scoreboard();
       this._showReady();
       if (this.match.round === 2) this._banter('belle', 0.6);
     }
@@ -1945,6 +2137,17 @@
       const line = b[(Math.random() * b.length) | 0];
       clearTimeout(this._banterT);
       this._banterT = setTimeout(() => { if (this.dead) return; this.vis[1].talk = 1; this.talkT = 0; this.hud.bubble(1, line, 'talk', 2.8); }, (delay || 0) * 1000);
+    }
+    // the chalk scoreboard on the back wall, redrawn for the phase
+    _scoreboard() {
+      if (!this.pub || !this.pub.drawScore) return;
+      const n = this._names(), w = this.match.winner;
+      this.pub.score = {
+        names: [String(n[0]).split(' ')[0], String(n[1]).split(' ')[0]],
+        sc: this.match.score.slice(), round: this.match.round, drink: this.match.def.name,
+        note: this.phase === 'matchEnd' && w != null ? String(n[w]).split(' ')[0] + ' GAGNE' : null,
+      };
+      this.pub.drawScore();
     }
     _showRoundEnd() {
       this._banter(this.lastWinner === 1 ? 'up' : 'down', 0.9);
@@ -2084,7 +2287,9 @@
           case 'choke': v.coughT = 1.2; this._spill(i, 10); this.hud.bubble(i, 'KOF KOF !', 'red', 1.1); this._snd('groan'); this._setChant('OHHHH !', 1.4); break;
           case 'culsec':
             if (!this.culSaid) { this.culSaid = true; this.hud.big('CUL SEC !', 1.1, 'gold'); this._snd('cheer'); }
-            this.excite = Math.max(this.excite, 0.8); break;
+            v.shakeT = Math.max(v.shakeT || 0, 0.45); // a quick triumphant head shake
+            this.excite = Math.max(this.excite, 0.8);
+            break; break;
           default: break;
         }
       }
@@ -2115,6 +2320,7 @@
       this.roundStats.push(st);
       this.match.record(w, times, { left: [sim.p[0].level, sim.p[1].level], stats: st.p[0] });
       this.lastWinner = w;
+      this._scoreboard();
       this._setPhase('finish');
       this.slowmo = 0.9; this.flash = 0.5;
       this.hud.bigT = null;
@@ -2147,6 +2353,7 @@
         }
       }
       this._showMatchEnd(res);
+      this._scoreboard();
     }
 
     // ---------------------------------------------------------------- characters
@@ -2154,7 +2361,7 @@
       const sim = this.sim, ph = this.phase, shots = this.sim.drink.kind === 'shots';
       for (let i = 0; i < 2; i++) {
         const v = this.vis[i], p = sim.p[i];
-        const T = { hold: 0, drink: 0, tilt: 0, back: 0, slump: 0, mouth: 0, smile: 0, arms: 0, look: 1, cam: 0, squint: 0, pant: 0, red: 0, chest: 0, face: 0, point: 0, pump: 0, hop: 0, nod: 0, shake: 0, glou: 0, talk: 0, raise: 0 };
+        const T = { hold: 0, drink: 0, tilt: 0, back: 0, slump: 0, mouth: 0, smile: 0, arms: 0, look: 1, cam: 0, squint: 0, pant: 0, red: 0, chest: 0, face: 0, point: 0, pump: 0, hop: 0, nod: 0, shake: 0, glou: 0, talk: 0, raise: 0, wipe: 0 };
         let grip = 1;
         const idle = sim.t - p.lastT;
         const lvl = p.level;
@@ -2205,6 +2412,19 @@
             if (k > 0.8) { T.face = final ? 1 : 0.6; T.shake = final && k < 2.5 ? 0.6 : 0; }
           }
         }
+        // idle micro-life between rounds: chat turns, wiping the bar, glancing round the room
+        if (ph === 'ready' || ph === 'lobby') {
+          v.microT -= dt;
+          if (v.microT <= 0) {
+            v.microAct = null;
+            const r = Math.random();
+            if (r < 0.42) { T.talk = 1; v.microT = 2 + Math.random() * 1.4; }
+            else if (r < 0.66) { v.microAct = 'wipe'; v.microT = 2.4 + Math.random() * 1.8; }
+            else if (r < 0.82) { T.cam = 0.6; T.look = 0.15; v.microT = 1.4 + Math.random(); }
+            else v.microT = 2 + Math.random() * 2.5;
+          }
+          if (v.microAct === 'wipe') T.wipe = 1;
+        } else if (v.microAct) v.microAct = null;
         // timers from events
         if (v.shakeT > 0) { v.shakeT -= dt; T.shake = 1; }
         if (v.coughT > 0) { v.coughT -= dt; T.chest = Math.max(T.chest, 1); T.mouth = Math.max(T.mouth, 0.8); }
@@ -2215,7 +2435,7 @@
         v.drink = damp(v.drink, T.drink, shots ? 16 : r, dt);
         v.tilt = damp(v.tilt, Math.max(T.tilt, v.drink > 0.3 ? tilt * 0.8 : 0), shots ? 12 : 8, dt);
         for (const k of ['slump']) v[k] = damp(v[k], T[k], 3, dt);
-        for (const k of ['arms', 'face', 'point', 'pump', 'hop', 'cam', 'smile']) v[k] = damp(v[k], T[k], 5, dt);
+        for (const k of ['arms', 'face', 'point', 'pump', 'hop', 'cam', 'smile', 'wipe']) v[k] = damp(v[k], T[k], 5, dt);
         if (i === 1 && !this.duo && (ph === 'roundEnd' || ph === 'ready') && this.talkT < 2.4) T.talk = 1; // banter
         for (const k of ['mouth', 'squint', 'glou', 'talk']) v[k] = damp(v[k], T[k], 12, dt);
         for (const k of ['chest', 'shake', 'nod', 'back']) v[k] = damp(v[k], T[k], 8, dt);
@@ -2389,13 +2609,16 @@
         look = h.clone().addScaledVector(rt, wideUI ? -0.62 : 0).add(V(0, wideUI ? -0.3 : -0.55, 0));
         focus = 0.6;
       } else if (ph === 'versus') {
-        // face to face with the regular: in front of him, slightly off-axis
+        // opens on a two-shot across the table, then pushes in on the regular, slightly off-axis
         const h = head(1), ry = this.drinkers[1].root.rotation.y, k = smooth(this.phaseT / 1.4);
         const f = V(Math.sin(ry), 0, Math.cos(ry)), rt = V(Math.cos(ry), 0, -Math.sin(ry));
         const dist = lerp(2.3, portrait ? 1.9 : 1.45, k);
-        pos = h.clone().addScaledVector(f, dist).addScaledVector(rt, 0.28).add(V(0, 0.02, 0));
-        look = h.clone().addScaledVector(rt, -0.08).add(V(0, -0.2, 0));
-        focus = 0.8;
+        const closePos = h.clone().addScaledVector(f, dist).addScaledVector(rt, 0.28).add(V(0, 0.02, 0));
+        const closeLook = h.clone().addScaledVector(rt, -0.08).add(V(0, -0.2, 0));
+        const widePos = V(portrait ? 0.55 : 0.95, 1.66, portrait ? 2.3 : 2.05), wideLook = V(-0.1, 1.28, -0.45);
+        pos = widePos.lerp(closePos, k);
+        look = wideLook.lerp(closeLook, k);
+        focus = lerp(0, 0.8, k);
       } else if (ph === 'ready') {
         const k = smooth(this.phaseT / 1.5);
         pos = V(lerp(-0.6, 0, k), lerp(1.75, base.y + 0.1, k), lerp(2.6, base.z, k));
@@ -2428,7 +2651,7 @@
         const target = hp.clone().addScaledVector(f, fin ? 2.3 : 2.0).addScaledVector(rt, orbit - panelSide * 0.15).add(V(0, ph === 'roundEnd' ? 0.05 : -0.02, 0));
         pos = base.clone().lerp(target, k);
         look = baseLook.clone().lerp(hp.clone().addScaledVector(rt, panelSide * 0.55).add(V(0, ph === 'roundEnd' ? -0.32 : portrait ? -0.62 : -0.12, 0)), k);
-        fov = ph === 'finish' ? 1 - 0.1 * k : 1;
+        fov = ph === 'finish' ? 1 - 0.1 * k : fin ? 1 - 0.045 : 1;
         focus = 0.5 * k;
       }
       if (!this.camInit) { this.camPos.copy(pos); this.camLook.copy(look); this.camInit = true; }
@@ -2452,7 +2675,7 @@
       for (let i = 0; i < 2; i++) {
         const v = this.vis[i], d = this.drinkers[i], g = this.held[i];
         d.pose(dt, this.time, v, g, this.sim.drink.kind === 'shots' ? this.shotSlots[i][Math.min(4, this.sim.p[i].shot)] : this.tableP[i], this.tmp);
-        if (g) g.update(dt, this.sim.drink.kind === 'shots' ? (this.shotAnim[i] && this.shotAnim[i].t < this.shotAnim[i].cost ? clamp(1 - this.shotAnim[i].t / (this.shotAnim[i].cost * 0.7), 0, 1) : 1) : v.level, v.foam, v.agitate, v.air, v.rumble);
+        if (g) g.update(dt, this.sim.drink.kind === 'shots' ? (this.shotAnim[i] && this.shotAnim[i].t < this.shotAnim[i].cost ? clamp(1 - this.shotAnim[i].t / (this.shotAnim[i].cost * 0.7), 0, 1) : 1) : v.level, v.foam, v.agitate, v.air, v.rumble + v.jolt * 0.8);
       }
       if (this.post) {
         const G = this.post.grade.uniforms;

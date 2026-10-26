@@ -224,3 +224,38 @@
   .ph-grid, .pa-grid { grid-template-columns: 1fr; }
 }
 @media (hover: none) { .pub-body kbd.k-only { display: none; } }
+
+/* ---- in-game HUD refinements (3ème mi-temps stage). The base styles are injected by
+   src/pint-hud.js; these overrides only, scoped under .pq-hud so they win the cascade. ---- */
+.pq-hud .pq-glass { background: linear-gradient(165deg, rgba(17, 26, 46, .82), rgba(10, 14, 26, .74)); border-color: rgba(232, 182, 76, .15);
+  backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); }
+.pq-hud .pq-name { background: linear-gradient(180deg, #FFF2CC, var(--gold2) 55%, var(--gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pq-hud .pq-h.gold { filter: drop-shadow(0 4px 18px rgba(232, 182, 76, .28)); }
+.pq-hud .pq-panel { border: 1px solid rgba(232, 182, 76, .16);
+  background: linear-gradient(170deg, rgba(17, 26, 46, .88), rgba(10, 14, 26, .85));
+  backdrop-filter: blur(16px) saturate(1.15); -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(232, 182, 76, .16); }
+.pq-hud .pq-panel::-webkit-scrollbar { width: 8px; }
+.pq-hud .pq-panel::-webkit-scrollbar-thumb { background: rgba(232, 182, 76, .35); border-radius: 99px; }
+.pq-hud .pq-kick { letter-spacing: 3.2px; }
+.pq-hud .pq-drinks div { background: rgba(244, 239, 230, .04); }
+.pq-hud .pq-drinks div.cur { border-color: rgba(232, 182, 76, .85); background: linear-gradient(180deg, rgba(232, 182, 76, .16), rgba(232, 182, 76, .06)); box-shadow: 0 0 22px rgba(232, 182, 76, .18); }
+.pq-hud .pq-final b { color: #F5D58A; text-shadow: 0 0 24px rgba(232, 182, 76, .35); }
+.pq-hud .pq-stats div { background: rgba(244, 239, 230, .045); }
+.pq-hud .pq-act { border-radius: 14px; }
+.pq-hud .pq-quote { border-left-color: var(--gold); }
+
+/* phones: keep the panels readable at 390 px */
+@media (max-width: 430px) {
+  .pq-hud .pq-panel { padding: 14px 14px 12px; border-radius: 16px; }
+  .pq-hud .pq-panel .pq-h { letter-spacing: 1px; }
+  .pq-hud .pq-panel .pq-final { gap: 10px; }
+  .pq-hud .pq-panel .pq-final b { font-size: 40px; }
+  .pq-hud .pq-drinks { gap: 6px; }
+  .pq-hud .pq-drinks div { padding: 7px 8px; }
+  .pq-hud .pq-actions { gap: 8px; }
+  .pq-hud .pq-act { font-size: 17px; padding: 9px 13px 8px; letter-spacing: 1px; }
+  .pq-hud .pq-stats { gap: 6px; }
+  .pq-hud .pq-reward { font-size: 26px; }
+  .pq-hud .pq-foot { font-size: 11.5px; }
+}

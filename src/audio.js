@@ -1,5 +1,8 @@
 // Synthesised sound + music, no audio files. Everything is built from WebAudio nodes.
-//   new Rugby.Audio(); init(); setMuted(b); crowd(0..1); play(type, e); music(track); setMusicVolume(v); stinger(name)
+//   new Rugby.Audio(); init(); setMuted(b); crowd(0..1); play(type, e); music(track); setMusicVolume(v); stinger(name); wave(dur)
+//   play() takes any engine event type (unknown types stay silent). 'pop' = ruck pop-pass chirp
+//   (also fired for 'pass' events carrying pop: true), 'wave' = the short crowd Mexican-wave swell
+//   (audio.wave(dur) for the renderer), 'walkout' = tunnel walk-out ambience. Nothing bypasses setMuted.
 (function (root) {
   'use strict';
 
@@ -182,7 +185,11 @@
     loss: [[0, [64, 69], 0.7, 0.09], [0.75, [62, 67], 0.7, 0.09], [1.5, [57, 60, 64], 1.8, 0.1]],
     draw: [[0, [67, 72], 0.5, 0.09], [0.55, [67, 71], 0.5, 0.09], [1.1, [60, 67, 72], 1.2, 0.1]],
     halftime: [[0, [67, 74], 0.25, 0.09], [0.3, [71, 79], 0.25, 0.09], [0.6, [62, 67, 74, 79], 1.0, 0.1]],
-    kickoff: [[0, [55, 62], 0.2, 0.09], [0.25, [67, 74], 0.6, 0.1]]
+    kickoff: [[0, [55, 62], 0.2, 0.09], [0.25, [67, 74], 0.6, 0.1]],
+    // counter-attack: a rising figure that lifts as the break goes wide
+    counter: [[0, [62], 0.14, 0.055], [0.1, [67], 0.14, 0.06], [0.2, [74], 0.16, 0.065], [0.33, [79, 82], 0.32, 0.07]],
+    // tunnel walk-out: a low, slow anthem swell under a rising crowd
+    walkout: [[0, [55, 62], 1.1, 0.05], [1.05, [58, 65], 1.1, 0.055], [2.1, [62, 69, 74], 1.8, 0.065]]
   };
 
   // ---------------------------------------------------------------- Audio
@@ -472,7 +479,9 @@
       if (name === 'try' || name === 'win') this._swell(out, t0 + 0.8, 0.5, 0.12);
       if (name === 'loss') this._timp(out, t0 + 1.5, 45, 0.35);
       if (name === 'halftime') this._kick(out, t0, 0.3);
-      if (name === 'try') this._tryRoar();
+      if (name === 'counter') { this._noise(out, t0, 1.0, { ty: 'bandpass', f: 450, f1: 2400, q: 0.9, vel: 0.13, a: 0.45 }); this._bell(out, t0 + 0.34, mtof(86), 0.055, 0.9); this._roar(1.0, 0.12, 1); }
+      if (name === 'walkout') { this._roar(3.4, 0.15, 1); this._noise(this.crowdBus, t0, 4, { ty: 'bandpass', f: 300, f1: 750, q: 0.5, vel: 0.2, a: 1.4, pink: true }); this._timp(out, t0 + 2.1, 50, 0.35); }
+      if (name === 'try') { this._tryRoar(); this.wave(2.6); }
       if (name === 'win') this._roar(2.5, 0.5, 1);
       // duck the music underneath
       const dg = this.stDuck.gain;
@@ -562,6 +571,36 @@
       for (let k = 0; k < 10; k++) this._noise(this.crowdBus, now + 1.2 + k * rnd(0.08, 0.16), 0.05, { f: rnd(1400, 2200), q: 1.5, vel: 0.05 });
     }
 
+    // a short crowd Mexican-wave swell (for the renderer, or with the try roar).
+    // One-shot nodes only: nothing outlives the call, and it respects the muted state.
+    wave(dur = 2.6) {
+      if (!this.ctx || this.muted) return;
+      try { this._wave(dur); } catch (err) { if (Audio.debug) throw err; }
+    }
+    _wave(dur) {
+      const c = this.ctx, t = c.currentTime + 0.02, out = this.crowdBus;
+      const d = Math.max(1.2, Math.min(5, +dur || 2.6));
+      this._noise(out, t, d, { pink: true, ty: 'bandpass', f: 500, f1: 1400, q: 0.6, vel: 0.28, a: d * 0.35 });
+      this._noise(out, t + d * 0.15, d * 0.85, { pink: true, ty: 'bandpass', f: 1200, f1: 2200, q: 0.9, vel: 0.16, a: d * 0.25 });
+      this._noise(out, t, d * 0.9, { ty: 'highpass', f: 3000, q: 0.5, vel: 0.05, a: d * 0.3 });
+      // rising "voices" that sweep round the bowl, then die away
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.4;
+      bp.frequency.setValueAtTime(600, t);
+      bp.frequency.linearRampToValueAtTime(1200, t + d * 0.45);
+      bp.frequency.linearRampToValueAtTime(700, t + d);
+      const g = c.createGain(), end = t + d + 0.1;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + d * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      bp.connect(g); g.connect(out);
+      const srcs = [], nodes = [bp, g];
+      for (let k = 0; k < 6; k++) {
+        const f = rnd(180, 320), o = this._osc('sawtooth', f, t, end);
+        o.frequency.linearRampToValueAtTime(f * 1.3, t + d * 0.4);
+        o.connect(bp); srcs.push(o); nodes.push(o);
+      }
+      this._end(srcs, nodes);
+    }
+
     // ------------------------------------------------------------- one-shot effects
     _whistle(t, dur, vel, breathy) {
       const c = this.ctx, out = this.sfx, end = t + dur + 0.1;
@@ -602,6 +641,12 @@
       o.connect(g); g.connect(this.sfx); this._end([o], [o, g]);
     }
 
+    _pop(t) {      // subtle ruck pop-pass chirp: a quick two-note flick off the floor
+      this._beep(t, 1450, 0.035, 0.04, 'sine');
+      this._beep(t + 0.03, 1950, 0.05, 0.035, 'sine');
+      this._noise(this.sfx, t, 0.05, { f: 2600, q: 1.2, vel: 0.04, a: 0.008 });
+    }
+
     play(type, e = {}) {
       if (!this.ctx || this.muted) return;
       try { this._play(type, e || {}); } catch (err) { if (Audio.debug) throw err; }
@@ -621,9 +666,22 @@
           this._noise(out, t, 0.025, { f: 2200, q: 1.5, vel: 0.2 });   // leather slap
           break;
         case 'pass':
+          if (e.pop) { this._pop(t); break; }       // ruck pop pass (when the event carries the flag)
           this._noise(out, t, 0.16, { f: 1100, f1: 2800, q: 1.5, vel: 0.13, a: 0.05 });
           this._noise(out, t + 0.13, 0.03, { f: 1800, q: 1, vel: 0.05 });
           break;
+        case 'pop':
+          this._pop(t);
+          break;
+        case 'counter':
+          if (e.name) this.stinger('counter');      // counter-attack launched off a won kick: rising sting
+          else {                                      // counter-ruck over the ball
+            this._thud(t, 130, 55, 0.5, 0.3);
+            this._noise(out, t, 0.3, { ty: 'lowpass', f: 600, f1: 150, q: 0.8, vel: 0.4 });
+          }
+          break;
+        case 'wave': this.wave(e.dur); break;
+        case 'walkout': this.stinger('walkout'); break;
         case 'catch':
           this._thud(t, 230, 110, 0.3, 0.09);
           this._noise(out, t, 0.05, { ty: 'lowpass', f: 1500, vel: 0.2 });

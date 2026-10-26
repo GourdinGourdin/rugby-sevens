@@ -10,18 +10,26 @@
   // jackal / blitz appetite, line speed and discipline (chance of conceding at a ruck)
   const DIFF = {
     easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55, jackal: 0.05, blitz: 0.08, lineSpeed: 0.6, offload: 0.12, kickIQ: 0.4 },
-    normal: { spd: 1.0, tackle: 0.74, intercept: 0.18, turnover: 0.035, react: 0.33, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 1.0, offload: 0.22, kickIQ: 1 },
+    normal: { spd: 1.0, tackle: 0.72, intercept: 0.13, turnover: 0.035, react: 0.33, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 1.0, offload: 0.22, kickIQ: 1 },
     hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82, jackal: 0.26, blitz: 0.5, lineSpeed: 1.45, offload: 0.32, kickIQ: 1.5 },
   };
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
   // balance knobs (tuned with tests/sim.js and tests/human.js)
   const TUNE = {
-    mateTackle: 0.77, humanTackle: 0.88, lineStep: 1.5, breakSprint: 0.04,
+    mateTackle: 0.75, humanTackle: 0.88, lineStep: 1.5, breakSprint: 0.04,
     contact: 0.5,      // seconds a tackle takes from first contact to the ground (leg drive, offload window)
     offloadWin: 0.32,  // the first part of the contact where the arms are still free
     buffer: 0.2,       // one-shot inputs are remembered this long (game seconds)
     hitStop: 0.06,     // real seconds the simulation freezes on a big hit
     momentum: 0.5,     // above this the team gets a lift
+    carrierSpeed: 0.97, // ball in hand costs a little top speed
+    chaseBoost: 1.0,    // a defender closing from behind (1 = no extra; >1 made every line break get run down)
+    carrierDrain: 0.14, // stamina per second a sprinting ball carrier burns
+    aiPassDist: 3.5,    // AI carriers move the ball on when the nearest defender is this close
+    clearKick: 0.4,     // chance per decision of a clearing kick under pressure near the own line
+    slip: 0.08,         // wet pitch: slip rate per second of hard cutting at full speed (scaled by rain intensity)
+    stepSlip: 0.02,     // wet pitch: chance a sidestep goes from under the player (scaled by rain intensity)
+    contactSpill: 0.025, // wet ball: chance per tackle (x handling factor) that it is jolted loose forward
   };
   const BUF_KEYS = ['passSmart', 'passUp', 'passDown', 'sidestep', 'fend', 'grubber'];
 
@@ -87,9 +95,15 @@
       this.autopilot = !!o.autopilot;
       // knockout matches cannot end level: golden-point extra time
       this.knockout = !!o.knockout;
-      // weather: a wet ball is harder to hold (auto: roughly one match in five is played in the rain)
-      this.weather = o.weather === 'rain' || (o.weather === 'auto' && this.rand() < 0.2) ? 'rain' : 'clear';
-      this.wet = this.weather === 'rain';
+      // weather (auto: roughly one match in five is played in the rain). In the wet the ball is slippery (knock-ons,
+      // spilled pick-ups, the odd ball jolted loose in contact), footing is poor (a touch slower, rare slips on sharp
+      // cuts), the ball skids on low off the turf, and kicks and passes lose a little length and pace.
+      // game.weather = { kind: 'rain'|'clear', wet, intensity 0..1 }; game.wet mirrors weather.wet.
+      const rain = o.weather === 'rain' || (o.weather === 'auto' && this.rand() < 0.2);
+      const intensity = rain ? clamp(typeof o.rainIntensity === 'number' ? o.rainIntensity : 0.55 + this.rand() * 0.45, 0, 1) : 0;
+      this.weather = { kind: rain ? 'rain' : 'clear', wet: rain, intensity, toString() { return this.kind; } };
+      this.wet = rain;
+      this.wetK = intensity; // shorthand used by the physics: 0 when dry
       this.golden = false;
       // player-assist: auto-switch to the best defender when the opponents pass
       this.assist = o.assist !== false;
@@ -142,6 +156,15 @@
     // ---------- helpers ----------
     ev(type, data = {}) { this.events.push(Object.assign({ type, t: this.time }, data)); }
     drainEvents() { const e = this.events; this.events = []; return e; }
+    // a knock-on: scrum to the other side. `wet` marks one the slippery ball caused (a dry-day catch that slipped through)
+    knockOn(team, x, y, cause, wet) {
+      this.ev('popup', { text: 'KNOCK-ON!', team, wet: !!wet });
+      this.ev('fumble', { x, y, team, wet: !!wet });
+      this.ev('knockon', { x, y, team, cause, wet: !!wet });
+      this.startRestart(1 - team, x, y, 'SCRUM');
+    }
+    // how much harder the wet makes a handling task for this player (0 dry; bigger for poor hands)
+    slick(p, k = 1) { return this.wetK * k * (1.45 - p.han / 100); }
     dir(team) { return this.teams[team].dir; }
     attackLine(team) { return this.dir(team) > 0 ? F.TRY_HI : F.TRY_LO; }
     ownLine(team) { return this.dir(team) > 0 ? F.TRY_LO : F.TRY_HI; }
@@ -405,7 +428,7 @@
       const dx = Math.abs(line - kx);
       const ang = Math.abs(Math.atan2(ky - 32.2, dx) - Math.atan2(ky - 37.8, dx));
       const kicker = this.teamPlayers(team).reduce((a, b) => (b.kic > a.kic ? b : a));
-      const zone = clamp((ang / 0.37) * 0.24 * (0.7 + kicker.kic / 200), 0.05, 0.32);
+      const zone = clamp((ang / 0.37) * 0.24 * (0.7 + kicker.kic / 200) * (1 - 0.15 * this.wetK), 0.05, 0.32);
       this.state = 'conversion';
       this.stateT = 0;
       this.conv = { team, x: kx, y: ky, zone, marker: 0, phase: 'aim', result: null, human: team === 0 && !this.autopilot, ft: 0, sx: kx, sy: ky, gx: line, gy: 35 };
@@ -546,7 +569,9 @@
       this.humanActions(dt, inp);
       if (this.state !== 'play') return;
       const mc = this.ball.carrier, mx0 = mc ? mc.x : 0;
+      this.slipped = null;
       this.moveAll(dt, inp, false);
+      if (this.slipped && this.ball.carrier === this.slipped && !this.contact) { this.startRuck(this.slipped); return; }
       if (mc && this.ball.carrier === mc && !this.contact) {
         const gain = (mc.x - mx0) * this.dir(mc.team); mc.st.metres += gain; this.stats[mc.team].metres += gain;
         if (gain > 0) this.bump(mc.team, gain * 0.0012);
@@ -821,6 +846,7 @@
 
     sidestep(p, side) {
       const d = this.dir(p.team);
+      if (this.wet && this.rand() < TUNE.stepSlip * this.wetK) { p.stepCd = 1.4; this.slip(p); return; }
       p.vx = d * 6.5; p.vy = side * 7.5;
       p.step = 0.28; p.stepCd = 1.4; p.juke = 0.65;
       p.stamina = Math.max(0, p.stamina - 0.08);
@@ -832,6 +858,16 @@
       p.fend = 0.45; p.fendCd = 1.6;
       p.stamina = Math.max(0, p.stamina - 0.06);
       this.ev('fend', { x: p.x, y: p.y, team: p.team });
+    }
+
+    // wet pitch: the feet go from under a player cutting hard. A carrier who slips goes to ground and the ball is
+    // recycled at a ruck (handled after the movement step); anyone else is out of the play for a moment
+    slip(p) {
+      p.down = 0.55 + this.rand() * 0.3; p.vx *= 0.45; p.vy *= 0.45; p.dive = 0; p.step = 0; p.fallFwd = false;
+      const carrier = this.ball.carrier === p;
+      if (carrier) this.slipped = p;
+      this.ev('slip', { x: p.x, y: p.y, team: p.team, id: p.id, name: p.name, carrier });
+      if (carrier) this.ev('popup', { text: 'SLIPPED!', team: p.team });
     }
 
     // the carrier has nobody goal-side who can reach him: a clean line break (once per possession)
@@ -883,15 +919,16 @@
         const human = this.isHuman(p) && !frozen && !receiving && !(this.humanIdle && b.carrier !== p);
         let mult = p.spd * (p.team === 1 ? this.diff.spd : 1);
         const bc = this.ball.carrier;
-        if (bc === p) mult *= 0.95;
+        if (bc === p) mult *= TUNE.carrierSpeed;
         else if (bc && bc.team !== p.team && !this.isHuman(p)) {
           // chase-down: a defender closing from behind finds a little extra
           const d = this.dir(bc.team), behind = (bc.x - p.x) * d;
-          if (behind > 0 && dist(p, bc) < 8) mult *= 1.06;
+          if (behind > 0 && dist(p, bc) < 8) mult *= TUNE.chaseBoost;
         }
         // tired legs: below 45 % stamina the top speed drops (up to 12 %); a team on a roll finds a little extra
         mult *= 0.88 + 0.12 * Math.min(1, p.stamina / 0.45);
         mult *= 1 + 0.03 * this.momK(p.team);
+        mult *= 1 - 0.03 * this.wetK; // heavy going on a wet pitch
         let sprinting = false;
         if (human) {
           let mx = inp.mx || 0, my = inp.my || 0;
@@ -912,12 +949,17 @@
         // stamina: sprinting drains it (carriers most), easing off refills it; every sprint also chips at the
         // ceiling a little, so a player flogged all half has less in the tank (half time gives some back)
         if (sprinting) {
-          p.stamina = Math.max(0, p.stamina - dt * (this.ball.carrier === p ? 0.24 : human ? 0.15 : 0.12));
+          p.stamina = Math.max(0, p.stamina - dt * (this.ball.carrier === p ? TUNE.carrierDrain : human ? 0.15 : 0.12));
           p.maxSt = Math.max(0.55, p.maxSt - dt * 0.0035);
         } else p.stamina = Math.min(p.maxSt, p.stamina + dt * (Math.hypot(p.vx, p.vy) < 3 ? 0.2 : 0.12));
         p.isSprinting = sprinting;
-        const acc = this.ball.carrier === p ? (sprinting ? 13 : 18) : ACC; // ball carriers can't cut as sharply
+        const acc = (this.ball.carrier === p ? (sprinting ? 13 : 18) : ACC) * (1 - 0.12 * this.wetK); // ball carriers can't cut as sharply
         const ax = dvx - p.vx, ay = dvy - p.vy, am = Math.hypot(ax, ay), maxA = acc * dt;
+        // wet pitch: planting a foot to cut hard at speed can go wrong (rare)
+        if (this.wet && !frozen && this.state === 'play' && am > 4) {
+          const v0 = Math.hypot(p.vx, p.vy), dm = Math.hypot(dvx, dvy);
+          if (v0 > 5.5 && dm > 1 && (p.vx * dvx + p.vy * dvy) / (v0 * dm) < 0.2 && this.rand() < TUNE.slip * this.wetK * (v0 / SPRINT_SPEED) * dt) { this.slip(p); continue; }
+        }
         if (am > maxA) { p.vx += (ax / am) * maxA; p.vy += (ay / am) * maxA; } else { p.vx = dvx; p.vy = dvy; }
         p.x += p.vx * dt; p.y += p.vy * dt;
         // smoothed velocity: what defenders read, so jinking doesn't send them the wrong way every time
@@ -968,7 +1010,10 @@
           if (u < 0.25) { up = 0.6; keep = 0.42; dev = 1.1; }        // lands on the point: pops up, dies, deflects
           else if (u < 0.6) { up = 0.22; keep = 0.86; dev = 0.25; }  // flat on the belly: skids on
           else { up = 0.4; keep = 0.62; dev = 0.65; }
-          b.vz = -b.vz * up;
+          // a wet pitch: the ball sits up less and skids on
+          const w = this.wetK;
+          b.vz = -b.vz * up * (1 - 0.4 * w);
+          keep += (1 - keep) * 0.3 * w;
           const ang = (this.rand() - 0.5) * dev, ca = Math.cos(ang), sa = Math.sin(ang);
           const vx = b.vx * keep, vy = b.vy * keep;
           b.vx = vx * ca - vy * sa; b.vy = vx * sa + vy * ca;
@@ -976,10 +1021,10 @@
         } else b.vz = 0;
       }
       if (b.z === 0) {
-        const f = Math.exp(-(b.kickType === 'grubber' ? 1.1 : 2.2) * dt); b.vx *= f; b.vy *= f;
-        // rolling end over end, a running ball takes odd little hops
+        const f = Math.exp(-(b.kickType === 'grubber' ? 1.1 : 2.2) * (1 - 0.35 * this.wetK) * dt); b.vx *= f; b.vy *= f;
+        // rolling end over end, a running ball takes odd little hops (lower ones on a wet pitch)
         if (hs > 3 && this.rand() < dt * 2.2) {
-          b.vz = 0.8 + this.rand() * hs * 0.14;
+          b.vz = (0.8 + this.rand() * hs * 0.14) * (1 - 0.35 * this.wetK);
           const ang = (this.rand() - 0.5) * 0.7, ca = Math.cos(ang), sa = Math.sin(ang), vx = b.vx;
           b.vx = vx * ca - b.vy * sa; b.vy = vx * sa + b.vy * ca;
         }
@@ -1000,16 +1045,22 @@
             prob = Math.min(0.995, (press ? 0.9 : 0.985) + (p.han - 75) * 0.002);
           }
           if (!sameTeam && !b.kicked) prob = p.team === 1 ? this.diff.intercept : (this.isHuman(p) ? 0.3 : 0.15);
-          if (this.rand() < prob) { this.giveBall(p, sameTeam || b.kicked ? 'catch' : 'intercept'); return; }
+          // a wet ball slips through more hands (the receiving side's catches; intercepts get harder too)
+          const wetLoss = this.wet ? this.slick(p, b.kicked ? 0.15 : sameTeam ? 0.065 : 0.3) * (sameTeam || b.kicked ? 1 : prob) : 0;
+          const u = this.rand();
+          if (u < prob - wetLoss) { this.giveBall(p, sameTeam || b.kicked ? 'catch' : 'intercept'); return; }
           if (b.kicked && sameTeam) continue; // a failed contest by the chasers: ball runs on
-          if (sameTeam || b.kicked) {
-            // knock-on: scrum to the other side
-            this.ev('popup', { text: 'KNOCK-ON!', team: p.team });
-            this.ev('fumble', { x: b.x, y: b.y });
-            this.startRestart(1 - p.team, b.x, b.y, 'SCRUM');
-            return;
-          }
+          if (sameTeam || b.kicked) { this.knockOn(p.team, b.x, b.y, b.kicked ? 'kick' : 'pass', u < prob); return; }
         } else if (b.z < 0.7 && d < 0.95) {
+          // a wet ball squirts out of the hands at the pick-up and skids on
+          if (this.wet && this.rand() < this.slick(p, 0.22)) {
+            b.noCatch = p; b.noCatchT = 0.4;
+            const ang = (this.rand() - 0.5) * 1.6, ca = Math.cos(ang), sa = Math.sin(ang);
+            const ux = p.fx * 2.5 + b.vx * 0.5, uy = p.fy * 2.5 + b.vy * 0.5;
+            b.vx = ux * ca - uy * sa; b.vy = ux * sa + uy * ca; b.vz = 0.6;
+            this.ev('spill', { x: b.x, y: b.y, team: p.team, name: p.name, wet: true });
+            continue;
+          }
           this.giveBall(p, 'pickup');
           return;
         }
@@ -1075,13 +1126,13 @@
     pass(p, r) {
       const b = this.ball, d = this.dir(p.team);
       const dd = dist(p, r);
-      const speed = 14 + dd * 0.35;
+      const speed = (14 + dd * 0.35) * (1 - 0.08 * this.wetK);
       let t = dd / speed;
       let ax = r.x + r.vx * t * 0.9, ay = r.y + r.vy * t * 0.9;
       // passes may not go forward
       if ((ax - p.x) * d > 0.2) ax = p.x + d * 0.2;
       // add a little inaccuracy, more for long passes
-      ay += (this.rand() - 0.5) * dd * 0.04 * (1.75 - p.han / 100);
+      ay += (this.rand() - 0.5) * dd * 0.04 * (1.75 - p.han / 100) * (1 + 0.5 * this.wetK);
       const dist2 = Math.hypot(ax - p.x, ay - p.y);
       t = Math.max(0.2, dist2 / speed);
       Object.assign(b, { x: p.x, y: p.y, z: 1.2, state: 'air', carrier: null, target: r, kicked: false, lastTeam: p.team, tx: ax, ty: ay });
@@ -1101,7 +1152,8 @@
 
     // where a kick of this type would land (the renderer uses it for the aim arc): {tx, ty, t, z0, type}
     kickPlan(p, power, lateral, type = 'punt', side = 0) {
-      const d = this.dir(p.team), skill = 0.85 + p.kic / 400;
+      // a heavy wet ball goes a little shorter
+      const d = this.dir(p.team), skill = (0.85 + p.kic / 400) * (1 - 0.08 * this.wetK);
       let range, ang = clamp(lateral, -1, 1) * 0.55, t, tx, ty;
       if (type === 'chip') { range = (7 + power * 10) * skill; ang *= 0.4; t = 1.05; }
       else if (type === 'grubber') { range = (10 + power * 12) * skill; ang *= 0.6; t = 0.35; }
@@ -1121,8 +1173,8 @@
 
     kick(p, power, lateral, type = 'punt', side = 0) {
       const k = this.kickPlan(p, power, lateral, type, side);
-      // a little error, more for poorer kickers
-      const err = (1.2 - p.kic / 100) * (type === 'grubber' ? 1.5 : 2.5);
+      // a little error, more for poorer kickers (and with a wet ball)
+      const err = (1.2 - p.kic / 100) * (type === 'grubber' ? 1.5 : 2.5) * (1 + 0.4 * this.wetK);
       k.tx += (this.rand() - 0.5) * err; k.ty += (this.rand() - 0.5) * err;
       this.kickTo(p, k.tx, k.ty, k.t, type, k.z0);
     }
@@ -1216,6 +1268,12 @@
       this.bump(p.team, dominant ? 0.1 : big ? 0.05 : 0.015);
       this.ev('tackle', { x: c.x, y: c.y, team: p.team, big, dominant, name: p.name, carrier: c.name });
       if (dominant) this.ev('popup', { text: 'DOMINANT TACKLE!', team: p.team });
+      // a wet ball can be jolted loose by the hit (always forward: a knock-on)
+      if (this.wet && this.rand() < this.slick(c, TUNE.contactSpill * (big ? 1.6 : 1))) {
+        this.endContact(true);
+        this.knockOn(c.team, c.x, c.y, 'contact', true);
+        return;
+      }
       // the AI carrier decides now whether (and when) to look for an offload
       if (!this.isHuman(c)) {
         const want = c.team === 1 ? this.diff.offload : 0.22;
@@ -1264,7 +1322,7 @@
         else {
           // timing: arms free early in the tackle, pinned once it bites or a second tackler arrives
           const free = ct.t < ct.offT ? 1 - (ct.t / ct.offT) * 0.35 : 0.3;
-          const prob = clamp(free * (ct.gang ? 0.45 : 1) * (0.88 + (c.han - 75) * 0.006) * (ct.dominant ? 0.6 : 1), 0.1, 0.95);
+          const prob = clamp(free * (ct.gang ? 0.45 : 1) * (0.88 + (c.han - 75) * 0.006) * (ct.dominant ? 0.6 : 1) - this.slick(c, 0.2), 0.1, 0.95);
           this.endContact(true);
           if (this.rand() < prob) {
             this.pass(c, mate);
@@ -1275,10 +1333,8 @@
             return;
           }
           // forced: usually the tackle simply wins (ball held, ruck); sometimes it goes to ground forward
-          if (this.rand() < 0.35) {
-            this.ev('popup', { text: 'KNOCK-ON!', team: c.team });
-            this.ev('fumble', { x: c.x, y: c.y });
-            this.startRestart(1 - c.team, c.x, c.y, 'SCRUM');
+          if (this.rand() < 0.35 + this.slick(c, 0.12)) {
+            this.knockOn(c.team, c.x, c.y, 'offload', this.wet);
           } else {
             if (humanOff) this.ev('popup', { text: 'OFFLOAD SMOTHERED', team: 1 - c.team });
             this.startRuck(c);
@@ -1372,7 +1428,7 @@
       const toOwn = Math.abs(c.x - this.ownLine(c.team));
       const toTry = Math.abs(this.attackLine(c.team) - c.x);
       // clearing kick under pressure near our own line (a box kick when the scrum-half has just picked up)
-      if (toOwn < 24 && nd < 7 && this.rand() < 0.4) {
+      if (toOwn < 24 && nd < 7 && this.rand() < TUNE.clearKick) {
         const box = c.slot === 1 && c.fromRuck > 0;
         this.kick(c, 0.75 + this.rand() * 0.25, (35 - c.y) / 35 * 0.6, box ? 'box' : 'punt');
         return;
@@ -1396,7 +1452,7 @@
       if (nd < 3 && c.stepCd <= 0 && this.rand() < (c.team === 1 ? 0.55 - this.diff.react : 0.3)) { this.sidestep(c, this.awaySide(c)); return; }
       const r = this.pickReceiver(c, 0, 'ai');
       if (!r || r._lane < 2) return;
-      if (nd < 2.6 && r._open > 3 && this.rand() < 0.7) { this.pass(c, r); return; }
+      if (nd < TUNE.aiPassDist && r._open > 3 && this.rand() < 0.7) { this.pass(c, r); return; }
       if (nd < 6 && r._open > nd + 4 && this.rand() < 0.3) { this.pass(c, r); return; }
     }
 
@@ -1586,7 +1642,7 @@
       for (const p of this.players) p.bind = null;
       this.place(kicker, r.x - d * 0.6, r.y);
       const ty = r.y < 35 ? -4 : F.W + 4;
-      const gain = clamp(18 + kicker.kic / 6, 16, 34);
+      const gain = clamp(18 + kicker.kic / 6, 16, 34) * (1 - 0.08 * this.wetK);
       const tx = clamp(r.x + d * gain, F.TRY_LO + 6, F.TRY_HI - 6);
       this.state = 'play'; this.stateT = 0;
       Object.assign(this.ball, { carrier: null, x: kicker.x, y: kicker.y });

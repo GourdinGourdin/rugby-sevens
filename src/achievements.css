@@ -1,0 +1,69 @@
+/* ACHIEVEMENTS screen (src/achievements.js): the honours board — glass tiles on the navy + gold
+   system of theme.css/menus.css. Unbounded headings, Inter body, Bebas Neue numbers. Holds at 390 px. */
+
+.ach-body { max-width: 1120px; margin: 0 auto; padding-bottom: 40px; display: grid; gap: 16px; }
+.ach-body.enter > * { animation: rise .45s cubic-bezier(.2, 1.1, .3, 1) both; }
+.ach-body.enter > :nth-child(2) { animation-delay: .05s; }
+.ach-body.enter > :nth-child(3) { animation-delay: .1s; }
+.ach-body.enter > :nth-child(4) { animation-delay: .15s; }
+.ach-body.enter > :nth-child(5) { animation-delay: .2s; }
+
+/* ---------- hero: unlocked count ---------- */
+.ach-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 26px; align-items: center; padding: 22px 26px;
+  background: radial-gradient(120% 160% at 100% 0%, rgba(232, 182, 76, .16), transparent 55%),
+    radial-gradient(100% 140% at 0% 100%, rgba(59, 108, 255, .14), transparent 55%), linear-gradient(140deg, #141c33, #0a0e1a 70%);
+  border-color: rgba(232, 182, 76, .28); }
+.ach-num { display: flex; align-items: baseline; gap: 7px; font-family: 'Bebas Neue', var(--display), sans-serif; color: rgba(244, 239, 230, .55); }
+.ach-num b { font-weight: 400; font-size: 74px; line-height: .8; background: linear-gradient(180deg, #FFF3CF, #F5D58A 35%, #E8B64C 60%, #B8862A);
+  -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 24px rgba(232, 182, 76, .25)); }
+.ach-num span { font-size: 28px; }
+.ach-kick { font: 800 11px/1 var(--body); letter-spacing: .32em; text-transform: uppercase; color: var(--gold, #E8B64C); }
+.ach-hero-t h2 { margin: 8px 0 10px; font: 900 clamp(26px, 4vw, 42px)/.95 var(--brand); letter-spacing: -.03em; text-transform: uppercase;
+  transform: skewX(-6deg); transform-origin: left; }
+.ach-hero-t h2 span { background: linear-gradient(180deg, #FFF3CF, #F5D58A 35%, #E8B64C 60%, #B8862A); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ach-hero-t p { margin: 0 0 12px; max-width: 560px; color: #cfd5e2; font-size: 13.5px; line-height: 1.55; }
+.ach-bar { height: 8px; max-width: 420px; border-radius: 8px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.ach-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #B8862A, #E8B64C, #F5D58A);
+  box-shadow: 0 0 14px rgba(232, 182, 76, .6); transition: width .9s cubic-bezier(.2, .9, .3, 1); }
+
+/* ---------- groups ---------- */
+.ach-group h3 { display: flex; align-items: center; gap: 10px; }
+.ach-gi { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: rgba(232, 182, 76, .14); color: var(--gold-l, #F5D58A); }
+.ach-gi svg { width: 15px; height: 15px; }
+.ach-gn { margin-left: auto; font: 400 20px/1 'Bebas Neue', var(--display), sans-serif; letter-spacing: .04em; color: var(--gold, #E8B64C); }
+
+.ach-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.ach-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-width: 0;
+  padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .07); }
+.ach-ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: rgba(255, 255, 255, .05); color: #646d80; }
+.ach-ic svg { width: 20px; height: 20px; }
+.ach-tx { min-width: 0; }
+.ach-tx b { display: block; font: 800 13.5px/1.2 var(--body); color: var(--ivory, #F4EFE6); }
+.ach-tx small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.35; color: #98a1b3; }
+.ach-side { display: flex; align-items: center; gap: 8px; }
+.ach-rw { display: inline-flex; align-items: center; gap: 4px; font: 400 17px/1 'Bebas Neue', var(--display), sans-serif; color: var(--ivory, #F4EFE6); opacity: .85; }
+.ach-rw .coin { width: 13px; height: 13px; }
+.ach-st { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, .06); color: #646d80; font: 800 10px/1 var(--body); letter-spacing: .12em; }
+
+/* unlocked: gold accent */
+.ach-row.on { background: linear-gradient(160deg, rgba(232, 182, 76, .12), rgba(232, 182, 76, .03)); border-color: rgba(232, 182, 76, .5); }
+.ach-row.on .ach-ic { background: linear-gradient(160deg, #F5D58A, #C9973A); color: var(--navy, #0A0E1A); box-shadow: 0 6px 18px rgba(232, 182, 76, .3); }
+.ach-row.on .ach-st { background: var(--gold, #E8B64C); color: var(--navy, #0A0E1A); }
+/* locked: dimmed, no spoilers for secrets */
+.ach-row:not(.on) { opacity: .72; }
+.ach-row:not(.on) .ach-tx b { color: #98a1b3; }
+.ach-row.secret .ach-ic { background: rgba(59, 108, 255, .12); color: var(--cobalt, #3B6CFF); }
+
+/* ---------- phones ---------- */
+@media (max-width: 760px) {
+  .ach-list { grid-template-columns: minmax(0, 1fr); }
+  .ach-hero { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px 16px; }
+  .ach-num b { font-size: 54px; } .ach-num span { font-size: 22px; }
+}
+@media (max-width: 480px) {
+  .ach-body { gap: 12px; }
+  .ach-row { padding: 10px 12px; gap: 10px; }
+  .ach-side { flex-direction: column; align-items: flex-end; gap: 4px; }
+  .ach-gn { font-size: 17px; }
+}

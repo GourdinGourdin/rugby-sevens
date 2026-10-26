@@ -115,6 +115,22 @@
       fail: (g) => (g.state === 'restart' ? 'The ball went into touch. Keep the stick centred to kick down the middle.' : 'Lost the ball. Release L, then run onto it and catch it.'),
     },
     {
+      id: 'drop', title: 'Drop goal', keys: ['H (hold)'],
+      text: 'A drop goal is worth 3 points. Hold H to swing your boot: the power bar fills. Let go while the marker is inside the gold window and the ball splits the posts. Too early falls short, too late hooks it wide. Closer, more central and with nobody on you, the window is bigger.',
+      objectives: [['set', 'Hold H to line up the drop goal'], ['goal', 'Split the posts: 3 points']],
+      layout(g) {
+        const me = T0(g, 5), d = g.dir(0);
+        pin(g, me, d > 0 ? 86 : 34, 35); S.pins.delete(me); giveTo(g, me);
+        return new Set([me]);
+      },
+      update(g, evs) {
+        if (evs.some((e) => e.type === 'dropset' && e.team === 0)) ok('set');
+        if (evs.some((e) => e.type === 'dropgoal' && e.team === 0)) ok('goal');
+      },
+      failOn: ['dropmiss'],
+      fail: (g) => (g.ball.drop && g.ball.drop.res === 'short' ? 'Short. Hold H a little longer before letting go.' : g.ball.drop && g.ball.drop.res === 'wide' ? 'Hooked wide. Let go a touch earlier, while the marker is in the gold.' : 'Missed. Watch the power bar and let go of H inside the gold window.'),
+    },
+    {
       id: 'defend', title: 'Defend', keys: ['SPACE', 'L'],
       text: 'The yellow ring marks the defender you control. Press SPACE to switch to the one nearest the ball, run into the carrier to tackle, and press L to dive when he is just out of reach.',
       objectives: [['switch', 'Switch player with SPACE'], ['tackle', 'Tackle the ball carrier'], ['dive', 'Make a dive tackle with L']],
@@ -184,7 +200,7 @@
     S.prevCtrl = g.controlled;
     if (L.objectives.every((o) => S.obj[o[0]])) { complete(); return; }
     // the attempt is lost when play stops for anything that is not a success
-    const lost = g.state !== 'play' || (L.id !== 'defend' && g.ball.carrier && g.ball.carrier.team === 1) || (L.id === 'defend' && g.ball.carrier && g.ball.carrier.team === 0);
+    const lost = (L.failOn && evs.some((e) => L.failOn.includes(e.type))) || g.state !== 'play' || (L.id !== 'defend' && g.ball.carrier && g.ball.carrier.team === 1) || (L.id === 'defend' && g.ball.carrier && g.ball.carrier.team === 0);
     if (lost) { S.attempts++; S.failAt = S.t + 1.3; S.failMsg = L.fail(g); render(); }
     else if (S.dirty) render();
   }
@@ -226,7 +242,7 @@
     if (S.finished) {
       el.className = 'practice finished';
       el.innerHTML = `<div class="pr-kicker">Training complete</div><h3>YOU'RE MATCH READY</h3>
-        <p class="pr-text">All six drills done.${S.bonus ? ` <b class="pr-bonus"><i class="coin"></i>+${S.bonus} credits</b> for finishing the course.` : ' Replay any lesson from the Training screen.'}</p>
+        <p class="pr-text">All ${LESSONS.length} drills done.${S.bonus ? ` <b class="pr-bonus"><i class="coin"></i>+${S.bonus} credits</b> for finishing the course.` : ' Replay any lesson from the Training screen.'}</p>
         <div class="pr-actions"><button class="btn" data-pr="play">PLAY A MATCH</button><button class="btn alt" data-pr="menu">Back to training</button></div>`;
       return;
     }

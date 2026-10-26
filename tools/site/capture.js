@@ -49,13 +49,16 @@ const sleep = (p, ms) => p.waitForTimeout(ms);
     await save(p, name, { animations: 'disabled' });
     await p.close();
   }
-  // pint duel
+  // pub ladder screen + pint duel
   if (!process.env.SHOTS || process.env.SHOTS.includes('pint')) {
   p = await page();
-  await p.evaluate(() => document.querySelector('.tile-pint').click()); await sleep(p, 500);
-  await p.evaluate(() => document.getElementById('pintCpu').click()); await sleep(p, 2500);
-  await p.evaluate(() => { __pint.step(3, [1, 1]); __pint.step(2.2, [1, 1]); }); await sleep(p, 600);
+  await p.evaluate(() => document.querySelector('.tile-pint').click()); await sleep(p, 1200);
+  await p.evaluate(() => Rugby.UI.show('pint')); await sleep(p, 3500); // let the 3D regular portraits render
+  await save(p, 'pub.jpg', { animations: 'disabled' });
+  await p.evaluate(() => __rugby.startPint('cpu', 'normal', { opponent: 'kevin' })); await sleep(p, 2500);
+  await p.evaluate(() => { window.__pint.key('Space'); __pint.step(3, [1, 1]); __pint.step(2.2, [1, 1]); }); await sleep(p, 600);
   await save(p, 'pint.jpg', { animations: 'disabled' });
+  await p.close();
   }
   await b.close();
   console.log('done');

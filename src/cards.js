@@ -65,7 +65,7 @@
       : pat === 'band' ? `<rect x="0" y="80" width="100" height="8" fill="${s2}"/>`
       : pat === 'v' ? `<path d="M30 64 L50 86 L70 64 L64 64 L50 79 L36 64Z" fill="${s2}"/>`
       : pat === 'yoke' ? `<path d="M0 68 Q50 80 100 68 L100 62 L0 62Z" fill="${s2}"/>` : '';
-    return `<svg viewBox="0 0 100 100" class="rc-bust" aria-hidden="true"><defs>
+    return `<svg viewBox="0 0 100 100" class="rc-bust" preserveAspectRatio="xMidYMin meet" aria-hidden="true"><defs>
       <linearGradient id="${id}k" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".35" stop-color="#000" stop-opacity="0"/><stop offset=".65" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
       <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f3d"/><stop offset="1" stop-color="#0d1018"/></linearGradient>
       <radialGradient id="${id}r" cx=".65" cy=".3" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
@@ -89,9 +89,9 @@
     const surname = surnameOf(c.name);
     // upgrade level (upgrade.js): gold chevron pips under the position
     const lvl = c.lv ? `<div class="rc-lv" title="Level ${c.lv} · +${c.lv} on every stat" aria-label="Level ${c.lv}">${Array.from({ length: (R.Upgrade && R.Upgrade.MAX) || 5 }, (_, i) => `<i class="${i < c.lv ? 'on' : ''}"></i>`).join('')}</div>` : '';
-    const nk = Math.min(1, 9 / Math.max(6, surname.length));
-    const statCell = ([k, l]) => `<div class="rc-stat"><span>${l}</span><b>${c[k] ?? '–'}</b></div>`;
-    // bottom badge row: nation · competition · club (icons: nation · ICON)
+    const nk = Math.min(1, 10 / Math.max(6, surname.length));
+    const statCell = ([k, l]) => `<div class="rc-stat"><b>${c[k] ?? '–'}</b><span>${l}</span></div>`;
+    // badge cell of the stat grid: nation · competition · club (icons: nation · ICON)
     const league = c.rarity === 'icon' ? `<span class="rc-lg rc-lg-icon">ICON</span>` : t && t.league === 'top14' ? `<span class="rc-lg">TOP<b>14</b></span>` : `<span class="rc-lg rc-lg-int">INT</span>`;
     const badges = `<div class="rc-badges">${flag(c.nat)}${league}${c.rarity !== 'icon' && t ? crest(t) : ''}</div>`;
     const back = `<div class="rc-face rc-back"><div class="rc-bezel"></div><div class="rc-plate">
@@ -106,11 +106,9 @@
         <div class="rc-face rc-front"><div class="rc-bezel"></div><div class="rc-plate">
           <div class="rc-fx"></div><div class="rc-halo"></div>
           <div class="rc-art">${bust(c, t)}<img class="rc-photo" data-pid="${esc(c.id || '')}" alt="" decoding="async" draggable="false"></div>
-          <svg class="rc-lines" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true"><path class="l1" d="M4 30 Q20 26 26 10"/><path class="l2" d="M96 96 Q78 92 74 104"/><path class="l1" d="M10 124 Q50 134 90 124"/></svg>
           <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div>${lvl}</div>
           <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>
-          <div class="rc-stats">${STATS.map(statCell).join('')}</div>
-          ${badges}
+          <div class="rc-stats">${STATS.map(statCell).join('')}${badges}</div>
         </div><div class="rc-glare"></div></div>
         ${opts.flippable ? back : ''}
       </div>${extra}</div>`;

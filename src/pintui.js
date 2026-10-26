@@ -215,8 +215,9 @@
     }
     if (i !== st.sel) st.format = '';
     st.sel = i; render();
-    const el = document.querySelector(`[data-pub-reg="${i}"]`);
-    if (el && el.scrollIntoView && root.innerWidth < 700) try { el.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* ignore */ }
+    // phones: the challenger's card (drinks, level, Défier) sits under the ladder: bring it up
+    const det = document.querySelector('#pint .pub-detail');
+    if (det && det.scrollIntoView && root.innerWidth < 700) try { det.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* ignore */ }
   }
   function onClick(e) {
     const t = e.target.closest('[data-pub-reg],[data-pub-mode],[data-pub-level],[data-pub-fmt],[data-pub-duo],[data-pub-go]');

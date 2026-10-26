@@ -6,6 +6,10 @@
 <title>SEVENS — Rugby Sevens</title>
 <meta name="description" content="SEVENS: a fast, realistic rugby sevens game in your browser. Top 14 clubs, the top 10 nations, legends, packs and a pint duel at the bar.">
 <meta name="theme-color" content="#0A0D14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%230A0D14%22/%3E%3Cg transform=%22translate(9 9) scale(.82)%22%3E%3CclipPath id=%22f%22%3E%3Cpath transform=%22rotate(-36 50 50)%22 d=%22M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z%22/%3E%3C/clipPath%3E%3Cpath transform=%22rotate(-36 50 50)%22 d=%22M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z%22 fill=%22%23C8FF2E%22/%3E%3Cg clip-path=%22url(%23f)%22 fill=%22%230A0D14%22%3E%3Cpath d=%22M14 25H84L77 38H32Z%22/%3E%3Cpath d=%22M67 38H81L50 96H35Z%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -265,11 +269,13 @@
 <script src="src/pint.js"></script>
 <script src="src/pint3d.js"></script>
 <script src="src/ui.js"></script>
+<script src="src/daily.js"></script>
 <script src="src/cup.js"></script>
 <script src="src/cupui.js"></script>
 <script src="src/practice.js"></script>
 <script src="src/trainingui.js"></script>
 <script src="src/settings.js"></script>
 <script src="src/main.js"></script>
+<script>if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

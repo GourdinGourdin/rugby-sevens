@@ -105,9 +105,10 @@
     el.innerHTML = R.Packs.shelfHTML(R.Save.credits, idx);
     if (dir) { const pk = el.querySelector('.ps-pack'); pk.classList.add(dir > 0 ? 'from-right' : 'from-left'); }
   }
-  function buy(id) {
+  // free = a gift (welcome pack, daily reward): no credits spent
+  function buy(id, free) {
     const pack = R.PACKS.find((p) => p.id === id);
-    if (!R.Save.spend(pack.price)) {
+    if (!free && !R.Save.spend(pack.price)) {
       ctx.audio.play('error'); toast('Not enough credits — win matches to earn more');
       const it = document.querySelector(`.ps-pack[data-buy="${id}"], .pk-item[data-buy="${id}"]`);
       if (it) { it.classList.remove('shake'); void it.offsetWidth; it.classList.add('shake'); }
@@ -122,7 +123,7 @@
     refresh();
     R.Packs.open(pack, results, {
       audio: ctx.audio,
-      canAgain: () => R.Save.credits >= pack.price,
+      canAgain: () => !free && R.Save.credits >= pack.price,
       onAgain: () => buy(id),
       onClub: () => show('club'),
       onDone: () => { renderPacks(); refresh(); bumpCredits(); },
@@ -163,7 +164,13 @@
       fan.closest('.tile').classList.add('has-fan');
     }
     const boot = $('boot');
-    const finish = () => { if (boot) boot.classList.add('done'); };
+    let finished = false;
+    const finish = () => {
+      if (finished) return; finished = true;
+      if (boot) boot.classList.add('done');
+      // welcome gift / daily reward once the hub is on screen
+      setTimeout(() => { if (R.Daily && current === 'hub' && !$('hub').classList.contains('hidden')) R.Daily.check(); }, 700);
+    };
     const heroes = () => {
       if (!R.Portraits || !R.Portraits.hero) return;
       const set = (sel, o) => {
@@ -199,7 +206,7 @@
   }
 
   R.UI = {
-    jersey, cardHTML, toast, show, hideAll, refresh, bumpCredits, settings, pick, esc, teamFor, renderTeams, syncMatchSettings,
+    jersey, cardHTML, toast, show, openPack: (id, free) => buy(id, free), hideAll, refresh, bumpCredits, settings, pick, esc, teamFor, renderTeams, syncMatchSettings,
     get ctx() { return ctx; }, get current() { return current; },
     // extra screens: render() runs each time the screen opens; refresh(data) runs on every Save change; init(ctx) once
     register(name, o) { if (o.render) renderers[name] = o.render; if (o.refresh) refreshers.push(o.refresh); if (o.init) inits.push(o.init); if (o.sync) syncers.push(o.sync); },

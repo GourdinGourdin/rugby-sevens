@@ -211,6 +211,7 @@
               num: ({ PR: 1, HK: 2, LK: 4, FL: 6, N8: 8, SH: 9, FH: 10, CE: 12, WG: 11, FB: 15 })[c.pos] || 7, boot: '#16161a', w: 520, h: 780, zoom: 1.04 });
           } catch (e) { heroUrl = null; }
         }
+        stage.classList.remove('has-hero');
         stage.innerHTML = `${heroUrl ? `<div class="wo-layer wo-herolayer"><img class="wo-hero${icon ? ' icon' : ''}" src="${heroUrl}" alt=""></div>` : ''}<div class="wo-world">${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
           <div class="wo-layer"><div class="wo-banner b1"><div class="wo-flag" style="--f1:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[0]};--f2:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[1]}"><div class="wo-sheen"></div><div class="wo-kicker">Nationality</div>${R.Cards.flag(c.nat)}<div class="wo-big">${esc(nat)}</div></div></div></div>
           <div class="wo-layer"><div class="wo-banner b2"><div class="wo-flag" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-sheen"></div><div class="wo-kicker">${icon ? 'Legend' : t && t.league === 'intl' ? 'Team' : 'Club'}</div>${icon ? '' : t ? R.Cards.crest(t) : ''}<div class="wo-big">${esc(icon ? (c.era || 'Icon') : t ? t.name : c.team || '')}</div></div></div></div>

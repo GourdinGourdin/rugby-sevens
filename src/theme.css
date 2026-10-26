@@ -121,3 +121,22 @@ kbd { background: #1a2030; border-color: #2a3346; }
 .boot-bar i { display: block; height: 100%; width: 40%; background: var(--accent); border-radius: inherit; box-shadow: 0 0 14px var(--accent); animation: boot-bar 1.2s ease-in-out infinite; }
 @keyframes boot-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
 .boot-tip { font: 600 12px var(--body); color: var(--muted); letter-spacing: .08em; min-height: 1.2em; }
+
+/* ---------- welcome / daily reward ---------- */
+.dl-ov { z-index: 80; animation: po-in .25s ease both; }
+.dl-ov.out { animation: po-out .25s ease forwards; }
+.dl-panel { max-width: 520px; text-align: center; padding: 30px 30px 26px; border-radius: 24px; background: linear-gradient(170deg, #161c2a, #0b0e16); border: 1px solid var(--line-2); box-shadow: 0 40px 120px rgba(0, 0, 0, .7); }
+.dl-kicker { font: 800 11px/1 var(--body); letter-spacing: .3em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
+.dl-panel h2 { margin: 0 0 10px; font-size: clamp(24px, 4vw, 34px); }
+.dl-lead { color: var(--muted); margin: 0 auto 18px; max-width: 420px; }
+.dl-lead b { color: var(--ink); }
+.dl-lead .coin { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }
+.dl-pack { display: grid; place-items: center; margin: 4px 0 6px; }
+.dl-pack .pk { transform: scale(.85); animation: ps-float 4s ease-in-out infinite; }
+.dl-strip { list-style: none; padding: 0; margin: 0 0 6px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.dl-strip li { border-radius: 12px; padding: 10px 2px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); font-weight: 700; }
+.dl-strip li b { display: flex; align-items: center; gap: 3px; color: var(--ink); font-size: 12px; }
+.dl-strip li .coin { width: 12px; height: 12px; }
+.dl-strip li.done { opacity: .45; }
+.dl-strip li.today { border-color: var(--accent); background: rgba(200, 255, 46, .1); color: var(--accent); box-shadow: 0 0 0 3px rgba(200, 255, 46, .12); }
+.dl-mini { width: 14px; height: 19px; border-radius: 3px; background: linear-gradient(170deg, #fff3b0, #e0ac2c); display: inline-block; }

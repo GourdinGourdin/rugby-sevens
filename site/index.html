@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEVENS — Rugby sevens in your browser</title>
+<meta name="description" content="SEVENS is a fast, realistic rugby sevens game that runs in your browser. Motion-captured athletes, the 2026-27 Top 14, the world's top 10 nations, legends to collect in packs, a Sevens Cup and a pint duel at the club bar.">
+<meta name="theme-color" content="#0A0D14">
+<meta property="og:title" content="SEVENS — Rugby sevens in your browser">
+<meta property="og:description" content="Fast, brutal, beautiful. Play free, no install.">
+<meta property="og:image" content="../assets/site/match-close.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%230A0D14%22/%3E%3Cg transform=%22translate(9 9) scale(.82)%22%3E%3CclipPath id=%22f%22%3E%3Cpath transform=%22rotate(-36 50 50)%22 d=%22M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z%22/%3E%3C/clipPath%3E%3Cpath transform=%22rotate(-36 50 50)%22 d=%22M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z%22 fill=%22%23C8FF2E%22/%3E%3Cg clip-path=%22url(%23f)%22 fill=%22%230A0D14%22%3E%3Cpath d=%22M14 25H84L77 38H32Z%22/%3E%3Cpath d=%22M67 38H81L50 96H35Z%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@500;700;800;900&family=Bebas+Neue&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <clipPath id="ball"><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z"/></clipPath>
+    <symbol id="mark" viewBox="0 0 100 100"><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z" fill="var(--mk-fg, #C8FF2E)"/><g clip-path="url(#ball)" fill="var(--mk-bg, #0A0D14)"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g></symbol>
+  </defs>
+</svg>
+
+<header class="nav" id="top">
+  <a class="lockup" href="#top" aria-label="SEVENS home"><svg class="mark"><use href="#mark"/></svg><span class="word">SEVENS</span></a>
+  <nav class="links" aria-label="Sections">
+    <a href="#modes">Modes</a><a href="#packs">Packs</a><a href="#teams">Teams</a><a href="#faq">FAQ</a>
+  </nav>
+  <a class="cta small" href="../index.html">Play free</a>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-bg" aria-hidden="true"><img src="../assets/site/match-close.jpg" alt=""></div>
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="kicker"><span class="dot"></span> Free · in your browser · no install</p>
+        <h1>Seven men.<br>Seventy metres.<br><em>Nowhere to hide.</em></h1>
+        <p class="lede">SEVENS is rugby sevens the way it looks on TV: motion-captured athletes, real Top 14 and international squads, try replays and a crowd that loses it when you break the line.</p>
+        <div class="hero-ctas">
+          <a class="cta" href="../index.html">Play now <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <a class="ghost" href="#modes">See the modes</a>
+        </div>
+        <ul class="facts">
+          <li><b>14</b><span>Top 14 clubs</span></li>
+          <li><b>10</b><span>Nations</span></li>
+          <li><b>33</b><span>Legends</span></li>
+          <li><b>300+</b><span>Cards</span></li>
+        </ul>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="ring"></div>
+        <img class="athlete" src="../assets/site/hero-sprint.webp" alt="">
+      </div>
+    </div>
+  </section>
+
+  <div class="ticker" aria-hidden="true"><div class="ticker-in">
+    <span>Stade Toulousain</span><i></i><span>Union Bordeaux-Bègles</span><i></i><span>Stade Rochelais</span><i></i><span>Racing 92</span><i></i><span>RC Toulon</span><i></i><span>France</span><i></i><span>New Zealand</span><i></i><span>South Africa</span><i></i><span>Ireland</span><i></i><span>Fiji</span><i></i><span>Argentina</span><i></i><span>Japan</span><i></i>
+    <span>Stade Toulousain</span><i></i><span>Union Bordeaux-Bègles</span><i></i><span>Stade Rochelais</span><i></i><span>Racing 92</span><i></i><span>RC Toulon</span><i></i><span>France</span><i></i><span>New Zealand</span><i></i><span>South Africa</span><i></i><span>Ireland</span><i></i><span>Fiji</span><i></i><span>Argentina</span><i></i><span>Japan</span><i></i>
+  </div></div>
+
+  <!-- MATCH -->
+  <section class="block split" id="match">
+    <figure class="shot tilt"><img src="../assets/site/match-day.jpg" alt="A broadcast view of a SEVENS match: Toulouse in red and black attack in midfield" loading="lazy"></figure>
+    <div class="copy">
+      <p class="kicker">The match</p>
+      <h2>Fourteen minutes of chaos you control.</h2>
+      <p>Pass off either hand, step, fend, chip over the top or dive for the line. Defenders read your hips, not your inputs, so the gap you open is a gap you earned. Every try gets a slow-motion replay from the low camera.</p>
+      <ul class="ticks">
+        <li>Motion-captured running, sprinting, rucking and tackling</li>
+        <li>Scrums, lineouts, penalties and a real offside line</li>
+        <li>Day, dusk and floodlit night fixtures</li>
+        <li>Keyboard, gamepad or touch controls</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- MODES -->
+  <section class="block" id="modes">
+    <div class="head"><p class="kicker">Modes</p><h2>One club. Four ways to play.</h2></div>
+    <div class="modes">
+      <article class="mode m-play"><img src="../assets/site/match-night.jpg" alt="" loading="lazy"><div><h3>Quick match</h3><p>Any club against any nation, easy to hard, two to five-minute halves.</p></div></article>
+      <article class="mode m-cup"><img src="../assets/site/match-close.jpg" alt="" loading="lazy"><div><h3>Sevens Cup</h3><p>Eight teams, two pools, knockouts and a trophy cabinet to fill.</p></div></article>
+      <article class="mode m-train"><img src="../assets/site/hub.jpg" alt="" loading="lazy"><div><h3>Training</h3><p>Six guided drills, from your first pass to the perfect hand-off.</p></div></article>
+      <article class="mode m-pint"><img src="../assets/site/pint.jpg" alt="" loading="lazy"><div><h3>3ème mi-temps</h3><p>The match isn't over until the pint is. Beat Jean-Mi at the club bar.</p></div></article>
+    </div>
+  </section>
+
+  <!-- PACKS -->
+  <section class="block split rev" id="packs">
+    <div class="copy">
+      <p class="kicker">Packs &amp; walkouts</p>
+      <h2>Rip one pack. Hold your breath.</h2>
+      <p>Credits from every match go into packs, opened one at a time. Bronze, silver, gold, and icons: Lomu, Wilkinson, Blanco, McCaw. The big ones walk out to their own banner, flag and club before the card turns.</p>
+      <p>Every card plays: sign seven and take your own club onto the pitch.</p>
+      <a class="cta" href="../index.html">Open your first pack</a>
+    </div>
+    <figure class="shot"><img src="../assets/site/walkout.jpg" alt="A pack walkout: the player appears beside his gold card" loading="lazy"></figure>
+  </section>
+
+  <!-- TEAMS -->
+  <section class="block" id="teams">
+    <div class="head"><p class="kicker">Squads</p><h2>Built from the 2026-27 season.</h2>
+      <p class="sub">Every Top 14 club and the world's top ten nations, with ratings for pace, power, tackling, handling and kicking. Thirty-three retired legends on top.</p></div>
+    <div class="teams">
+      <div class="tcol"><h4>Top 14</h4><p>Toulouse · Bordeaux-Bègles · La Rochelle · Toulon · Racing 92 · Clermont · Stade Français · Pau · Bayonne · Castres · Montpellier · Lyon · Perpignan · Vannes</p></div>
+      <div class="tcol"><h4>Nations</h4><p>South Africa · New Zealand · Ireland · France · England · Scotland · Australia · Argentina · Japan · Fiji</p></div>
+      <div class="tcol"><h4>Icons</h4><p>Jonah Lomu · Richie McCaw · Jonny Wilkinson · Serge Blanco · Brian O'Driscoll · Dan Carter · and 27 more</p></div>
+    </div>
+  </section>
+
+  <!-- ANYWHERE -->
+  <section class="block anywhere">
+    <div class="art"><img src="../assets/site/hero-captain.webp" alt="" loading="lazy"><img src="../assets/site/hero-prop.webp" alt="" loading="lazy"></div>
+    <div class="copy">
+      <p class="kicker">Anywhere</p>
+      <h2>No download. No account.</h2>
+      <p>SEVENS runs in Chrome, Safari, Firefox and Edge on a laptop, a desktop or a phone. Add it to your home screen and it plays offline. Your club and credits stay on your device.</p>
+      <div class="keys"><span><kbd>Space</kbd> pass</span><span><kbd>E</kbd> step</span><span><kbd>F</kbd> hand-off</span><span><kbd>L</kbd> kick / dive</span><span><kbd>Shift</kbd> sprint</span></div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="block faq" id="faq">
+    <div class="head"><p class="kicker">FAQ</p><h2>Questions from the touchline.</h2></div>
+    <details><summary>Is it free?</summary><p>Yes. Credits are earned by playing; there is nothing to buy.</p></details>
+    <details><summary>Are the players real?</summary><p>The squads and names follow the 2026-27 season and the ratings are our own. SEVENS is an independent fan project and is not affiliated with the LNR, World Rugby, any union or any club.</p></details>
+    <details><summary>Does it work on my phone?</summary><p>Yes: the game switches to touch controls and a portrait camera. A recent phone is recommended for the 3D graphics; there is a lighter graphics setting.</p></details>
+    <details><summary>Where is my progress saved?</summary><p>In your browser's local storage. Clearing site data resets your club.</p></details>
+  </section>
+
+  <section class="final">
+    <svg class="mark big"><use href="#mark"/></svg>
+    <h2>Kick-off is one click away.</h2>
+    <a class="cta" href="../index.html">Play SEVENS</a>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="lockup"><svg class="mark"><use href="#mark"/></svg><span class="word">SEVENS</span></div>
+  <p>An independent rugby sevens game. Athletes built with MakeHuman (CC0); motion capture from Quaternius' Universal Animation Library (CC0). Not affiliated with any league, union or club.</p>
+  <p class="small">© 2026 SEVENS · <a href="../CREDITS-PHOTOS.md">Photo credits</a></p>
+</footer>
+</body>
+</html>

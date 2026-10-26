@@ -1286,21 +1286,30 @@
     }
 
     drawAds() {
-      const ads = [['SEVENS', '#0f2350', '#ffd34d', '#1d3a7a'], ['TRY TIME', '#ffd34d', '#0f2350', '#ffb000'], ['OVAL', '#e23b3b', '#ffffff', '#8c1a1a'], ['RUGBY 7s', '#ffffff', '#0f2350', '#d8dce6'],
-        ['3ÈME MI-TEMPS', '#13a35a', '#ffffff', '#0a5c33'], ['SIDESTEP', '#101014', '#7dff8a', '#24242c'], ['OFFLOAD', '#5a2ad1', '#ffffff', '#2a1070'], ['GAINLINE', '#ff7a1a', '#101014', '#c04a00']];
+      const BR = "'Unbounded', " + DISPLAY;
+      const ads = [
+        ['SEVENS', '#0a0d14', '#c8ff2e', 'mark'], ['3ÈME MI-TEMPS', '#c2410c', '#fff4e0', ''], ['OFFLOAD', '#f4f1ea', '#0a0d14', ''], ['RUGBY À 7', '#123a8c', '#ffffff', ''],
+        ['SEVENS', '#c8ff2e', '#0a0d14', 'mark'], ['GAINLINE', '#0f5132', '#e9ffe0', ''], ['TRY TIME', '#ffd34d', '#1a1205', ''], ['SIDESTEP', '#5a2ad1', '#ffffff', ''],
+      ];
       const draw = (ctx, w, h) => {
         const seg = w / ads.length;
-        ads.forEach(([t, bg, fg, bg2], i) => {
-          const gr = ctx.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, bg); gr.addColorStop(1, bg2);
-          ctx.fillStyle = gr; ctx.fillRect(i * seg, 0, seg, h);
-          ctx.fillStyle = 'rgba(255,255,255,0.08)'; slant(ctx, i * seg + seg * 0.62, 0, seg * 0.16, h, 20); ctx.fill();
-          ctx.fillStyle = fg; ctx.font = `400 92px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(t, i * seg + seg / 2, h / 2 + 5, seg - 20);
+        ads.forEach(([t, bg, fg, kind], i) => {
+          const x0 = i * seg;
+          ctx.fillStyle = bg; ctx.fillRect(x0, 0, seg, h);
+          ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(x0, 0, seg, h * 0.5);
+          let tx = x0 + seg / 2;
+          if (kind === 'mark') {
+            // the ball-and-7 mark before the word
+            const cx = x0 + seg * 0.22, cy = h / 2, r = h * 0.36;
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(-36 * DEG);
+            ctx.beginPath(); ctx.ellipse(0, 0, r * 1.35, r * 0.8, 0, 0, Math.PI * 2); ctx.fillStyle = fg; ctx.fill();
+            ctx.restore();
+            ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = bg; ctx.font = `900 ${Math.round(h * 0.62)}px ${BR}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('7', 2, 4); ctx.restore();
+            tx = x0 + seg * 0.6;
+          }
+          ctx.fillStyle = fg; ctx.font = `900 ${Math.round(h * 0.46)}px ${BR}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.save(); ctx.translate(tx, h / 2 + 3); ctx.transform(1, 0, -0.14, 1, 0, 0); ctx.fillText(t, 0, 0, seg * (kind ? 0.62 : 0.86)); ctx.restore();
         });
-        // LED pixel grid
-        ctx.fillStyle = 'rgba(0,0,0,0.22)';
-        for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h);
-        for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
       };
       if (!this.adTex) { this.adTex = canvasTex(2048, 128, draw); this.adTex.wrapS = THREE.RepeatWrapping; this.adTex.anisotropy = this.maxAniso; }
       else { const ctx = this.adTex.image.getContext('2d'); draw(ctx, 2048, 128); this.adTex.needsUpdate = true; }
@@ -1437,7 +1446,7 @@
       blob.position.y = 0.015; blob.renderOrder = 1;
       this.scene.add(blob);
       const num = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-      num.scale.set(0.62, 0.62, 1); num.renderOrder = 20;
+      num.scale.set(0.5, 0.5, 1); num.renderOrder = 20;
       this.scene.add(num);
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
       tag.renderOrder = 21; tag.visible = false;
@@ -1461,7 +1470,7 @@
       blob.position.y = 0.015; blob.renderOrder = 1;
       this.scene.add(blob);
       const num = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-      num.scale.set(0.62, 0.62, 1); num.renderOrder = 20;
+      num.scale.set(0.5, 0.5, 1); num.renderOrder = 20;
       this.scene.add(num);
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
       tag.renderOrder = 21; tag.visible = false;
@@ -1504,8 +1513,11 @@
         else if (mode === 'score') a.play('Jump_Loop', { fade: 0.25, loop: true });
         else if (mode === 'cheer') a.play('Dance_Loop', { fade: 0.3, loop: true, at: p.id * 0.13 });
         else a.stop(r.mode === 'down' ? 0.45 : 0.25);
+        // faces: roar after a try, grimace on the ground, effort when sprinting
+        a.express(mode === 'score' ? { open: 0.75, smile: 0.7, blink: 0 } : mode === 'cheer' ? { open: 0.45, smile: 0.8, blink: 0 } : mode === 'down' ? { open: 0.35, smile: 0, blink: 0.6 } : { open: 0, smile: 0, blink: 0 });
         r.mode = mode;
       }
+      if (!mode) a.express({ open: p.sprint && r.vis > 5 ? 0.25 : 0 });
       a.locomote(mode ? 0 : speed, dt, { sprint: p.sprint });
       // upper-body layer
       const carrying = b.carrier === p;
@@ -1609,11 +1621,12 @@
       const key = `${n}|${kit.main}|${kit.text}|${this.fontGen}`;
       if (!this.numCache[key]) {
         this.numCache[key] = canvasTex(128, 128, (ctx, w) => {
-          ctx.beginPath(); ctx.arc(w / 2, w / 2, w / 2 - 8, 0, Math.PI * 2);
-          ctx.fillStyle = kit.main; ctx.fill();
-          ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
-          ctx.fillStyle = luminance(kit.main) > 0.62 ? '#10141f' : '#ffffff';
-          ctx.font = `400 74px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          // compact marker: dark disc, team-colour ring, white number (broadcast style)
+          ctx.beginPath(); ctx.arc(w / 2, w / 2, w / 2 - 10, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(10,13,20,0.82)'; ctx.fill();
+          ctx.lineWidth = 10; ctx.strokeStyle = kit.main; ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `400 70px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(String(n), w / 2, w / 2 + 5);
         });
       }

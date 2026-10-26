@@ -3,6 +3,9 @@
 //   play() takes any engine event type (unknown types stay silent). 'pop' = ruck pop-pass chirp
 //   (also fired for 'pass' events carrying pop: true), 'wave' = the short crowd Mexican-wave swell
 //   (audio.wave(dur) for the renderer), 'walkout' = tunnel walk-out ambience. Nothing bypasses setMuted.
+//   The crowd is match-reactive: the bed follows crowd() (territory/proximity), events pulse it,
+//   kicks at goal hush it, tries roar scaled home/away, chants rise under it and a muffled PA
+//   announcer murmurs at tries and full-time — all procedural, all behind the muted guards.
 (function (root) {
   'use strict';
 
@@ -192,6 +195,13 @@
     walkout: [[0, [55, 62], 1.1, 0.05], [1.05, [58, 65], 1.1, 0.055], [2.1, [62, 69, 74], 1.8, 0.065]]
   };
 
+  // Chant phrase templates: [offsetBeats, lenBeats, accent] over a 4-beat bar (~92 bpm).
+  const CHANT_PATTERNS = [
+    [[0, 0.5, 1], [1, 0.5, 1], [2, 0.5, 1], [3, 1.6, 1.35]],                                            // clap, clap, clap — hooold
+    [[0, 0.4, 1], [0.5, 0.4, 0.7], [1, 0.4, 1], [1.5, 0.4, 0.7], [2, 0.4, 1], [2.5, 0.4, 0.7], [3, 1.4, 1.3]],
+    [[0, 0.3, 1], [0.75, 0.3, 0.8], [1.5, 0.3, 1], [2.25, 0.3, 0.8], [3, 1.4, 1.35]]
+  ];
+
   // ---------------------------------------------------------------- Audio
   class Audio {
     constructor() {
@@ -204,6 +214,10 @@
       this.fading = [];
       this._last = {};
       this._swellA = 1; this._swellB = 1;
+      this._hype = 0;         // transient crowd excitement, decays in _crowdTick
+      this._chantMute = 0;    // chants stay off until this time (try roar silences them)
+      this._chantNext = 0;    // earliest next chant phrase
+      this._pos = 0;          // possession from the event stream (0 = the home side has the ball)
     }
 
     // ------------------------------------------------------------- setup
@@ -234,7 +248,9 @@
       // buses
       this.sfx = c.createGain(); this.sfx.gain.value = 1; this.sfx.connect(this.master);
       this.sfxSend = c.createGain(); this.sfxSend.gain.value = 0.14; this.sfx.connect(this.sfxSend); this.sfxSend.connect(this.revIn);
-      this.crowdBus = c.createGain(); this.crowdBus.gain.value = 1; this.crowdBus.connect(this.master);
+      // crowd bus runs through a hush gain: kicks at goal pull the whole stadium down to a murmur
+      this.crowdHush = c.createGain(); this.crowdHush.gain.value = 1; this.crowdHush.connect(this.master);
+      this.crowdBus = c.createGain(); this.crowdBus.gain.value = 1; this.crowdBus.connect(this.crowdHush);
       // music chain: track -> crowdDuck -> stDuck -> musicVol -> master (+ reverb send)
       this.musicVol = c.createGain(); this.musicVol.gain.value = this.musicVolume * 1.1; this.musicVol.connect(this.master);
       this.musicSend = c.createGain(); this.musicSend.gain.value = 0.22; this.musicVol.connect(this.musicSend); this.musicSend.connect(this.revIn);
@@ -463,7 +479,7 @@
       }
     }
 
-    stinger(name) {
+    stinger(name, ev) {
       const list = STING[name];
       if (!this.ctx || this.muted || !list) return;
       const c = this.ctx, now = c.currentTime;
@@ -478,10 +494,10 @@
       if (name === 'try' || name === 'win' || name === 'kickoff') { this._timp(out, t0, 50, 0.5); this._timp(out, t0 + 0.44, 55, 0.4); }
       if (name === 'try' || name === 'win') this._swell(out, t0 + 0.8, 0.5, 0.12);
       if (name === 'loss') this._timp(out, t0 + 1.5, 45, 0.35);
-      if (name === 'halftime') this._kick(out, t0, 0.3);
+      if (name === 'halftime') { this._kick(out, t0, 0.3); this._horn(t0 + 0.1, 1.15); }
       if (name === 'counter') { this._noise(out, t0, 1.0, { ty: 'bandpass', f: 450, f1: 2400, q: 0.9, vel: 0.13, a: 0.45 }); this._bell(out, t0 + 0.34, mtof(86), 0.055, 0.9); this._roar(1.0, 0.12, 1); }
       if (name === 'walkout') { this._roar(3.4, 0.15, 1); this._noise(this.crowdBus, t0, 4, { ty: 'bandpass', f: 300, f1: 750, q: 0.5, vel: 0.2, a: 1.4, pink: true }); this._timp(out, t0 + 2.1, 50, 0.35); }
-      if (name === 'try') { this._tryRoar(); this.wave(2.6); }
+      if (name === 'try') { this._tryRoar(ev && ev.team); this.wave(2.6); }
       if (name === 'win') this._roar(2.5, 0.5, 1);
       // duck the music underneath
       const dg = this.stDuck.gain;
@@ -513,7 +529,7 @@
     }
 
     _crowdApply(tc) {
-      const now = this.ctx.currentTime, L = this.crowdLevel;
+      const now = this.ctx.currentTime, L = Math.min(1, this.crowdLevel + this._hype * 0.3);
       this.cBed.g.gain.setTargetAtTime(0.025 + 0.1 * L, now, tc);
       this.cMid.g.gain.setTargetAtTime((0.01 + 0.13 * L) * this._swellA, now, tc);
       this.cMid.fl.frequency.setTargetAtTime(800 + 600 * this._swellA * (0.4 + L), now, tc);
@@ -524,19 +540,26 @@
       if (!this.ctx || !this.cBed) return;
       this._swellA = Math.max(0.55, Math.min(1.5, this._swellA + rnd(-0.25, 0.25)));
       this._swellB = Math.max(0.5, Math.min(1.6, this._swellB + rnd(-0.3, 0.3)));
+      this._hype *= 0.85;
       this._crowdApply(0.5);
       if (this.muted) return;
       const L = this.crowdLevel, t = this.ctx.currentTime;
-      if (L > 0.55 && Math.random() < 0.12) {          // clapping
+      const hushed = this.crowdHush && this.crowdHush.gain.value < 0.8;   // kick at goal: tense quiet
+      if (!hushed && L > 0.55 && Math.random() < 0.12) {          // clapping
         const n = 4 + Math.floor(Math.random() * 6);
         for (let k = 0; k < n; k++) this._noise(this.crowdBus, t + k * rnd(0.05, 0.1), 0.05, { f: rnd(1400, 2200), q: 1.5, vel: 0.03 });
       }
-      if (L > 0.6 && Math.random() < 0.05) {            // distant whistle
+      if (!hushed && L > 0.6 && Math.random() < 0.05) {            // distant whistle
         const f = rnd(2700, 3300), o = this._osc('sine', f, t, t + 0.3), g = this.ctx.createGain();
         g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.012, t + 0.03); g.gain.linearRampToValueAtTime(0, t + 0.28);
         o.connect(g); g.connect(this.crowdBus); this._end([o], [o, g]);
       }
-      if (L > 0.35 && Math.random() < 0.04) this._roar(1.0, 0.12 + L * 0.1, 1);  // little "ooh"
+      if (!hushed && L > 0.35 && Math.random() < 0.04 + this._hype * 0.06) this._roar(1.0, 0.12 + L * 0.1, 1);  // little "ooh"
+      // home-end chants: drum + voice phrases that rise with the crowd, quiet under the try roar
+      if (!hushed && L > 0.52 && this._pos === 0 && t > this._chantMute && t > this._chantNext && Math.random() < 0.12) {
+        this._chantNext = t + rnd(9, 20);
+        try { this._chant(t + 0.1, L); } catch (err) { if (Audio.debug) throw err; }
+      }
     }
 
     // vocal-ish crowd swell. dir>0 cheer (rises), dir<0 groan (falls)
@@ -561,14 +584,110 @@
       this._end(srcs, nodes);
     }
 
-    _tryRoar() {
+    _tryRoar(team) {
       const now = this.ctx.currentTime;
       if (this._last.roar != null && now - this._last.roar < 1.5) return;
       this._last.roar = now;
-      this._roar(4.2, 0.55, 1);
-      this._roar(2.6, 0.35, 1);
-      this._noise(this.crowdBus, now, 3.5, { ty: 'bandpass', f: 400, f1: 900, q: 0.5, vel: 0.35, a: 0.4, pink: true });
-      for (let k = 0; k < 10; k++) this._noise(this.crowdBus, now + 1.2 + k * rnd(0.08, 0.16), 0.05, { f: rnd(1400, 2200), q: 1.5, vel: 0.05 });
+      const home = team !== 1;                // engine team 0 = the home crowd's side
+      this._chantMute = now + 8;               // chants go quiet under the roar
+      this._hype = 1.2;
+      if (home) {
+        this._roar(4.2, 0.55, 1);
+        this._roar(2.6, 0.35, 1);
+        this._noise(this.crowdBus, now, 3.5, { ty: 'bandpass', f: 400, f1: 900, q: 0.5, vel: 0.35, a: 0.4, pink: true });
+      } else {                                // away try: their pocket celebrates, the home end groans
+        this._roar(2.9, 0.3, 1);
+        this._roar(2.2, 0.32, -1);
+        this._noise(this.crowdBus, now, 2.6, { ty: 'bandpass', f: 400, f1: 900, q: 0.5, vel: 0.2, a: 0.4, pink: true });
+      }
+      const claps = home ? 10 : 4;
+      for (let k = 0; k < claps; k++) this._noise(this.crowdBus, now + 1.2 + k * rnd(0.08, 0.16), 0.05, { f: rnd(1400, 2200), q: 1.5, vel: 0.05 });
+      this._pa(now + rnd(1.5, 2.2));          // distant PA announce over the roar
+    }
+
+    // transient crowd excitement (decays in _crowdTick) and the kick-at-goal hush
+    _pulse(v) { this._hype = Math.min(1.3, this._hype + v); }
+
+    _hush(dur) {
+      if (!this.crowdHush) return;
+      const now = this.ctx.currentTime, g = this.crowdHush.gain;
+      g.cancelScheduledValues(now); g.setValueAtTime(g.value, now);
+      g.setTargetAtTime(0.28, now, 0.09);
+      g.setTargetAtTime(1, now + dur, 0.45);
+    }
+
+    // a home-end chant: drum + voice-ish crowd phrase, level-scaled, never obtrusive
+    _chant(t, L) {
+      const c = this.ctx, out = this.crowdBus, pat = CHANT_PATTERNS[Math.floor(Math.random() * CHANT_PATTERNS.length)];
+      const beat = 60 / 92, vel = 0.035 + 0.045 * L, end = t + beat * 4 + 0.6;
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 620; bp.Q.value = 1.1;
+      const g = c.createGain(); g.gain.setValueAtTime(0, t);
+      bp.connect(g); g.connect(out);
+      const srcs = [], nodes = [bp, g];
+      for (let k = 0; k < 6; k++) {                    // throaty crowd unison behind the formant
+        const o = this._osc('sawtooth', rnd(165, 255), t, end);
+        o.detune.value = rnd(-20, 20); o.connect(bp); srcs.push(o); nodes.push(o);
+      }
+      for (let k = 0; k < pat.length; k++) {           // syllable envelopes + a drum under each hit
+        const b0 = pat[k][0] * beat + t, ac = pat[k][2];
+        g.gain.setValueAtTime(0, b0);
+        g.gain.linearRampToValueAtTime(vel * ac, b0 + 0.035);
+        g.gain.setTargetAtTime(0, b0 + 0.12, 0.06);
+        this._tom(out, b0, rnd(78, 95), vel * ac * 1.6);
+        if (ac > 1) this._kick(out, b0, vel * ac * 0.9);
+      }
+      this._end(srcs, nodes);
+    }
+
+    // a distant, muffled PA announcer: formant syllables through a small speaker — no words
+    _pa(t, dur) {
+      if (dur == null) dur = rnd(1.5, 2.4);
+      const c = this.ctx, out = this.sfx;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1300; lp.Q.value = 0.7;
+      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170;
+      const g = c.createGain(); g.gain.value = 0.075;
+      lp.connect(hp); hp.connect(g); g.connect(out);
+      const srcs = [], nodes = [lp, hp, g];
+      const f0 = rnd(105, 145);                          // the announcer's pitch
+      let tt = t; const end = t + dur;
+      while (tt < end - 0.18) {
+        const sd = rnd(0.08, 0.18), f = f0 * (Math.random() < 0.25 ? 1.32 : 1) * rnd(0.96, 1.04);
+        const o = this._osc('sawtooth', f, tt, tt + sd + 0.06);
+        o.frequency.setTargetAtTime(f * 0.93, tt + 0.02, sd * 0.6);   // falling sentence cadence
+        const b1 = c.createBiquadFilter(); b1.type = 'bandpass'; b1.Q.value = 5;
+        b1.frequency.setValueAtTime(rnd(350, 650), tt);
+        b1.frequency.linearRampToValueAtTime(rnd(350, 650), tt + sd);
+        const b2 = c.createBiquadFilter(); b2.type = 'bandpass'; b2.Q.value = 6;
+        b2.frequency.setValueAtTime(rnd(1000, 1900), tt);
+        b2.frequency.linearRampToValueAtTime(rnd(1000, 1900), tt + sd);
+        const sg = c.createGain();
+        sg.gain.setValueAtTime(0, tt); sg.gain.linearRampToValueAtTime(rnd(0.6, 1), tt + 0.015);
+        sg.gain.setTargetAtTime(0, tt + sd * 0.7, 0.03);
+        o.connect(b1); b1.connect(b2); b2.connect(sg); sg.connect(lp);
+        srcs.push(o); nodes.push(o, b1, b2, sg);
+        tt += sd + rnd(0.03, 0.1);
+      }
+      this._noise(out, t, dur, { ty: 'bandpass', f: 900, q: 0.4, vel: 0.012, a: 0.25 });   // speaker hiss
+      this._end(srcs, nodes);
+    }
+
+    // stadium air horn (half-time / full-time)
+    _horn(t, dur) {
+      if (dur == null) dur = 1.2;
+      const c = this.ctx, out = this.sfx, end = t + dur + 0.5;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.6;
+      lp.frequency.setValueAtTime(1500, t); lp.frequency.setTargetAtTime(550, t + dur * 0.4, 0.25);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.14, t + 0.06);
+      g.gain.setValueAtTime(0.14, t + dur * 0.75); g.gain.setTargetAtTime(0, t + dur * 0.75, 0.1);
+      lp.connect(g); g.connect(out);
+      const srcs = [], nodes = [lp, g];
+      [116.5, 175, 233].forEach((f) => {
+        const o = this._osc('sawtooth', f, t, end); o.detune.value = rnd(-9, 9);
+        o.connect(lp); srcs.push(o); nodes.push(o);
+      });
+      this._noise(out, t, dur, { ty: 'lowpass', f: 800, vel: 0.05, a: 0.08 });   // blat breath
+      this._end(srcs, nodes);
     }
 
     // a short crowd Mexican-wave swell (for the renderer, or with the try roar).
@@ -604,9 +723,10 @@
     // ------------------------------------------------------------- one-shot effects
     _whistle(t, dur, vel, breathy) {
       const c = this.ctx, out = this.sfx, end = t + dur + 0.1;
-      const o1 = this._osc('sine', 2850, t, end), o2 = this._osc('sine', 2915, t, end);
-      [o1, o2].forEach((o) => { o.frequency.setValueAtTime(2700, t); o.frequency.exponentialRampToValueAtTime(2880, t + 0.05); });
-      o2.frequency.setValueAtTime(2765, t); o2.frequency.exponentialRampToValueAtTime(2945, t + 0.05);
+      const p = rnd(0.97, 1.03);      // no two peeps identical
+      const o1 = this._osc('sine', 2850 * p, t, end), o2 = this._osc('sine', 2915 * p, t, end);
+      [o1, o2].forEach((o) => { o.frequency.setValueAtTime(2700 * p, t); o.frequency.exponentialRampToValueAtTime(2880 * p, t + 0.05); });
+      o2.frequency.setValueAtTime(2765 * p, t); o2.frequency.exponentialRampToValueAtTime(2945 * p, t + 0.05);
       const lfo = this._osc('sine', 29, t, end), lg = c.createGain(); lg.gain.value = 55;
       lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
       const g = c.createGain();
@@ -616,7 +736,7 @@
       const ag = c.createGain(); ag.gain.value = 0.4; lfo.connect(ag); ag.connect(tr.gain);
       o1.connect(tr); o2.connect(tr); tr.connect(g); g.connect(out);
       this._end([o1, o2, lfo], [o1, o2, lfo, lg, g, tr, ag]);
-      if (breathy !== false) this._noise(out, t, dur, { f: 3600, q: 2.5, vel: vel * 0.35, a: 0.03 });
+      if (breathy !== false) this._noise(out, t, dur, { f: 3600 * p, q: 2.5, vel: vel * 0.35, a: 0.03 });
     }
 
     _thud(t, f0, f1, vel, dur = 0.22) {
@@ -655,15 +775,18 @@
     _play(type, e) {
       const c = this.ctx, t = c.currentTime + 0.005, out = this.sfx;
       switch (type) {
-        case 'whistle': this._whistle(t, e.long ? 1.1 : 0.38, 0.17); break;
+        case 'whistle': this._whistle(t, e.long ? 1.1 : e.short ? 0.3 : 0.42, 0.17); break;
         case 'siren': {
           this._note(out, t, { w: ['sawtooth', 'square'], dets: [-12, 12], f: 233, a: 0.04, d: 1.1, r: 0.25, vel: 0.2, lp: [1500, null], q: 1.5, slide: [226, 1.2], vib: [6, 10] });
+          this._pulse(0.2);   // time up: the crowd lifts for the last play
           break;
         }
         case 'kick':
           this._thud(t, 170, 55, 0.55, 0.16);
           this._noise(out, t, 0.06, { ty: 'lowpass', f: 1000, vel: 0.3 });
           this._noise(out, t, 0.025, { f: 2200, q: 1.5, vel: 0.2 });   // leather slap
+          if (e.kind === 'conversion' || e.kind === 'dropkick') this._hush(e.kind === 'conversion' ? 1.9 : 1.4);   // the stadium holds its breath
+          else this._pulse(0.06);
           break;
         case 'pass':
           if (e.pop) { this._pop(t); break; }       // ruck pop pass (when the event carries the flag)
@@ -692,9 +815,29 @@
           this._noise(out, t, big ? 0.3 : 0.2, { ty: 'lowpass', f: 700, f1: 160, q: 0.8, vel: big ? 0.6 : 0.45 });
           this._noise(out, t, 0.04, { ty: 'highpass', f: 1800, vel: big ? 0.25 : 0.14 });
           if (big) { this._noise(out, t + 0.02, 0.28, { f: 420, f1: 260, q: 2, vel: 0.2, a: 0.03 }); this._thud(t + 0.05, 70, 35, 0.4, 0.4); }
+          this._pulse(big ? 0.35 : 0.12);   // the crowd reacts to contact
           break;
         }
-        case 'break': this._noise(out, t, 0.55, { f: 400, f1: 2600, q: 0.8, vel: 0.2, a: 0.25 }); break;
+        case 'break': this._noise(out, t, 0.55, { f: 400, f1: 2600, q: 0.8, vel: 0.2, a: 0.25 }); this._pulse(0.28); break;
+        // match-reactive events: pulses lift the crowd bed, big moments get a roar
+        case 'linebreak': this._pulse(0.3); this._roar(0.9, e.team === 1 ? 0.1 : 0.2, 1); break;
+        case 'chargedown': this._roar(1.1, 0.32, 1); this._pulse(0.3); break;
+        case 'fifty22': this._pulse(0.22); break;
+        case 'quickthrow': this._pulse(0.16); break;
+        case 'intercept': this._pulse(0.3); break;
+        case 'fend': this._pulse(0.1); break;
+        case 'dropset': this._hush(2.4); break;                                   // drop goal charged: tension
+        case 'dropgoal': this._pulse(0.45); break;                                // the 'cheer' event carries the roar
+        case 'possession': if (e.team != null) this._pos = e.team; this._pulse(0.08); break;
+        case 'mark': this._whistle(t, 0.22, 0.12); this._pulse(0.15); break;
+        case 'knockon': case 'slip': case 'spill': this._pulse(0.1); break;
+        case 'penalty': this._pulse(0.12); break;
+        case 'jackal': case 'steal': case 'scrumsteal': case 'lineoutsteal': this._pulse(0.18); break;
+        case 'yellow':
+          if (e.team === 1) this._roar(2.4, 0.4, 1);   // opponent carded: home end baying
+          else this._roar(2.0, 0.3, -1);               // own man carded: home groan
+          this._pulse(0.3);
+          break;
         case 'bounce':
           this._thud(t, 190, 95, 0.32, 0.1);
           this._noise(out, t, 0.03, { f: 1400, q: 1, vel: 0.1 });
@@ -705,9 +848,13 @@
           break;
         case 'sidestep': this._noise(out, t, 0.12, { f: 1500, f1: 3200, q: 1.8, vel: 0.1, a: 0.03 }); break;
         case 'switch': this._beep(t, 700, 0.05, 0.05, 'triangle'); this._beep(t + 0.05, 930, 0.06, 0.05, 'triangle'); break;
-        case 'try': this.stinger('try'); break;
-        case 'cheer': this._roar(1.5, 0.4, 1); break;
-        case 'groan': this._roar(1.3, 0.35, -1); break;
+        case 'try': this.stinger('try', e); break;
+        case 'cheer':
+          this._roar(1.5, e.team === 1 ? 0.26 : 0.4, 1);
+          if (e.team === 1) this._roar(1.2, 0.16, -1);   // away pocket cheers, home end sighs
+          this._pulse(0.25);
+          break;
+        case 'groan': this._roar(1.3, 0.35, -1); this._pulse(0.15); break;
         case 'menu': this._beep(t, 660, 0.05, 0.06, 'triangle'); this._beep(t + 0.04, 990, 0.05, 0.04, 'triangle'); break;
         case 'fumble':
           this._thud(t, 150, 70, 0.4, 0.12); this._thud(t + 0.1, 130, 65, 0.25, 0.1);
@@ -719,7 +866,10 @@
           break;
         case 'popup': break;
         case 'fulltime':
-          this._whistle(t, 0.4, 0.17); this._whistle(t + 0.55, 0.4, 0.17); this._whistle(t + 1.1, 1.2, 0.18);
+          this._whistle(t, 0.38, 0.17); this._whistle(t + 0.55, 0.38, 0.17); this._whistle(t + 1.1, 1.5, 0.18);   // peep, peep, peeeep
+          this._horn(t + 1.35, 1.5);
+          this._pa(t + 3.0, rnd(2.0, 3.0));
+          this._hype = 1.2;
           break;
         case 'gulp': {
           const p = rnd(0.9, 1.15);

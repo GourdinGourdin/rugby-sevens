@@ -12,7 +12,7 @@
   // strike error, x the kicker's own spread)
   const DIFF = {
     easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55, jackal: 0.05, blitz: 0.08, lineSpeed: 0.6, offload: 0.12, kickIQ: 0.4, loRead: 0.2, loCrooked: 0.07, dropErr: 1.3 },
-    normal: { spd: 1.0, tackle: 0.72, intercept: 0.13, turnover: 0.035, react: 0.40, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 0.9, offload: 0.15, kickIQ: 1, loRead: 0.3, loCrooked: 0.045, dropErr: 1 },
+    normal: { spd: 1.0, tackle: 0.68, intercept: 0.13, turnover: 0.035, react: 0.40, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 0.9, offload: 0.15, kickIQ: 1, loRead: 0.3, loCrooked: 0.045, dropErr: 1 },
     hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82, jackal: 0.26, blitz: 0.5, lineSpeed: 1.45, offload: 0.32, kickIQ: 1.5, loRead: 0.42, loCrooked: 0.03, dropErr: 0.85 },
   };
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
@@ -39,6 +39,9 @@
     dropRange: 46,      // metres to the posts beyond which a drop goal cannot carry
     dropOpp: 0.01,      // AI: chance per decision of an opportunist drop goal in easy range (otherwise late / golden point only)
     fifty22: 0.012,     // AI: chance per decision of a 50:22 attempt from its own half
+    diveSpill: 0.2,     // a dive tackle jolts the ball loose (legal spill, live ball): base chance in normal conditions
+    aiDive: 0.6,        // AI chasers: per-second chance to launch a covering dive tackle from beyond arm's reach
+    scrumWheel: 0.05,   // scrums: chance the scrum wheels on the feed (slower ball, no reset)
   };
   // goal posts: 5.6 m apart, crossbar at 3 m
   const POST_HALF = 2.8, BAR = 3.0;
@@ -345,6 +348,8 @@
       }
       let rec;
       if (kind === 'LINEOUT') rec = packs[team][1] || packs[team][0];
+      // the 22 drop-out is a drop kick: the best boot on the park takes it
+      if (kind === '22 DROP-OUT' && !rec) rec = this.teamPlayers(team).reduce((a, c) => (c.kic > a.kic ? c : a), this.teamPlayers(team)[0] || null);
       if (!rec) rec = this.nearest(this.teamPlayers(team), { x, y }, (p) => !p.bind);
       this.restart = { team, x, y, kind, rec, packs, gap: kind === 'PENALTY' ? 10 : kind === 'SCRUM' ? 5 : 6, choice: null, lo: null, thrower: null };
       // the lineout throw is taken from touch by the back nearest the mark
@@ -612,6 +617,7 @@
       if (this.contact) { this.contactUpdate(dt, inp); if (this.state !== 'play') return; }
       this.updateBall(dt);
       if (this.state !== 'play') return;
+      this.aiDiveTackle(dt);
       this.checkTackles();
       if (this.state !== 'play') return;
       this.checkLineBreak();
@@ -1338,8 +1344,9 @@
         if (dist(p, c) > r) continue;
         let base = p.team === 1 ? this.diff.tackle : this.isHuman(p) ? TUNE.humanTackle : TUNE.mateTackle;
         if (p.dive > 0) base += 0.12;
-        // a well-timed sidestep leaves front-on tacklers grasping at air
-        if (c.juke > 0 && (p.x - c.x) * this.dir(c.team) > -0.3) base -= 0.35 * Math.min(1, c.juke / 0.4);
+        // a well-timed sidestep leaves front-on tacklers grasping at air — and a diving one
+        // has committed his whole body: the step sends him flying past
+        if (c.juke > 0 && ((p.x - c.x) * this.dir(c.team) > -0.3 || p.dive > 0)) base -= 0.35 * Math.min(1, c.juke / 0.4) * (p.dive > 0 ? 1.6 : 1);
         base += (p.str - c.str) * 0.25 + (p.tac - 75) * 0.004;
         if (c.isSprinting) base -= TUNE.breakSprint;
         // fresh legs win collisions; momentum lifts a side
@@ -1374,6 +1381,47 @@
       }
     }
 
+    // the chance a dive tackle dislodges the ball: ~20% in normal conditions. Good tackle technique
+    // and a wet ball raise it, secure hands lower it (clamped so it stays around the base rate).
+    diveSpillChance(c, tk) {
+      return clamp(TUNE.diveSpill * (1 + (tk.tac - 75) * 0.004) * (1 - (c.han - 75) * 0.0045) * (1 + 0.55 * this.wetK), 0.05, 0.45);
+    }
+
+    // the ball comes away loose: a fair contest, no knock-on, no scrum. Either side can run onto it.
+    spillLoose(c, tk, kind) {
+      const b = this.ball, d = this.dir(c.team);
+      // out of the back of the tackle: backward and wide of the contact, where the support is
+      const back = -d * (1.0 + this.rand() * 2.2), side = (this.rand() - 0.5) * 3.6;
+      Object.assign(b, {
+        x: clamp(c.x - d * 0.4, 1, 119), y: clamp(c.y + (this.rand() - 0.5) * 1.4, 1, 69), z: 0.55,
+        vx: back, vy: side, vz: 1.4 + this.rand() * 1.2,
+        state: 'loose', carrier: null, target: null, kicked: false, kickType: '', penTouch: -1, drop: null, kickFrom: null, bounced: false,
+      });
+      b.rolled = new Set(); b.noCatch = null; b.noCatchT = 0;
+      this.ev('spill', { x: b.x, y: b.y, team: c.team, name: c.name, wet: this.wet, kind, tackler: tk.name });
+      if (kind === 'dive') this.ev('popup', { text: 'BALL SPILLED!', team: tk.team });
+    }
+
+    // AI chasers dive into the tackle when the carrier is beyond arm's reach — the spectacular,
+    // risky option that can dislodge the ball (and can be stepped by a jinking carrier)
+    aiDiveTackle(dt) {
+      const c = this.ball.carrier;
+      if (!c || this.contact) return;
+      let best = null, bd = 1e9;
+      for (const p of this.teamPlayers(1 - c.team)) {
+        if (this.isHuman(p) || p.off || p.held || p.down > 0 || p.dive > 0 || p.cooldown > 0 || p.step > 0) continue;
+        const dd = dist(p, c);
+        if (dd < 1.5 || dd > 2.5) continue;
+        if (dd < bd) { bd = dd; best = p; }
+      }
+      if (!best || this.rand() >= dt * TUNE.aiDive) return;
+      const lx = c.x + c.svx * 0.15, ly = c.y + c.svy * 0.15;
+      const ux = lx - best.x, uy = ly - best.y, m = Math.hypot(ux, uy) || 1;
+      best.vx = (ux / m) * 11; best.vy = (uy / m) * 11;
+      best.dive = 0.38;
+      this.ev('dive', { x: best.x, y: best.y, team: best.team });
+    }
+
     // ---------- the tackle itself: leg drive, offload window, gang tackles ----------
     startContact(c, p, dived) {
       const d = this.dir(c.team);
@@ -1398,6 +1446,13 @@
       this.bump(p.team, dominant ? 0.1 : big ? 0.05 : 0.015);
       this.ev('tackle', { x: c.x, y: c.y, team: p.team, big, dominant, name: p.name, carrier: c.name });
       if (dominant) this.ev('popup', { text: 'DOMINANT TACKLE!', team: p.team });
+      // a dive tackle: the ball can be jolted loose in the hit. Not a knock-on, no scrum — a legal
+      // spill, live ball, first side to it wins it. Applies to both sides' dive tackles.
+      if (dived && this.rand() < this.diveSpillChance(c, p)) {
+        this.endContact(true);
+        this.spillLoose(c, p, 'dive');
+        return;
+      }
       // a wet ball can be jolted loose by the hit (always forward: a knock-on)
       if (this.wet && this.rand() < this.slick(c, TUNE.contactSpill * (big ? 1.6 : 1))) {
         this.endContact(true);
@@ -1536,6 +1591,17 @@
           this.startRestart(t, b.x, b.y < 0 ? 4 : 66, 'LINEOUT');
           return;
         }
+        // kicked out on the full from open play outside the kicker's own 22: no gain of ground —
+        // the lineout comes back to where the kick was taken. Inside the own 22 (or off a 22 drop-out)
+        // the mark stands where the ball crossed touch, and a penalty put to touch keeps the kicking
+        // side's throw at the crossing point (handled above).
+        if (b.kicked && !b.bounced) {
+          const src = b.kickFrom || (b.kickType === 'drop' && b.drop ? { x: b.drop.kicker.x, team: b.drop.team } : null);
+          if (src && src.team === b.lastTeam) {
+            const kd = this.dir(src.team), own22 = this.ownLine(src.team) + kd * 22;
+            if ((src.x - own22) * kd > 0) { this.startRestart(1 - b.lastTeam, src.x, b.y < 0 ? 4 : 66, 'LINEOUT'); return; }
+          }
+        }
         this.startRestart(1 - b.lastTeam, b.x, b.y < 0 ? 4 : 66, 'LINEOUT');
         return;
       }
@@ -1553,7 +1619,7 @@
     isFifty22() {
       const b = this.ball, k = b.kickFrom;
       if (!b.kicked || !k || k.team !== b.lastTeam || !b.bounced || b.penTouch >= 0) return false;
-      if (b.kickType === 'kickoff' || b.kickType === 'touch' || b.kickType === 'drop' || b.kickType === 'charge') return false;
+      if (b.kickType === 'kickoff' || b.kickType === 'touch' || b.kickType === 'drop' || b.kickType === 'charge' || b.kickType === 'dropout') return false;
       const t = k.team, d = this.dir(t), line = this.attackLine(t);
       const fromOwnHalf = (k.x - F.MID) * d <= 0;
       const toLine = (line - b.x) * d; // metres short of their try line where it went out
@@ -1917,9 +1983,31 @@
       }
       const onside = this.teamPlayers(1 - r.team).every((p) => p.bind || (p.x - r.x) * d > Math.min(4, r.gap - 1));
       const ready = lineout ? r.packs[r.team].every((p) => dist(p, { x: p.tx, y: p.ty }) < 1.5) : dist(r.rec, { x: rx, y: ry }) < 2.5;
-      if (lineout && r.packs[r.team].length) { this.lineoutUpdate(dt, inp, r, ready && onside); return; }
       const hold = packed.length ? 2.2 : r.kind === 'PENALTY' && r.team === 0 && !this.autopilot ? 3.2 : 1.6;
-      if ((this.stateT > hold && onside && ready) || this.stateT > 4.5) {
+      if (lineout && r.packs[r.team].length) { this.lineoutUpdate(dt, inp, r, ready && onside); return; }
+      // scrum: packs square up, then the ball goes into the tunnel and the hookers strike for it
+      // (own formation gate — the packs bound at their marks and the half-back behind; a straggler
+      // in the backline does not hold up the feed, the exit cooldown covers him)
+      if (scrum && (((this.stateT > 1.6 && ready && packed.every((p) => dist(p, { x: p.tx, y: p.ty }) < 1.2)) || this.stateT > 3.4))) {
+        if (!r.sc) {
+          r.sc = { phase: 'feed', t: 0, q: 0, wheel: false, human: r.team === 0 && !this.autopilot };
+          Object.assign(this.ball, { x: r.x - d * 0.8, y: r.y, z: 0.35, state: 'anim', carrier: null, target: null });
+          this.ev('scrum', { team: r.team, x: r.x, y: r.y });
+        }
+        this.scrumFeed(dt, inp, r, rx);
+        return;
+      }
+      if (!scrum && ((this.stateT > hold && onside && ready) || this.stateT > 4.5)) {
+        if (r.kind === '22 DROP-OUT') {
+          // sevens law: the drop-out is a drop kick from the 22, not a run-out — long chase back
+          for (const p of this.teamPlayers(1 - r.team)) p.cooldown = Math.max(p.cooldown, 0.6);
+          for (const p of this.players) p.bind = null;
+          this.state = 'play';
+          this.stateT = 0;
+          this.ev('restart', { team: r.team, x: r.x, y: r.y });
+          this.kick(r.rec, 0.5 + this.rand() * 0.3, (this.rand() - 0.5) * 0.35, 'dropout');
+          return;
+        }
         for (const p of this.teamPlayers(1 - r.team)) p.cooldown = Math.max(p.cooldown, p.bind ? 0.9 : 0.6);
         for (const p of packed) p.bind = null;
         this.state = 'play';
@@ -1927,6 +2015,55 @@
         if (scrum) { this.ball.x = rx; this.ball.y = ry; }
         this.ev(lineout ? 'lineout' : scrum ? 'scrum' : 'restart', { team: r.team, x: r.x, y: r.y });
         this.giveBall(r.rec, 'restart');
+      }
+    }
+
+    // ---------- the scrum feed ----------
+    // The packs form square, then the ball goes into the tunnel and the hookers strike for it.
+    // Feeding as the packs settle is a clean strike; too early (packs not square) or dawdling on the
+    // feed telegraphs it and gives the opposition hooker a chance against the head. A wheel turns
+    // the scrum — no reset, just slower ball away. State in r.sc for the HUD / tests.
+    scrumFeed(dt, inp, r, rx) {
+      const sc = r.sc, d = this.dir(r.team), b = this.ball;
+      sc.t += dt;
+      this.setPieceMove(dt, inp, r.team, r.x);
+      if (sc.phase === 'feed') {
+        // feed quality: the settled window after the packs engage, decaying if the half-back dawdles
+        const quality = (t) => (t < 0.18 ? 0.45 : t < 0.95 ? 1 : clamp(1 - (t - 0.95) * 0.38, 0.45, 1));
+        if (sc.human) {
+          if (inp.passSmart || inp.confirm) { this.consume('passSmart'); sc.q = quality(sc.t); sc.phase = 'strike'; sc.t = 0; }
+          else if (sc.t > 3.2) { sc.q = 0.45 + this.rand() * 0.15; sc.phase = 'strike'; sc.t = 0; }
+        } else if (sc.t > 0.45 + this.rand() * 0.35) { sc.q = 0.6 + this.rand() * 0.35; sc.phase = 'strike'; sc.t = 0; }
+        return;
+      }
+      // the strike: the ball hooked back through the tunnel to the back of the row
+      const u = Math.min(1, sc.t / 0.4);
+      b.x = r.x - d * 0.8 + (rx - (r.x - d * 0.8)) * u;
+      b.y = r.y + Math.sin(u * Math.PI) * 0.3;
+      b.z = 0.3;
+      if (u < 1) return;
+      if (this.rand() < TUNE.scrumWheel) { sc.wheel = true; this.ev('scrumwheel', { team: r.team, x: r.x, y: r.y }); }
+      const str = (t) => r.packs[t].reduce((s, p) => s + p.str, 0) / Math.max(1, r.packs[t].length);
+      const strike = clamp(0.62 + 0.36 * sc.q + 0.12 * (str(r.team) - str(1 - r.team)) - (sc.wheel ? 0.12 : 0), 0.45, 0.97);
+      const won = this.rand() < strike;
+      for (const p of this.teamPlayers(won ? 1 - r.team : r.team)) p.cooldown = Math.max(p.cooldown, p.bind ? 0.9 : 0.6);
+      for (const p of r.packs[0].concat(r.packs[1])) p.bind = null;
+      this.state = 'play';
+      this.stateT = 0;
+      r.sc = null;
+      if (won) {
+        this.giveBall(r.rec, 'restart');
+        if (sc.wheel) this.tempo = { team: r.team, slow: true };
+      } else {
+        // against the head: heeled back on the wrong side, their half-back is onto it
+        const sh = this.nearest(this.teamPlayers(1 - r.team), r, (p) => p.down <= 0) || r.rec;
+        sh.down = 0; sh.st.turnovers++;
+        this.stats[1 - r.team].turnovers++;
+        this.bump(1 - r.team, 0.18);
+        this.ev('scrumsteal', { team: 1 - r.team, name: sh.name, x: r.x, y: r.y });
+        this.ev('popup', { text: 'AGAINST THE HEAD!', team: 1 - r.team });
+        this.ev('cheer', { team: 1 - r.team });
+        this.giveBall(sh, 'restart');
       }
     }
 

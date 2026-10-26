@@ -112,7 +112,7 @@ function kickOut(seed, fromX, tx, ty) {
 }
 {
   const { g, evs } = kickOut(33, 52, 96, -6);
-  ok(g.state === 'restart' && g.restart.kind === 'LINEOUT' && g.restart.team === 1 && !has(evs, 'fifty22'), 'out on the full (no bounce): normal lineout to the other side');
+  ok(g.state === 'restart' && g.restart.kind === 'LINEOUT' && g.restart.team === 1 && !has(evs, 'fifty22') && Math.abs(g.restart.x - 52) < 2, 'out on the full (no bounce) from outside the 22: lineout back at the kick, to the other side');
 }
 {
   const { g, evs } = kickOut(34, 30, 60, 1.5);
@@ -165,6 +165,230 @@ function lineout(seed, team) {
     n++; if (has(evs, 'lineout', (e) => e.team === s % 2)) won++;
   }
   ok(won / n > 0.7 && won / n < 0.97, `AI throwing sides keep ${won}/${n} lineouts`);
+}
+
+// ---------- dive-tackle spill ----------
+// the scripted tackle scene: `carrierTeam` has the ball at (60, 35); a tackler placed just behind
+// him either dives in on the human's command (autopilot off) or is left to the AI chase
+function tackleScene(seed, carrierTeam, autopilot) {
+  const g = new Game({ seed, halfLength: 9999, autopilot: !!autopilot, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  const c = g.players[carrierTeam * 7 + 5];
+  for (const q of g.players) {
+    if (q === c) g.place(q, 60, 35);
+    else if (q.team === carrierTeam) g.place(q, carrierTeam ? 90 : 30, 8 + q.slot * 9); // support a long way back
+    else g.place(q, carrierTeam ? 30 : 90, 8 + q.slot * 9);
+  }
+  g.giveBall(c, 'pickup');
+  if (!autopilot) {
+    // the human defender, 2 m behind the carrier (from the carrier's attacking direction)
+    const d = g.players[(1 - carrierTeam) * 7 + 3];
+    g.place(d, 60 + (carrierTeam ? 2.2 : -2.2), 35);
+    g.setControlled(d);
+    g.update(dt, {});
+  }
+  g.drainEvents();
+  return { g, c };
+}
+{
+  // the law: ~20% of dive tackles dislodge the ball — a legal spill, not a knock-on, no scrum
+  let spills = 0, tackles = 0, n = 60;
+  for (let s = 0; s < n; s++) {
+    const { g } = tackleScene(300 + s, 1, false);
+    const inp = { dive: true, mx: -1 };
+    const evs = run(g, 1.5, inp, (gg, e) => has(e, 'spill', (x) => x.kind === 'dive') || gg.state === 'ruck' || gg.state === 'try');
+    const spilled = has(evs, 'spill', (x) => x.kind === 'dive');
+    if (spilled) {
+      spills++;
+      ok(g.ball.state === 'loose' && g.state === 'play' && !has(evs, 'knockon') && !has(evs, 'fumble'),
+        `seed ${300 + s}: spilled ball is loose, no knock-on, no scrum (ball ${g.ball.state}, state ${g.state})`);
+    }
+    if (has(evs, 'tackle')) tackles++;
+  }
+  ok(tackles >= n * 0.9, `the dive tackle lands (${tackles}/${n} completed)`);
+  ok(spills / tackles > 0.1 && spills / tackles < 0.33, `dive tackles spill the ball ~20% of the time (${spills}/${tackles} = ${(spills / tackles * 100).toFixed(0)}%)`);
+}
+{
+  // wet weather and poor hands raise the spill chance, secure hands and dry days hold it
+  const gDry = new Game({ seed: 9, halfLength: 9999, weather: 'clear' });
+  const gWet = new Game({ seed: 9, halfLength: 9999, weather: 'rain', rainIntensity: 0.9 });
+  const c = gDry.players[5], tk = gDry.players[10];
+  const base = gDry.diveSpillChance(c, tk);
+  const wet = gWet.diveSpillChance(gWet.players[5], gWet.players[10]);
+  const sure = gDry.players[5], sloppy = gDry.players[6];
+  sure.han = 95; sloppy.han = 55;
+  ok(Math.abs(base - 0.2) < 0.02, `dive spill base chance is ~20% in normal conditions (${(base * 100).toFixed(1)}%)`);
+  ok(wet > base + 0.05, `a wet ball spills more often (${(wet * 100).toFixed(1)}% vs ${(base * 100).toFixed(1)}%)`);
+  ok(gDry.diveSpillChance(sure, tk) < gDry.diveSpillChance(sloppy, tk), 'secure carriers hold the ball in the tackle');
+}
+{
+  // the same law when the human's own carrier is dive-tackled: the ball comes loose either way
+  // (an AI tackler is given the dive; the carrier is the human's controlled player)
+  let spills = 0, tackles = 0, n = 40;
+  for (let s = 0; s < n; s++) {
+    const g = new Game({ seed: 500 + s, halfLength: 9999, weather: 'clear' });
+    g.state = 'play'; g.stateT = 0;
+    const c = g.players[5];
+    for (const q of g.players) {
+      if (q === c) g.place(q, 60, 35);
+      else if (q.team === 0) g.place(q, 30, 8 + q.slot * 9);
+      else g.place(q, 90, 8 + q.slot * 9);
+    }
+    g.giveBall(c, 'pickup');
+    g.update(dt, {}); g.drainEvents();
+    const d = g.players[7 + 3];
+    g.place(d, 61.8, 35); // behind the carrier
+    d.vx = -11; d.dive = 0.38; // a dive tackle flying in
+    const evs = run(g, 1.5, {}, (gg, e) => has(e, 'spill', (x) => x.kind === 'dive') || gg.state === 'ruck' || gg.state === 'try');
+    if (has(evs, 'spill', (x) => x.kind === 'dive' && x.team === 0)) spills++;
+    if (has(evs, 'tackle')) tackles++;
+  }
+  ok(spills > 0 && spills / tackles > 0.08 && spills / tackles < 0.33,
+    `the human's carrier can be dive-tackled loose too (${spills}/${tackles} = ${(spills / tackles * 100).toFixed(0)}%)`);
+  // and the AI does launch dives of its own in the chase
+  let dives = 0, m = 60;
+  for (let s = 0; s < m; s++) {
+    const g = new Game({ seed: 400 + s, halfLength: 9999, autopilot: true, weather: 'clear' });
+    g.state = 'play'; g.stateT = 0;
+    const c = g.players[5];
+    for (const q of g.players) {
+      if (q === c) g.place(q, 60, 35);
+      else if (q.team === 0) g.place(q, 30, 8 + q.slot * 9);
+      else g.place(q, 90, 8 + q.slot * 9);
+    }
+    g.giveBall(c, 'pickup'); g.drainEvents();
+    g.place(g.players[7 + 3], 57.8, 35); // a chaser just out of arm's reach
+    const evs = run(g, 1.5, {}, (gg, e) => has(e, 'spill', (x) => x.kind === 'dive') || gg.state === 'ruck' || gg.state === 'try');
+    if (has(evs, 'dive')) dives++;
+  }
+  ok(dives > 5, `AI chasers launch dive tackles of their own (${dives}/${m})`);
+}
+{
+  // a scripted spill (seeded): the loose ball is fair game — the other side runs onto it and plays on
+  const { g } = tackleScene(300, 1, false);
+  const evs = run(g, 1.5, { dive: true, mx: -1 }, (gg, e) => has(e, 'spill', (x) => x.kind === 'dive'));
+  ok(has(evs, 'spill', (x) => x.kind === 'dive'), 'seeded dive-tackle spill happens');
+  const looseAt = { x: g.ball.x, y: g.ball.y };
+  // a team0 runner 2 m from the spilled ball (the tackler is on the deck, the carrier pinned)
+  const runner = g.players[0 * 7 + 1];
+  g.place(runner, looseAt.x + 2, looseAt.y);
+  run(g, 2.5, { mx: -1 }, (gg) => gg.ball.state === 'carried');
+  ok(g.ball.state === 'carried' && g.ball.carrier === runner && g.state === 'play',
+    `either side can win the spilled ball: the other side's runner picks it up (${g.ball.carrier && g.ball.carrier.team === 0 ? 'opposition' : '?'} recovered, state ${g.state})`);
+}
+
+// ---------- touch law ----------
+{
+  // kicked out on the full from open play outside the own 22: no gain of ground, back to the kick
+  const { g } = kickOut(35, 60, 100, -6);
+  ok(g.state === 'restart' && g.restart.kind === 'LINEOUT' && g.restart.team === 1 && Math.abs(g.restart.x - 60) < 2,
+    `out on the full from outside the 22 (kick from x 60): lineout back at the mark of the kick (x ${g.restart && g.restart.x.toFixed(1)}), other side throws`);
+}
+{
+  // kicked out on the full from inside the own 22: the lineout stands where the ball crossed touch
+  const { g } = kickOut(36, 25, 100, -6);
+  ok(g.state === 'restart' && g.restart.kind === 'LINEOUT' && g.restart.team === 1 && g.restart.x > 80,
+    `out on the full from inside the 22 (kick from x 25): lineout where it crossed (x ${g.restart && g.restart.x.toFixed(1)})`);
+}
+{
+  // a penalty put to touch: the kicking side keeps the throw at the crossing point
+  const g = new Game({ seed: 37, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  g.startRestart(0, 70, 4, 'PENALTY');
+  run(g, 5, { dive: true }, (gg) => gg.state === 'restart' && gg.restart && gg.restart.kind === 'LINEOUT');
+  ok(g.state === 'restart' && g.restart.kind === 'LINEOUT' && g.restart.team === 0 && g.restart.x > 80,
+    `penalty kicked to touch: the kicking side throws in where it crossed (x ${g.restart && g.restart.x.toFixed(1)})`);
+}
+{
+  // the carrier stepping into touch: lineout to the other side where he crossed
+  const { g } = scene(38, 60, 68.4, { defX: 20 });
+  run(g, 2, { my: 1 }, (gg) => gg.state === 'restart');
+  ok(g.state === 'restart' && g.restart.kind === 'LINEOUT' && g.restart.team === 1 && Math.abs(g.restart.x - 60) < 3,
+    `carrier into touch: lineout where he crossed (x ${g.restart && g.restart.x.toFixed(1)}), other side throws`);
+}
+
+// ---------- scrum feed ----------
+function scrumScene(seed, team, autopilot) {
+  const g = new Game({ seed, halfLength: 9999, autopilot: !!autopilot, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  g.startRestart(team, 70, 35, 'SCRUM');
+  return g;
+}
+{
+  // AI v AI: the ball is hooked to the back of the row, contested but stable, no resets
+  let kept = 0, steals = 0, wheels = 0, n = 30, slowest = 0;
+  for (let s = 0; s < n; s++) {
+    const t = s % 2;
+    const g = scrumScene(600 + s, t, true);
+    const T0 = g.time;
+    const evs = run(g, 8, {}, (gg) => gg.state === 'play' && gg.ball.carrier);
+    slowest = Math.max(slowest, g.time - T0);
+    const fed = g.restart.rec;
+    const wonIt = g.ball.carrier && g.ball.carrier.team === t;
+    if (wonIt) kept++;
+    if (has(evs, 'scrumsteal')) steals++;
+    if (has(evs, 'scrumwheel')) wheels++;
+    if (wonIt && g.ball.carrier !== fed) { ok(false, 'the strike must be hooked back to the half-back'); }
+  }
+  ok(kept + steals === n, `every scrum resolves to one side without a reset (${kept} kept + ${steals} against the head, worst ${slowest.toFixed(1)} s)`);
+  ok(kept / n > 0.8 && steals > 0, `the feed side hooks it back most of the time (${kept}/${n}), a real contest at the strike (${steals} against the head)`);
+  ok(wheels > 0 && wheels <= n * 0.2, `the scrum occasionally wheels without a reset (${wheels}/${n})`);
+}
+{
+  // the human scrum-half times the feed: SPACE as the packs settle is a clean strike
+  let prompt = 0, early = 0, n = 24;
+  for (let s = 0; s < n; s++) {
+    // settled feed: press SPACE once the feed phase is 0.2 s old
+    const g = scrumScene(700 + s, 0, false);
+    let fed = false;
+    for (let t = 0; t < 8 && !(g.state === 'play' && g.ball.carrier); t += dt) {
+      const sc = g.restart && g.restart.sc;
+      g.update(dt, sc && sc.phase === 'feed' && !fed && sc.t > 0.2 ? (fed = true, { passSmart: true }) : {});
+    }
+    if (g.state === 'play' && g.ball.carrier && g.ball.carrier.team === 0) prompt++;
+  }
+  for (let s = 0; s < n; s++) {
+    // mashed before the packs are square: a telegraphed feed
+    const g = scrumScene(800 + s, 0, false);
+    let fed = false;
+    for (let t = 0; t < 8 && !(g.state === 'play' && g.ball.carrier); t += dt) {
+      const sc = g.restart && g.restart.sc;
+      g.update(dt, sc && sc.phase === 'feed' && !fed ? (fed = true, { passSmart: true }) : {});
+    }
+    if (g.state === 'play' && g.ball.carrier && g.ball.carrier.team === 0) early++;
+  }
+  ok(prompt >= n * 0.9, `a settled feed is a clean strike (${prompt}/${n} kept)`);
+  ok(early < prompt, `a mistimed feed gives the opposition a real chance at it (${early}/${n} kept when mashed early vs ${prompt}/${n} settled)`);
+}
+{
+  // nobody feeds: the scrum does not hang — the half-back puts it in by himself
+  const g = scrumScene(750, 0, false);
+  const evs = run(g, 8, {}, (gg) => gg.state === 'play' && gg.ball.carrier);
+  ok(g.state === 'play' && g.ball.carrier && has(evs, 'scrum'), 'an untaken feed resolves by itself (no endless scrum)');
+}
+
+// ---------- 22 drop-out ----------
+{
+  // grounded in-goal by the defence after an attack kick: 22 drop-out, struck as a drop kick
+  const { g, p } = scene(903, 88, 35, { defX: 40 });
+  g.kickTo(p, 114, 35, 2.0, 'punt');
+  const d = g.players[7 + 5];
+  g.place(d, 111.5, 35); // under the descending ball, in-goal
+  const evs = run(g, 14, {}, (gg) => gg.state === 'restart' && gg.restart && gg.restart.kind === '22 DROP-OUT');
+  ok(g.state === 'restart' && g.restart.kind === '22 DROP-OUT' && g.restart.team === 1 && Math.abs(g.restart.x - 88) < 1,
+    `touching down an attack kick in-goal: 22 drop-out to the defence (mark x ${g.restart && g.restart.x.toFixed(1)})`);
+  const evs2 = run(g, 14, {}, (gg) => gg.state === 'play' && gg.ball.kicked && gg.ball.kickType === 'dropout');
+  ok(has(evs2, 'kick', (e) => e.kind === 'dropout') && g.ball.kicked && g.ball.state === 'air' && !g.ball.carrier,
+    'the drop-out is struck as a kick from the 22 — the chase is on, not a run-out');
+  ok(g.ball.tx < 80, `the drop-out travels downfield past the 22 (landing x ${g.ball.tx.toFixed(1)})`);
+}
+{
+  // the attack's kick sails out over the dead-ball line: 22 drop-out as well
+  const { g, p } = scene(901, 88, 35, { defX: 40 });
+  g.kickTo(p, 128, 35, 2.2, 'punt');
+  run(g, 8, {}, (gg) => gg.state === 'restart' && gg.restart && gg.restart.kind === '22 DROP-OUT');
+  ok(g.state === 'restart' && g.restart.kind === '22 DROP-OUT' && g.restart.team === 1 && Math.abs(g.restart.x - 88) < 1,
+    'kick out over the dead-ball line: 22 drop-out from the 22 to the defence');
 }
 
 console.log(`\n${checks - fails}/${checks} checks passed`);

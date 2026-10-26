@@ -77,16 +77,39 @@
     penalty: ['Penalty {team} — {reason}.', 'The referee\'s arm goes up for {team}: {reason}.'],
     scrum: ['Scrum, {team} feed.', 'Set piece — scrum to {team}.'],
     lineout: ['Lineout to {team}.', '{team} throw in at the lineout.'],
-    kick: ['{team} put boot to ball.', 'Up and under from {team}!', 'Kick downfield by {team}.'],
+    kick: ['{team} put boot to ball.', 'Up and under from {team}!', 'Kick downfield by {team}.', 'Long one from {name}, chase is on.'],
+    chip: ['Cheeky chip from {name}!', '{name} dinks it over the top!', 'Little chip in behind — can they regather?'],
+    grubber: ['Grubber from {name}, through the legs!', '{name} rolls it in behind!', 'Low kick in behind the line from {name}.'],
+    cross: ['Cross-field kick! {name} looks for the far wing.', '{name} goes cross-field!', 'Wide kick to the touchline from {name}!'],
+    box: ['Box kick from {name}.', '{name} puts it up from the base.'],
+    touch: ['{team} kick for touch.', 'Into the corner from the penalty — {team} keep the throw.'],
+    offload: ['Lovely offload from {name}!', '{name} keeps it alive in the tackle!', 'Out the back door from {name}!', 'Sevens magic — offload from {name}!'],
+    gang: ['Two in the tackle — {team} swarm him.', 'Gang tackle from {team}!', 'Nowhere to go, {team} hold him up.'],
+    dominant: ['Dominant tackle from {name}! Driven back!', '{name} drives {carrier} backwards!', 'Monster hit from {name}, back he goes!'],
+    steal: ['{name} is over the ball — penalty!', 'Jackal! {name} wins the penalty!', 'Brilliant poach from {name}!'],
+    jackal: ['{name} gets his hands on it…', '{name} is in over the ball!'],
+    blitz: ['{team} rush up in a blitz!', 'Line speed from {team} — they\'re flying up!', '{team} come off the line hard.'],
+    yellow: ['Yellow card! {name} sent to the sin bin.', 'That\'s yellow — {name} has to go, two minutes.', '{team} down to six, {name} sin-binned.'],
+    warning: ['The referee has a word with the {team} captain — final warning.', '{team} are on a final warning for repeated infringements.'],
+    return: ['{name} is back from the bin.', '{team} back to seven.'],
+    quicktap: ['Quick tap from {name}!', '{name} taps and goes — they\'re not back ten!', 'No waiting — quick tap {team}!'],
+    regather: ['{name} gathers his own kick!', 'And {name} has it back!', 'Regathered by {name} — beautiful!'],
+    momentum: ['{team} have all the momentum now.', 'The crowd feel it — {team} are on a roll.', 'Everything is going {team}\'s way.'],
+    golden: ['Level at full time — we go to golden point. Next score wins!', 'Sudden death! Golden point extra time.'],
+    counter: ['{team} counter-ruck, driving over the ball!'],
   };
-  const PRIORITY = { try: 3, intercept: 3, linebreak: 2, penalty: 2, fend: 1, break: 1, tackle: 1, turnover: 2, scrum: 0, lineout: 0, kick: 0 };
+  const PRIORITY = { try: 3, intercept: 3, linebreak: 2, penalty: 2, fend: 1, break: 1, tackle: 1, turnover: 2, scrum: 0, lineout: 0, kick: 0,
+    chip: 1, grubber: 1, cross: 2, box: 0, touch: 1, offload: 2, gang: 0, dominant: 2, steal: 3, jackal: 1, blitz: 1, yellow: 3, warning: 2, return: 1, quicktap: 2, regather: 2, momentum: 2, golden: 3, counter: 1 };
   class Commentary {
     constructor() { this.next = 0; this.last = ''; this.rnd = Math.random; }
     line(e, g, now) {
       let key = e.type;
-      if (key === 'tackle' && !e.big) return null;
+      if (key === 'tackle' && e.dominant) key = 'dominant';
+      else if (key === 'tackle' && !e.big) return null;
+      if (key === 'kick' && e.kind && LINES[e.kind]) key = e.kind;
       if (key === 'break' && e.fend) key = 'fend';
-      if (key === 'popup' && /TURNOVER/.test(e.text)) key = 'turnover';
+      if (key === 'turnover' && e.kind !== 'jackal' && e.kind !== 'counter') { /* plain ruck turnover */ }
+      if (key === 'popup' && /^TURNOVER/.test(e.text)) key = 'turnover';
       if (key === 'restart') return null;
       const lines = LINES[key];
       if (!lines) return null;

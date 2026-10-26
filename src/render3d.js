@@ -13,12 +13,14 @@
   const SKIN = ['#f1c9a5', '#d9a47c', '#a86f4c', '#7a4a2c', '#e8b892', '#c48a62', '#8d5a3b'];
   const SKIN_ALL = ['#f6d3b5', '#f1c9a5', '#e8b88f', '#d9a479', '#c68b60', '#a86f48', '#8a5636', '#6b4027', '#4e2e1c'];
   const HAIR_ALL = ['#2a1a10', '#3b281c', '#5a3a22', '#7a5230', '#b07a3c', '#d6b06a', '#1a1414', '#8a3a1a'];
-  const BOOTS = [['#15151a', '#f4f4f4'], ['#f4f4f4', '#15151a'], ['#ff4d2e', '#15151a'], ['#2ad1ff', '#f4f4f4'], ['#c6ff2e', '#15151a'], ['#ffcf2e', '#15151a'], ['#1a1a1a', '#ff4d2e'], ['#e8e8ec', '#2f6fe0'], ['#ff2e8a', '#f4f4f4'], ['#15151a', '#c6ff2e']];
+  const BOOTS = [['#15151a', '#f4f4f4'], ['#f4f4f4', '#15151a'], ['#ff4d2e', '#15151a'], ['#2ad1ff', '#f4f4f4'], ['#E8B64C', '#15151a'], ['#ffcf2e', '#15151a'], ['#1a1a1a', '#ff4d2e'], ['#e8e8ec', '#2f6fe0'], ['#ff2e8a', '#f4f4f4'], ['#15151a', '#E8B64C']];
   // jersey design per team: a few real ones, the rest a stable pick
   const PATTERNS = { racing: 'hoops', bayonne: 'band', clermont: 'band', toulon: 'yoke', bordeaux: 'chevron', larochelle: 'yoke', stadefrancais: 'chevron', pau: 'panels', castres: 'band', montpellier: 'sash', lyon: 'chevron', perpignan: 'hoops', vannes: 'panels', toulouse: 'panels', france: 'panels', 'new-zealand': 'panels', 'south-africa': 'yoke', ireland: 'panels', england: 'band', scotland: 'panels', australia: 'yoke', argentina: 'hoops', japan: 'hoops', fiji: 'chevron' };
   const patternOf = (def) => (def && (PATTERNS[def.id] || ['band', 'chevron', 'yoke', 'panels', 'hoops'][hashStr(def.id || def.name || '') % 5])) || 'band';
   const hashStr = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
-  const GOLD = '#ffd34d';
+  // brand palette: ink / navy, gold accent, crimson, ivory, cobalt (info)
+  const PAL = { ink: '#0A0E1A', navy: '#111A2E', gold: '#E8B64C', goldL: '#F5D58A', crimson: '#E5484D', ivory: '#F4EFE6', cobalt: '#3B6CFF' };
+  const GOLD = PAL.gold;
   const PS = 1.22; // player scale (slightly larger than life for readability)
   const BS = 1.75; // ball scale
   // post-processing scripts (vendor/three-post.js) are optional: without them the match renders directly
@@ -794,7 +796,7 @@
       const bar = new THREE.CylinderGeometry(0.09, 0.09, 5.6, 12);
       const pad = new THREE.CylinderGeometry(0.42, 0.42, 2.1, 20);
       const flag = new THREE.PlaneGeometry(0.5, 0.35, 4, 1);
-      const flagMat = new THREE.MeshStandardMaterial({ color: lin('#ffd34d'), side: THREE.DoubleSide, roughness: 0.8 });
+      const flagMat = new THREE.MeshStandardMaterial({ color: lin('#E8B64C'), side: THREE.DoubleSide, roughness: 0.8 });
       for (const x of [F.TRY_LO, F.TRY_HI]) {
         const grp = new THREE.Group();
         const padCanvas = makeCanvas(256, 128);
@@ -963,11 +965,11 @@
       for (const [x, d] of [[-2.6, 1], [122.6, -1]]) {
         for (let y = 6; y < 66; y += 3.2 + rand() * 2.5) {
           if (Math.abs(y - 35) < 5) continue;
-          person(x + (rand() - 0.5) * 0.6, y, d > 0 ? 0 : Math.PI, rand() < 0.7 ? '#ff7a1a' : '#d6ff3a', true, rand() < 0.7 ? '#e9e9e4' : '#151515');
+          person(x + (rand() - 0.5) * 0.6, y, d > 0 ? 0 : Math.PI, rand() < 0.7 ? '#ff7a1a' : '#ff9a1a', true, rand() < 0.7 ? '#e9e9e4' : '#151515');
         }
       }
       for (const x of [25, 60, 95]) person(x, -3.4, -Math.PI / 2, '#1d2b4a', false, '#151515');
-      for (const x of [14, 106]) for (const z of [-2.6, 72.8]) person(x, z, z < 35 ? -Math.PI / 2 : Math.PI / 2, '#ffd34d', false, null);
+      for (const x of [14, 106]) for (const z of [-2.6, 72.8]) person(x, z, z < 35 ? -Math.PI / 2 : Math.PI / 2, '#E8B64C', false, null);
       // dugouts on the near side
       for (const x of [42, 78]) {
         const m = mat4(x, 0, 76.9, Math.PI);
@@ -1273,7 +1275,7 @@
     colorCrowd(g) {
       const rand = rng(99), c = new THREE.Color();
       const k0 = kitOf(g, 0), k1 = kitOf(g, 1);
-      const neutral = ['#f2f2f2', '#1d1d24', '#5aa1ff', '#8c8c99', '#c8102e', '#13a35a', '#ffd34d', '#ffffff', '#2a3550'];
+      const neutral = ['#f2f2f2', '#1d1d24', '#5aa1ff', '#8c8c99', '#c8102e', '#13a35a', '#E8B64C', '#ffffff', '#2a3550'];
       for (let i = 0; i < this.crowd.count; i++) {
         const r = rand();
         const css = r < 0.42 ? (rand() < 0.8 ? k0.main : k0.stripe) : r < 0.68 ? (rand() < 0.8 ? k1.main : k1.stripe) : neutral[(rand() * neutral.length) | 0];
@@ -1288,8 +1290,8 @@
     drawAds() {
       const BR = "'Unbounded', " + DISPLAY;
       const ads = [
-        ['SEVENS', '#0a0d14', '#c8ff2e', 'mark'], ['3ÈME MI-TEMPS', '#c2410c', '#fff4e0', ''], ['OFFLOAD', '#f4f1ea', '#0a0d14', ''], ['RUGBY À 7', '#123a8c', '#ffffff', ''],
-        ['SEVENS', '#c8ff2e', '#0a0d14', 'mark'], ['GAINLINE', '#0f5132', '#e9ffe0', ''], ['TRY TIME', '#ffd34d', '#1a1205', ''], ['SIDESTEP', '#5a2ad1', '#ffffff', ''],
+        ['SEVENS', '#0a0d14', '#E8B64C', 'mark'], ['3ÈME MI-TEMPS', '#c2410c', '#fff4e0', ''], ['OFFLOAD', '#f4f1ea', '#0a0d14', ''], ['RUGBY À 7', '#123a8c', '#ffffff', ''],
+        ['SEVENS', '#E8B64C', '#0a0d14', 'mark'], ['GAINLINE', '#0f5132', '#e9ffe0', ''], ['TRY TIME', '#E8B64C', '#1a1205', ''], ['SIDESTEP', '#5a2ad1', '#ffffff', ''],
       ];
       const draw = (ctx, w, h) => {
         const seg = w / ads.length;
@@ -1343,7 +1345,7 @@
       const gr = ctx.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0d1838'); gr.addColorStop(1, '#060b1c');
       ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = GOLD; ctx.fillRect(0, 0, w, 34);
-      ctx.fillStyle = '#0b1530'; ctx.font = `400 30px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#0A0E1A'; ctx.font = `400 30px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(g.state === 'try' ? 'T R Y !' : 'RUGBY SEVENS ARENA', w / 2, 19);
       for (const t of [0, 1]) {
         const k = kitOf(g, t), x = t === 0 ? 0 : w / 2;
@@ -1363,7 +1365,7 @@
     fasciaTex() {
       const t = canvasTex(2048, 64, (ctx, w, h) => {
         ctx.fillStyle = '#0f2350'; ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#ffd34d'; ctx.fillRect(0, h - 6, w, 6);
+        ctx.fillStyle = '#E8B64C'; ctx.fillRect(0, h - 6, w, 6);
         ctx.fillStyle = '#ffffff'; ctx.font = `400 46px ${DISPLAY}`; ctx.textBaseline = 'middle';
         const txt = 'RUGBY SEVENS ARENA    ★    ';
         ctx.textAlign = 'left';
@@ -1499,14 +1501,22 @@
       const inRuck = g.state === 'ruck' && g.ruck && p.down <= 0 && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
       const scrum = p.bind === 'scrum' && g.state === 'restart', lineout = p.bind === 'lineout' && g.state === 'restart';
       const celebrate = g.state === 'try' && g.tryInfo && p.team === g.tryInfo.team && p.down <= 0 && Math.hypot(p.x - g.tryInfo.scorer.x, p.y - g.tryInfo.scorer.y) < 5;
+      const ct = g.contact;
+      const jackal = g.state === 'ruck' && g.ruck && g.ruck.def === 'jackal' && g.ruck.jackal === p && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 1.8;
       let mode = '';
-      if (p.down > 0) mode = 'down';
+      if (p.held) mode = ct && ct.c === p ? 'drive' : 'wrap';
+      else if (p.down > 0) mode = p.fallFwd === false ? 'down' : 'fallF';
       else if (p.dive > 0) mode = 'dive';
+      else if (jackal) mode = 'jackal';
       else if (inRuck || scrum) mode = 'push';
       else if (lineout) mode = 'lineout';
       else if (celebrate) mode = p === g.tryInfo.scorer ? 'score' : 'cheer';
       if (mode !== r.mode) {
         if (mode === 'down') a.play('Death01', { fade: 0.12, speed: 1.6 });
+        // forward fall: blend from the run into the prone dive pose, so the body pitches forward over the legs
+        else if (mode === 'fallF') a.play('Swim_Fwd_Loop', { fade: r.mode === 'dive' ? 0.1 : 0.32, loop: true, at: 0.2, speed: 0.12 });
+        else if (mode === 'drive' || mode === 'wrap') a.play('Push_Loop', { fade: 0.1, loop: true, at: (p.id * 0.29) % 1.5, speed: mode === 'drive' ? 1.5 : 1.1 });
+        else if (mode === 'jackal') a.play('Crouch_Idle_Loop', { fade: 0.2, loop: true });
         else if (mode === 'dive') a.play('Swim_Fwd_Loop', { fade: 0.12, loop: true, at: 0.2, speed: 0.5 });
         else if (mode === 'push') a.play('Push_Loop', { fade: 0.25, loop: true, at: (p.id * 0.37) % 2 });
         else if (mode === 'lineout') a.play('Jump_Loop', { fade: 0.3, loop: true });
@@ -1514,7 +1524,7 @@
         else if (mode === 'cheer') a.play('Dance_Loop', { fade: 0.3, loop: true, at: p.id * 0.13 });
         else a.stop(r.mode === 'down' ? 0.45 : 0.25);
         // faces: roar after a try, grimace on the ground, effort when sprinting
-        a.express(mode === 'score' ? { open: 0.75, smile: 0.7, blink: 0 } : mode === 'cheer' ? { open: 0.45, smile: 0.8, blink: 0 } : mode === 'down' ? { open: 0.35, smile: 0, blink: 0.6 } : { open: 0, smile: 0, blink: 0 });
+        a.express(mode === 'score' ? { open: 0.75, smile: 0.7, blink: 0 } : mode === 'cheer' ? { open: 0.45, smile: 0.8, blink: 0 } : mode === 'down' || mode === 'fallF' ? { open: 0.35, smile: 0, blink: 0.6 } : mode === 'drive' || mode === 'wrap' ? { open: 0.5, smile: 0, blink: 0.3 } : { open: 0, smile: 0, blink: 0 });
         r.mode = mode;
       }
       if (!mode) a.express({ open: p.sprint && r.vis > 5 ? 0.25 : 0 });
@@ -1541,8 +1551,9 @@
       // procedural touches on top of the mocap
       // kick: swing the right leg (charge = wind back, negative = follow-through)
       let kc = p.kickCharge > 0 ? p.kickCharge : 0;
+      if (p.kickAnim > 0) kc = p.kickAnim > 0.32 ? 0.9 : -1.4; // wind-up then the swing through
       if (g.state === 'conversion' && g.conv && p === g.conv.kicker) kc = g.conv.phase === 'aim' ? 0.35 : g.conv.ft < 0.5 ? -1.4 : 0;
-      r.kick += (kc - r.kick) * Math.min(1, dt * 12);
+      r.kick += (kc - r.kick) * Math.min(1, dt * (p.kickAnim > 0 ? 22 : 12));
       if (Math.abs(r.kick) > 0.02 && !mode) {
         a.turn('thigh_R', X, r.kick * 0.9);
         a.turn('shin_R', X, -Math.max(0, r.kick) * 1.3);
@@ -1711,7 +1722,7 @@
           ctx.fillStyle = i % 2 ? '#1d4fd6' : '#0f2350';
           ctx.beginPath(); ctx.moveTo(x0, h * 0.18); ctx.quadraticCurveTo(x0 + w * 0.2, h * 0.3, x0 + w / 4, h * 0.14); ctx.lineTo(x0 + w / 4, h * 0.24); ctx.quadraticCurveTo(x0 + w * 0.18, h * 0.38, x0, h * 0.28); ctx.fill();
           ctx.beginPath(); ctx.moveTo(x0, h * 0.82); ctx.quadraticCurveTo(x0 + w * 0.2, h * 0.7, x0 + w / 4, h * 0.86); ctx.lineTo(x0 + w / 4, h * 0.76); ctx.quadraticCurveTo(x0 + w * 0.18, h * 0.62, x0, h * 0.72); ctx.fill();
-          ctx.fillStyle = '#ffd34d'; ctx.fillRect(x0, h * 0.3, w / 4, h * 0.012); ctx.fillRect(x0, h * 0.69, w / 4, h * 0.012);
+          ctx.fillStyle = '#E8B64C'; ctx.fillRect(x0, h * 0.3, w / 4, h * 0.012); ctx.fillRect(x0, h * 0.69, w / 4, h * 0.012);
           ctx.restore();
           // seam
           ctx.fillStyle = 'rgba(70,55,35,0.55)'; ctx.fillRect(x0 - 1, 0, 3, h);
@@ -1757,47 +1768,50 @@
       const basic = (o) => new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }, o));
       const flat = (geo) => geo.rotateX(-Math.PI / 2);
       // controlled player: glow + ring + chevron
-      this.ctrlGlow = new THREE.Mesh(flat(new THREE.CircleGeometry(1.7, 32)), basic({ map: this.radialTex('rgba(255,225,77,0.85)', 'rgba(255,225,77,0)'), blending: THREE.AdditiveBlending }));
-      this.ctrlRing = new THREE.Mesh(flat(new THREE.RingGeometry(0.9, 1.12, 48)), basic({ color: 0xffe14d }));
-      this.ctrlArrow = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.55, 4), new THREE.MeshBasicMaterial({ color: 0xffe14d, depthTest: false, transparent: true, toneMapped: false }));
+      this.ctrlGlow = new THREE.Mesh(flat(new THREE.CircleGeometry(1.7, 32)), basic({ map: this.radialTex('rgba(232,182,76,0.85)', 'rgba(232,182,76,0)'), blending: THREE.AdditiveBlending }));
+      this.ctrlRing = new THREE.Mesh(flat(new THREE.RingGeometry(0.9, 1.12, 48)), basic({ color: 0xe8b64c }));
+      this.ctrlArrow = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.55, 4), new THREE.MeshBasicMaterial({ color: 0xe8b64c, depthTest: false, transparent: true, toneMapped: false }));
       this.ctrlArrow.rotation.x = Math.PI;
       for (const m of [this.ctrlGlow, this.ctrlRing]) { m.renderOrder = 3; S.add(m); }
       this.ctrlArrow.renderOrder = 22; S.add(this.ctrlArrow);
+      // the defender Space would switch to
+      this.nextRing = new THREE.Mesh(flat(new THREE.RingGeometry(0.85, 0.98, 40)), basic({ color: 0xf4efe6, opacity: 0.4 }));
+      this.nextRing.renderOrder = 3; S.add(this.nextRing);
       // pass target
-      this.passRing = new THREE.Mesh(flat(new THREE.RingGeometry(0.75, 0.95, 40)), basic({ color: 0x8fd0ff }));
+      this.passRing = new THREE.Mesh(flat(new THREE.RingGeometry(0.75, 0.95, 40)), basic({ color: 0x6f93ff }));
       this.passRing.renderOrder = 3; S.add(this.passRing);
       const chevron = canvasTex(128, 64, (ctx, w, h) => {
         ctx.strokeStyle = '#fff'; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.beginPath(); ctx.moveTo(w * 0.35, h * 0.18); ctx.lineTo(w * 0.62, h / 2); ctx.lineTo(w * 0.35, h * 0.82); ctx.stroke();
       });
       chevron.wrapS = THREE.RepeatWrapping;
-      this.passStrip = this.makeStrip(chevron, 0.9, 0x8fd0ff);
+      this.passStrip = this.makeStrip(chevron, 0.9, 0x6f93ff);
       // kick aim: dotted arc + landing ring
       const dot = this.radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
       this.arcN = 30;
       const ag = new THREE.BufferGeometry();
       ag.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.arcN * 3), 3));
-      this.kickArc = new THREE.Points(ag, new THREE.PointsMaterial({ size: 1.0, map: dot, color: 0xffd34d, transparent: true, depthWrite: false, sizeAttenuation: true, toneMapped: false }));
+      this.kickArc = new THREE.Points(ag, new THREE.PointsMaterial({ size: 1.0, map: dot, color: 0xe8b64c, transparent: true, depthWrite: false, sizeAttenuation: true, toneMapped: false }));
       this.kickArc.frustumCulled = false; this.kickArc.renderOrder = 4;
       S.add(this.kickArc);
-      this.landRing = new THREE.Mesh(flat(new THREE.RingGeometry(1.2, 1.45, 48)), basic({ color: 0xffd34d }));
-      this.landFill = new THREE.Mesh(flat(new THREE.CircleGeometry(1.2, 40)), basic({ color: 0xffd34d, opacity: 0.18 }));
+      this.landRing = new THREE.Mesh(flat(new THREE.RingGeometry(1.2, 1.45, 48)), basic({ color: 0xe8b64c }));
+      this.landFill = new THREE.Mesh(flat(new THREE.CircleGeometry(1.2, 40)), basic({ color: 0xe8b64c, opacity: 0.18 }));
       for (const m of [this.landRing, this.landFill]) { m.renderOrder = 3; S.add(m); }
       // ruck disc + offside line + curtain
       this.ruckDisc = new THREE.Mesh(flat(new THREE.CircleGeometry(2.3, 32)), basic({ color: 0xffffff, opacity: 0.12 }));
       this.ruckDisc.renderOrder = 2; S.add(this.ruckDisc);
       const dash = canvasTex(64, 16, (ctx, w, h) => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w * 0.6, h); });
       dash.wrapS = THREE.RepeatWrapping;
-      this.offStrip = this.makeStrip(dash, 0.22, 0xff5a5f);
+      this.offStrip = this.makeStrip(dash, 0.22, 0xe5484d);
       const curtainTex = canvasTex(4, 64, (ctx, w, h) => {
         const gr = ctx.createLinearGradient(0, 0, 0, h);
         gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,0.75)');
         ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
       });
-      this.offCurtain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.4).translate(0, 0.7, 0), basic({ map: curtainTex, color: 0xff5a5f, blending: THREE.AdditiveBlending, opacity: 0.6 }));
+      this.offCurtain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.4).translate(0, 0.7, 0), basic({ map: curtainTex, color: 0xe5484d, blending: THREE.AdditiveBlending, opacity: 0.6 }));
       this.offCurtain.rotation.y = Math.PI / 2; this.offCurtain.renderOrder = 5;
       S.add(this.offCurtain);
-      this.offLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.labelTex('OFFSIDE LINE', '#ff5a5f'), transparent: true, depthTest: false, toneMapped: false }));
+      this.offLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.labelTex('OFFSIDE LINE', '#E5484D'), transparent: true, depthTest: false, toneMapped: false }));
       this.offLabel.scale.set(4.4, 1.1, 1); this.offLabel.renderOrder = 23;
       S.add(this.offLabel);
       // try zone highlight for the human's target in-goal + try-line curtain
@@ -1806,10 +1820,10 @@
         gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0.05)');
         ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
       });
-      this.tryZone = new THREE.Mesh(flat(new THREE.PlaneGeometry(10, 70)), basic({ map: tz, color: 0xffd34d, blending: THREE.AdditiveBlending, opacity: 0.2 }));
+      this.tryZone = new THREE.Mesh(flat(new THREE.PlaneGeometry(10, 70)), basic({ map: tz, color: 0xe8b64c, blending: THREE.AdditiveBlending, opacity: 0.2 }));
       this.tryZone.position.y = 0.025; this.tryZone.renderOrder = 2;
       S.add(this.tryZone);
-      this.tryCurtain = new THREE.Mesh(new THREE.PlaneGeometry(70, 2.2).translate(0, 1.1, 0), basic({ map: curtainTex, color: 0xffd34d, blending: THREE.AdditiveBlending, opacity: 0 }));
+      this.tryCurtain = new THREE.Mesh(new THREE.PlaneGeometry(70, 2.2).translate(0, 1.1, 0), basic({ map: curtainTex, color: 0xe8b64c, blending: THREE.AdditiveBlending, opacity: 0 }));
       this.tryCurtain.rotation.y = Math.PI / 2; this.tryCurtain.position.z = 35; this.tryCurtain.renderOrder = 5;
       S.add(this.tryCurtain);
       // conversion aim line
@@ -1946,7 +1960,7 @@
 
 
     draw(g, dt, ui) {
-      this.lead = ui && ui.lead > 0 ? Math.min(ui.lead, 1 / 60) : 0;
+      this.lead = ui && ui.lead > 0 && !(g.hitStop > 0) ? Math.min(ui.lead, 1 / 60) : 0;
       this.time += dt;
       const base = g.__base || g;
       if (base !== this.game) {
@@ -2043,21 +2057,61 @@
         look.set(px + ad * 7, 0.6, py);
         pos.set(px + ad * 7 - ad * Math.cos(el) * D, Math.sin(el) * D, py);
       }
-      if (this.replayCam) {
-        // replay: low, tight, slowly orbiting broadcast angle
-        const a = Math.sin(this.time * 0.35) * 0.55 + this.replayCam.side * 0.5;
-        look.set(this.cam.x, 0.9, this.cam.y);
-        pos.set(this.cam.x + Math.sin(a) * D, Math.sin(el) * D, this.cam.y + Math.cos(a) * D);
-      }
       let fovK = 1;
+      const live = !this.menuMode && !this.replayCam && !g.autopilot;
+      this.cine = false;
+      if (this.replayCam) {
+        // replay: three cameras cut every couple of seconds: low touchline tracking, end-on telephoto, high spider-cam
+        const rc = this.replayCam, ad = g.tryInfo ? g.dir(g.tryInfo.team) : 1, sd = rc.side || 1;
+        if (rc.t0 == null) rc.t0 = this.time;
+        const cut = Math.floor((this.time - rc.t0) / 2.4) % 3;
+        if (cut !== rc.cut) { if (rc.cut != null) this.snap = true; rc.cut = cut; }
+        if (cut === 0) {
+          const a = Math.sin(this.time * 0.35) * 0.4 + sd * 0.5;
+          look.set(this.cam.x, 0.9, this.cam.y);
+          pos.set(this.cam.x + Math.sin(a) * D * 0.8 - ad * 3, Math.sin(el) * D * 0.6, this.cam.y + Math.cos(a) * D * 0.8);
+        } else if (cut === 1) {
+          const line = ad > 0 ? 126 : -6;
+          look.set(this.cam.x, 1.1, this.cam.y);
+          pos.set(line, 5.5, this.cam.y * 0.6 + 35 * 0.4 + sd * 6);
+          fovK = clamp(Math.abs(line - this.cam.x) / 95, 0.28, 0.7);
+        } else {
+          look.set(this.cam.x + ad * 2, 0.4, this.cam.y);
+          pos.set(this.cam.x - ad * 7, 13, this.cam.y + sd * 5);
+        }
+      } else if (live && g.state === 'kickoff' && g.stateT < 1.5) {
+        // kick-off: low behind the kicker, the whole field waiting downfield
+        const dk = g.dir(g.kickoffTeam);
+        this.cine = true;
+        look.set(F.MID + dk * 22, 1.6, 35);
+        pos.set(F.MID - dk * 7.5, 2.3, 35 + 4.5);
+        fovK = clamp(40 / this.baseFov, 0.6, 2.2);
+      } else if (live && g.state === 'try' && g.tryInfo && g.stateT < 1.35) {
+        // try: a low orbit round the scorer as the team arrives
+        const sc = g.tryInfo.scorer, a = this.time * 0.45 + (sc.y > 35 ? 0.6 : -0.6);
+        this.cine = true;
+        look.set(sc.x, 1.0, sc.y);
+        pos.set(sc.x + Math.cos(a) * 10 - g.dir(sc.team) * 4, 2.8, sc.y + Math.sin(a) * 6 + 7);
+      }
       // conversion: kicking-tee camera behind the kicker, looking at the posts
       if (g.state === 'conversion' && g.conv && !this.menuMode) {
         const cv = g.conv, d = g.dir(cv.team);
         const side = clamp((cv.y - 35) * 0.25, -6, 6);
         pos.set(cv.x - d * 8.5, 2.5, cv.y + side * 0.4 + 1.2);
         look.set(cv.gx, 5.2, 35 + (cv.y - 35) * 0.1);
-        if (cv.phase !== 'aim') { look.set(lerp(look.x, g.ball.x, 0.35), lerp(5.2, g.ball.z, 0.35), lerp(look.z, g.ball.y, 0.35)); }
-        fovK = clamp(48 / this.baseFov, 0.6, 2.2);
+        if (cv.phase === 'flight') {
+          // rise with the ball and follow it to the posts
+          const u = clamp(cv.ft / 1.25, 0, 1);
+          pos.y = 2.5 + u * 3.5;
+          look.set(lerp(look.x, g.ball.x, 0.55), lerp(5.2, g.ball.z, 0.55), lerp(look.z, g.ball.y, 0.55));
+        } else if (cv.phase === 'done') {
+          // reverse angle from behind the posts: the kicker's reaction
+          if (!this.convRev) { this.convRev = true; this.snap = true; }
+          pos.set(cv.gx + d * 16, 4.2, 35 + (cv.y > 35 ? -5 : 5));
+          look.set(cv.x, 1.6, cv.y);
+        }
+        if (cv.phase !== 'done') this.convRev = false;
+        fovK = clamp((cv.phase === 'done' ? 34 : 48) / this.baseFov, 0.5, 2.2);
       }
       // a touch of operator drift so the shot never feels locked off
       const t = this.time, drift = this.menuMode ? 0.5 : 0.18;
@@ -2071,7 +2125,12 @@
       this.snap = false;
       const c = this.camera;
       c.position.copy(this.camPos);
-      if (this.shake > 0) c.position.add(this._v2.set((Math.random() - 0.5) * this.shake * 0.5, (Math.random() - 0.5) * this.shake * 0.4, 0));
+      // trauma shake: smooth noise, quadratic in the impact so small knocks stay subtle
+      const tr = this.shake * this.shake;
+      if (tr > 0.001) {
+        const t2 = this.time * 29;
+        c.position.add(this._v2.set((Math.sin(t2 * 1.3) + Math.sin(t2 * 2.7 + 1)) * 0.22 * tr, (Math.sin(t2 * 1.9 + 2) + Math.sin(t2 * 3.3)) * 0.18 * tr, Math.sin(t2 * 1.1 + 4) * 0.15 * tr));
+      }
       c.lookAt(this.camLook);
       // keep the shadow frustum centred on what we see (snapped to texels so shadows don't shimmer)
       const sx = Math.round(this.camLook.x / 0.5) * 0.5, sz = Math.round(this.camLook.z / 0.5) * 0.5;
@@ -2083,7 +2142,7 @@
 
     updatePlayers(g, dt) {
       const b = g.ball, h = g.controlled, human = h && !g.autopilot;
-      const showLabels = !this.menuMode && g.state !== 'halftime' && g.state !== 'fulltime';
+      const showLabels = !this.menuMode && !this.cine && !this.replayCam && g.state !== 'halftime' && g.state !== 'fulltime';
       const kr = 1 - Math.exp(-dt * 10);
       const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
       for (const p of g.players) {
@@ -2264,7 +2323,7 @@
     }
 
     updateMarkers(g, dt) {
-      const b = g.ball, h = g.controlled, human = h && !g.autopilot && !this.menuMode;
+      const b = g.ball, h = g.controlled, human = h && !g.autopilot && !this.menuMode && !this.cine && !this.replayCam;
       const live = ['play', 'ruck', 'restart', 'kickoff'].includes(g.state);
       const pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
       // controlled player
@@ -2290,26 +2349,34 @@
         this.passStrip.material.opacity = 0.85;
       } else this.passStrip.visible = false;
       // kick aim (charging) or kick in the air
-      let showArc = false, showLand = false, lx = 0, ly = 0, landCol = 0xffd34d;
+      let showArc = false, showLand = false, lx = 0, ly = 0, landCol = 0xe8b64c;
       if (human && g.state === 'play' && b.carrier === h && h.kickCharge > 0) {
         const pw = Math.max(0.15, h.kickCharge), d = g.dir(h.team);
-        const range = (14 + pw * 38) * (0.85 + (h.kic || 60) / 400);
-        const ang = clamp(this.aimY || 0, -1, 1) * 0.55;
-        lx = h.x + d * range * Math.cos(ang); ly = h.y + range * Math.sin(ang);
-        const T = 1.3 + pw * 1.6, vz = (-0.8 + (9.8 * T * T) / 2) / T;
+        // the arc of the kick that would go now: chip (tap), punt / box (hold), cross-field (J/K while holding)
+        let type = h.kickType || (h.kickCharge < 0.24 ? 'chip' : 'punt');
+        if (type === 'punt' && h.fromRuck > 0 && h.slot === 1) type = 'box';
+        const k = g.kickPlan ? g.kickPlan(h, pw, clamp(this.aimY || 0, -1, 1), type, h.kickSide) : { tx: h.x + d * 30, ty: h.y, t: 2, z0: 0.8 };
+        lx = k.tx; ly = k.ty;
+        const T = k.t, vz = (-k.z0 + (9.8 * T * T) / 2) / T;
         const x0 = h.x + d * 0.4, arr = this.kickArc.geometry.attributes.position.array;
         for (let i = 0; i < this.arcN; i++) {
           const u = (i + 1) / (this.arcN + 1), t = u * T;
           arr[i * 3] = x0 + (lx - x0) * u;
-          arr[i * 3 + 1] = Math.max(0.1, 0.8 + vz * t - 4.9 * t * t);
+          arr[i * 3 + 1] = Math.max(0.1, k.z0 + vz * t - 4.9 * t * t);
           arr[i * 3 + 2] = h.y + (ly - h.y) * u;
         }
+        this.kickLabel = type;
         this.kickArc.geometry.attributes.position.needsUpdate = true;
         showArc = showLand = true;
       } else if (b.state === 'air' && b.kicked && !this.menuMode) {
         lx = b.tx; ly = b.ty; showLand = true; landCol = 0xffffff;
       }
       this.kickArc.visible = showArc;
+      if (!showArc) this.kickLabel = null;
+      // next defender a switch would pick
+      const nx = g.switchTo, showNext = human && g.state === 'play' && nx && nx !== h && b.carrier && b.carrier.team !== 0 && !nx.off;
+      this.nextRing.visible = !!showNext;
+      if (showNext) { this.nextRing.position.set(nx.x, 0.04, nx.y); this.nextRing.material.opacity = 0.35 + 0.2 * pulse; }
       this.landRing.visible = this.landFill.visible = showLand;
       if (showLand) {
         this.landRing.position.set(lx, 0.05, ly); this.landFill.position.set(lx, 0.045, ly);
@@ -2322,7 +2389,7 @@
       else if (g.state === 'restart' && g.restart) off = { x: g.restart.x + g.dir(g.restart.team) * 5, y: g.restart.y };
       this.ruckDisc.visible = g.state === 'ruck' && !!g.ruck;
       if (this.ruckDisc.visible) this.ruckDisc.position.set(g.ruck.x, 0.03, g.ruck.y);
-      const showOff = !!off && !this.menuMode;
+      const showOff = !!off && !this.menuMode && !this.replayCam && !this.cine;
       this.offStrip.visible = this.offCurtain.visible = this.offLabel.visible = showOff;
       if (showOff) {
         const y0 = Math.max(0, off.y - 22), y1 = Math.min(F.W, off.y + 22);
@@ -2333,7 +2400,7 @@
         this.offLabel.position.set(off.x, 2.2, Math.max(1.5, y0 + 1));
       }
       // try zone: highlight where the human scores
-      const showTZ = !this.menuMode && !g.autopilot && live;
+      const showTZ = !this.menuMode && !g.autopilot && live && !this.replayCam && !this.cine;
       this.tryZone.visible = this.tryCurtain.visible = showTZ;
       if (showTZ) {
         const d = g.dir(0), line = d > 0 ? F.TRY_HI : F.TRY_LO;
@@ -2395,8 +2462,9 @@
       }
       if (!this.usePost()) { ctx.fillStyle = this.vig.gr; ctx.fillRect(0, 0, this.w, this.h); }
       this.drawPlayerMeters(g);
+      if (!this.replayCam) this.drawPrompts(g, dt);
       this.drawScoreBug(g);
-      if (!this.replayCam) this.drawHint(ui);
+      if (!this.replayCam && !this.cine && !(g.prompts && g.prompts.length && g.state === 'play')) this.drawHint(ui);
       this.drawCommentary(dt);
       if (this.replayCam) this.drawReplayBadge();
       this.drawBanner(dt);
@@ -2416,7 +2484,7 @@
       // logo block: the SEVENS mark (volt ball, italic 7) on ink
       ctx.fillStyle = '#0a0d14'; slant(ctx, x, 0, 46, H, 6); ctx.fill();
       ctx.save(); ctx.translate(x + 24, H / 2); ctx.rotate(-36 * DEG);
-      ctx.beginPath(); ctx.ellipse(0, 0, 17, 10.5, 0, 0, Math.PI * 2); ctx.fillStyle = '#c8ff2e'; ctx.fill(); ctx.clip();
+      ctx.beginPath(); ctx.ellipse(0, 0, 17, 10.5, 0, 0, Math.PI * 2); ctx.fillStyle = '#E8B64C'; ctx.fill(); ctx.clip();
       ctx.rotate(36 * DEG); ctx.fillStyle = '#0a0d14';
       ctx.beginPath(); ctx.moveTo(-15, -11); ctx.lineTo(16, -11); ctx.lineTo(13, -6); ctx.lineTo(-10, -6); ctx.fill();
       ctx.beginPath(); ctx.moveTo(10, -6); ctx.lineTo(16, -6); ctx.lineTo(3, 18); ctx.lineTo(-3, 18); ctx.fill();
@@ -2425,7 +2493,7 @@
       x += 50;
       const team = (t, k) => {
         // colour chip, name, score
-        ctx.fillStyle = 'rgba(9,14,28,0.92)'; slant(ctx, x, 0, 132, H, 6); ctx.fill();
+        ctx.fillStyle = 'rgba(10,14,26,0.92)'; slant(ctx, x, 0, 132, H, 6); ctx.fill();
         ctx.fillStyle = k.main; slant(ctx, x, 0, 12, H, 6); ctx.fill();
         ctx.fillStyle = k.stripe; ctx.fillRect(x + 3, H - 5, 10, 3);
         ctx.fillStyle = '#ffffff'; ctx.font = `400 28px ${DISPLAY}`; ctx.textAlign = 'left';
@@ -2436,27 +2504,50 @@
           ctx.fillStyle = '#f4f0e4'; ctx.beginPath(); ctx.ellipse(0, 0, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         }
-        ctx.fillStyle = '#ffffff'; slant(ctx, x + 88, 0, 44, H, 6); ctx.fill();
-        ctx.fillStyle = '#0b1530'; ctx.font = `400 32px ${DISPLAY}`; ctx.textAlign = 'center';
+        ctx.fillStyle = PAL.ivory; slant(ctx, x + 88, 0, 44, H, 6); ctx.fill();
+        ctx.fillStyle = '#0A0E1A'; ctx.font = `400 32px ${DISPLAY}`; ctx.textAlign = 'center';
         ctx.fillText(String(g.teams[t].score), x + 110, H / 2 + 2);
+        // sin-binned players: a yellow card each, draining as the suspension runs out
+        const binned = g.players.filter((p) => p.team === t && p.off > 0);
+        binned.forEach((p, i) => {
+          const cx = x + 62 + i * 11, k = clamp(p.off / (g.halfLength * 2 / 7), 0, 1);
+          ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(cx, 7, 8, 12);
+          ctx.fillStyle = '#F2C230'; ctx.fillRect(cx, 7 + 12 * (1 - k), 8, 12 * k);
+        });
         x += 136;
       };
       team(0, k0); team(1, k1);
       // clock
       const mins = g.gameMinutes(), mm = Math.floor(mins), ss = Math.floor((mins - mm) * 60);
-      ctx.fillStyle = g.timeUp ? '#c8202a' : 'rgba(20,28,48,0.95)'; slant(ctx, x, 0, 92, H, 6); ctx.fill();
+      ctx.fillStyle = g.timeUp ? '#E5484D' : g.golden ? GOLD : 'rgba(17,26,46,0.95)'; slant(ctx, x, 0, 92, H, 6); ctx.fill();
       ctx.fillStyle = '#ffffff'; ctx.font = `400 28px ${DISPLAY}`; ctx.textAlign = 'center';
       ctx.fillText(`${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, x + 38, H / 2 + 2);
-      ctx.font = `800 10px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : '#c8ff2e';
-      ctx.fillText(g.timeUp ? 'TIME' : g.half === 1 ? '1H' : '2H', x + 76, H / 2 + 1);
+      ctx.font = `800 10px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : g.golden ? PAL.ink : GOLD;
+      ctx.fillText(g.timeUp ? 'TIME' : g.golden ? 'GP' : g.half === 1 ? '1H' : '2H', x + 76, H / 2 + 1);
       x += 96;
+      // momentum: a tug-of-war bar under the two teams, glowing for the side on a roll
+      if (g.momentum) {
+        const mx = 50, mw = 268, my = H + 1, mid = mx + mw / 2;
+        ctx.fillStyle = 'rgba(10,14,26,0.85)'; ctx.fillRect(mx, my, mw, 4);
+        const m0 = g.momentum[0], m1 = g.momentum[1];
+        ctx.fillStyle = k0.main; ctx.fillRect(mid - (mw / 2) * m0, my, (mw / 2) * m0, 4);
+        ctx.fillStyle = k1.main; ctx.fillRect(mid, my, (mw / 2) * m1, 4);
+        ctx.fillStyle = PAL.ivory; ctx.fillRect(mid - 0.5, my - 1, 1, 6);
+        for (const [t, m] of [[0, m0], [1, m1]]) {
+          if (m < 0.8) continue;
+          const a = 0.55 + 0.45 * Math.sin(this.time * 6);
+          ctx.globalAlpha = a; ctx.fillStyle = GOLD;
+          ctx.fillRect(t === 0 ? mid - (mw / 2) * m : mid, my - 1, (mw / 2) * m, 1);
+          ctx.globalAlpha = 1;
+        }
+      }
       // attack direction strip under the bug
       if (!g.autopilot) {
         const d = g.dir(0), txt = this.rotated ? `${g.teams[0].name} ATTACK  ▲` : d > 0 ? `${g.teams[0].name} ATTACK  ▶▶` : `◀◀  ${g.teams[0].name} ATTACK`;
         ctx.font = `400 19px ${DISPLAY}`;
         const tw = ctx.measureText(txt).width + 26;
         ctx.fillStyle = k0.main; slant(ctx, 50, H + 6, tw, 24, 5); ctx.fill();
-        ctx.fillStyle = luminance(k0.main) > 0.62 ? '#0b1530' : '#ffffff'; ctx.textAlign = 'center';
+        ctx.fillStyle = luminance(k0.main) > 0.62 ? '#0A0E1A' : '#ffffff'; ctx.textAlign = 'center';
         ctx.fillText(txt, 50 + tw / 2, H + 19);
       }
       ctx.restore();
@@ -2476,9 +2567,9 @@
       ctx.font = `600 ${this.w < 600 ? 13 : 15}px ${BODY}`;
       const tw = Math.min(this.w - 60, ctx.measureText(c.text).width + 40);
       const X = 18 - (1 - inK) * 60, Y = this.h - (this.touchUI ? 200 : 104), H = 34;
-      ctx.fillStyle = 'rgba(9,14,28,0.9)'; slant(ctx, X, Y, tw + 44, H, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(10,14,26,0.9)'; slant(ctx, X, Y, tw + 44, H, 8); ctx.fill();
       ctx.fillStyle = c.color; slant(ctx, X, Y, 34, H, 8); ctx.fill();
-      ctx.fillStyle = luminance(c.color) > 0.6 ? '#0b1530' : '#fff'; ctx.font = `400 18px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = luminance(c.color) > 0.6 ? '#0A0E1A' : '#fff'; ctx.font = `400 18px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('🎙', X + 17, Y + H / 2 + 1);
       ctx.fillStyle = '#eef2fb'; ctx.font = `600 ${this.w < 600 ? 13 : 15}px ${BODY}`; ctx.textAlign = 'left';
       ctx.fillText(c.text, X + 44, Y + H / 2 + 1, tw - 10);
@@ -2487,8 +2578,8 @@
     drawReplayBadge() {
       const ctx = this.ctx, X = this.w - 150, Y = 18;
       ctx.save();
-      ctx.fillStyle = 'rgba(9,14,28,0.92)'; slant(ctx, X, Y, 132, 36, 7); ctx.fill();
-      ctx.fillStyle = '#e8202a'; ctx.beginPath(); ctx.arc(X + 20, Y + 18, 6 + Math.sin(this.time * 6) * 1.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(10,14,26,0.92)'; slant(ctx, X, Y, 132, 36, 7); ctx.fill();
+      ctx.fillStyle = '#E5484D'; ctx.beginPath(); ctx.arc(X + 20, Y + 18, 6 + Math.sin(this.time * 6) * 1.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = `400 24px ${DISPLAY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText('REPLAY', X + 34, Y + 19);
       ctx.font = `700 10px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.textAlign = 'center';
@@ -2519,17 +2610,17 @@
         if (i < parts.length - 1) { segs.push({ sep: true, ww: 14 }); total += 19; }
       });
       const H = 34, W = total + 28, X = (this.w - W) / 2, Y = this.h - H - 18;
-      ctx.fillStyle = 'rgba(9,14,28,0.88)'; slant(ctx, X, Y, W, H, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(10,14,26,0.88)'; slant(ctx, X, Y, W, H, 8); ctx.fill();
       ctx.fillStyle = GOLD; slant(ctx, X - 2, Y, 6, H, 8); ctx.fill();
       let x = X + 16;
       for (const s of segs) {
-        if (s.sep) { ctx.fillStyle = 'rgba(255,211,77,0.7)'; ctx.fillRect(x + 6, Y + 12, 2, H - 24); x += 19; continue; }
+        if (s.sep) { ctx.fillStyle = 'rgba(232,182,76,0.7)'; ctx.fillRect(x + 6, Y + 12, 2, H - 24); x += 19; continue; }
         if (s.key) {
-          ctx.fillStyle = '#e8eefc'; rr(ctx, x, Y + 8, s.ww, H - 16, 4); ctx.fill();
-          ctx.fillStyle = '#0b1530'; ctx.font = `800 11px ${BODY}`; ctx.textAlign = 'center';
+          ctx.fillStyle = '#F4EFE6'; rr(ctx, x, Y + 8, s.ww, H - 16, 4); ctx.fill();
+          ctx.fillStyle = '#0A0E1A'; ctx.font = `800 11px ${BODY}`; ctx.textAlign = 'center';
           ctx.fillText(s.w, x + s.ww / 2, Y + H / 2 + 1);
         } else {
-          ctx.fillStyle = '#e8eefc'; ctx.font = `600 13px ${BODY}`; ctx.textAlign = 'left';
+          ctx.fillStyle = '#F4EFE6'; ctx.font = `600 13px ${BODY}`; ctx.textAlign = 'left';
           ctx.fillText(s.w, x, Y + H / 2 + 1);
         }
         x += s.ww + 5;
@@ -2544,16 +2635,16 @@
       if (!p.ok) return;
       const W = 46, X = p.x - W / 2, Y = p.y + 16;
       ctx.fillStyle = 'rgba(8,12,24,0.7)'; rr(ctx, X - 2, Y - 2, W + 4, 8, 4); ctx.fill();
-      ctx.fillStyle = h.stamina > 0.3 ? '#7dff8a' : '#ff6a4d'; rr(ctx, X, Y, Math.max(3, W * h.stamina), 4, 2); ctx.fill();
+      ctx.fillStyle = h.stamina > 0.3 ? '#E8B64C' : '#E5484D'; rr(ctx, X, Y, Math.max(3, W * h.stamina), 4, 2); ctx.fill();
       if (h.kickCharge > 0) {
         const KW = 120, KX = p.x - KW / 2, KY = Y + 12;
         ctx.fillStyle = 'rgba(8,12,24,0.85)'; slant(ctx, KX - 6, KY - 4, KW + 12, 22, 4); ctx.fill();
         const gr = ctx.createLinearGradient(KX, 0, KX + KW, 0);
-        gr.addColorStop(0, '#7dff8a'); gr.addColorStop(0.6, '#ffd34d'); gr.addColorStop(1, '#ff5a3d');
+        gr.addColorStop(0, '#E8B64C'); gr.addColorStop(0.6, '#E8B64C'); gr.addColorStop(1, '#E5484D');
         ctx.fillStyle = gr; ctx.fillRect(KX, KY, KW * h.kickCharge, 14);
         ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1; ctx.strokeRect(KX + 0.5, KY + 0.5, KW - 1, 13);
         ctx.fillStyle = '#fff'; ctx.font = `400 15px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('KICK POWER', p.x, KY + 8);
+        ctx.fillText({ chip: 'CHIP', punt: 'PUNT', box: 'BOX KICK', cross: 'CROSS-FIELD KICK' }[this.kickLabel] || 'KICK POWER', p.x, KY + 8);
       }
     }
 
@@ -2568,7 +2659,7 @@
       const X = (this.w - W) / 2 + (1 - e) * -this.w * 0.6;
       ctx.save();
       ctx.globalAlpha = Math.min(e, outT);
-      ctx.fillStyle = 'rgba(9,14,28,0.9)'; slant(ctx, X, y, W, H, 16); ctx.fill();
+      ctx.fillStyle = 'rgba(10,14,26,0.9)'; slant(ctx, X, y, W, H, 16); ctx.fill();
       ctx.fillStyle = b.color; slant(ctx, X, y, 18, H, 16); ctx.fill();
       ctx.fillRect(X + 10, y + H - 4, W - 14, 4);
       ctx.fillStyle = '#fff'; ctx.font = `400 38px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2593,7 +2684,7 @@
           const bw = Math.min(this.w, 900), sweep = Math.min(1, p.t * 4);
           ctx.fillStyle = col; ctx.globalAlpha = a * 0.92;
           slant(ctx, this.w / 2 - (bw / 2) * sweep, y - 48, bw * sweep, 96, 30); ctx.fill();
-          ctx.fillStyle = 'rgba(9,14,28,0.55)';
+          ctx.fillStyle = 'rgba(10,14,26,0.55)';
           slant(ctx, this.w / 2 - (bw / 2) * sweep, y + 36, bw * sweep, 12, 4); ctx.fill();
           ctx.globalAlpha = a;
           ctx.translate(this.w / 2, y); ctx.scale(scl, scl); ctx.transform(1, 0, -0.12, 1, 0, 0);
@@ -2605,7 +2696,7 @@
           const tw = ctx.measureText(p.text).width + 44, X = this.w / 2 - tw / 2, Y = (this.touchUI ? 70 : 96) + i * 46 - Math.min(0, -p.t) ;
           const slide = (1 - Math.min(1, p.t * 6)) * 30;
           ctx.translate(slide, 0);
-          ctx.fillStyle = 'rgba(9,14,28,0.9)'; slant(ctx, X, Y, tw, 38, 8); ctx.fill();
+          ctx.fillStyle = 'rgba(10,14,26,0.9)'; slant(ctx, X, Y, tw, 38, 8); ctx.fill();
           ctx.fillStyle = col; slant(ctx, X, Y, 10, 38, 8); ctx.fill();
           ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(p.text, X + tw / 2 + 4, Y + 21);
@@ -2620,7 +2711,7 @@
       const mw = Math.min(190, this.w * 0.26), mh = (mw * F.W) / F.L;
       const X = this.w - mw - 18, Y = this.touchUI ? 112 : this.h - mh - 18, k = mw / F.L;
       ctx.save();
-      ctx.fillStyle = 'rgba(9,14,28,0.85)'; rr(ctx, X - 6, Y - 6, mw + 12, mh + 12, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(10,14,26,0.85)'; rr(ctx, X - 6, Y - 6, mw + 12, mh + 12, 8); ctx.fill();
       for (let i = 0; i < 12; i++) { ctx.fillStyle = i % 2 ? 'rgba(61,139,63,0.9)' : 'rgba(52,124,55,0.9)'; ctx.fillRect(X + i * 10 * k, Y, 10 * k + 0.5, mh); }
       for (const [x0, x1] of [[0, F.TRY_LO], [F.TRY_HI, F.L]]) {
         const owner = g.teams.findIndex((t) => (x0 === 0 ? t.dir > 0 : t.dir < 0));
@@ -2647,21 +2738,102 @@
     }
 
     drawHalftime(g) {
-      const ctx = this.ctx, W = Math.min(420, this.w - 32), H = 190, X = (this.w - W) / 2, Y = this.h / 2 - H / 2;
+      if (g.half >= 2) { this.drawGolden(g); return; }
+      const ctx = this.ctx, W = Math.min(460, this.w - 32), H = 400, X = (this.w - W) / 2, Y = Math.max(20, this.h / 2 - H / 2);
       const k0 = kitOf(g, 0), k1 = kitOf(g, 1);
       ctx.save();
       ctx.fillStyle = GOLD; slant(ctx, X + 20, Y - 18, 160, 34, 8); ctx.fill();
-      ctx.fillStyle = '#0b1530'; ctx.font = `400 26px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#0A0E1A'; ctx.font = `400 26px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('HALF TIME', X + 100, Y);
-      ctx.fillStyle = 'rgba(9,14,28,0.93)'; rr(ctx, X, Y + 16, W, H - 16, 10); ctx.fill();
+      ctx.fillStyle = 'rgba(10,14,26,0.93)'; rr(ctx, X, Y + 16, W, H - 16, 10); ctx.fill();
       ctx.fillStyle = k0.main; ctx.fillRect(X, Y + 16, 10, H - 16);
       ctx.fillStyle = k1.main; ctx.fillRect(X + W - 10, Y + 16, 10, H - 16);
       ctx.font = `400 34px ${DISPLAY}`; ctx.fillStyle = '#fff';
       ctx.fillText(g.teams[0].name, X + W * 0.22, Y + 60); ctx.fillText(g.teams[1].name, X + W * 0.78, Y + 60);
       ctx.font = `400 70px ${DISPLAY}`;
       ctx.fillText(`${g.teams[0].score}  –  ${g.teams[1].score}`, this.w / 2, Y + 104);
+      // first-half numbers, broadcast style: a bar per stat split in the two team colours
+      const s = g.stats, poss = s[0].possession + s[1].possession || 1, terr = s[0].territory + s[1].territory || 1;
+      const rows = [
+        ['POSSESSION', Math.round(s[0].possession / poss * 100), Math.round(s[1].possession / poss * 100), '%'],
+        ['TERRITORY', Math.round(s[0].territory / terr * 100), Math.round(s[1].territory / terr * 100), '%'],
+        ['METRES', Math.round(Math.max(0, s[0].metres)), Math.round(Math.max(0, s[1].metres)), ''],
+        ['TACKLES', s[0].tackles, s[1].tackles, ''],
+        ['LINE BREAKS', s[0].linebreaks, s[1].linebreaks, ''],
+        ['OFFLOADS', s[0].offloads, s[1].offloads, ''],
+        ['TURNOVERS WON', s[0].turnovers, s[1].turnovers, ''],
+        ['PENALTIES CONCEDED', s[0].conceded, s[1].conceded, ''],
+      ];
+      let ry = Y + 140;
+      for (const [label, a, b, suf] of rows) {
+        const tot = (a + b) || 1, bw = W - 120, bx = X + 60;
+        ctx.font = `700 10px ${BODY}`; ctx.fillStyle = 'rgba(244,239,230,0.6)'; ctx.textAlign = 'center';
+        ctx.fillText(label, this.w / 2, ry);
+        ctx.font = `400 22px ${DISPLAY}`; ctx.fillStyle = PAL.ivory;
+        ctx.textAlign = 'left'; ctx.fillText(a + suf, X + 22, ry + 12);
+        ctx.textAlign = 'right'; ctx.fillText(b + suf, X + W - 22, ry + 12);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(bx, ry + 9, bw, 6);
+        ctx.fillStyle = k0.main; ctx.fillRect(bx, ry + 9, bw * a / tot - 1, 6);
+        ctx.fillStyle = k1.main; ctx.fillRect(bx + bw * a / tot + 1, ry + 9, bw * b / tot - 1, 6);
+        ry += 29;
+      }
+      ctx.font = `600 13px ${BODY}`; ctx.fillStyle = '#b9c4d8'; ctx.textAlign = 'center';
+      ctx.fillText(g.stateT > 2.5 ? (this.touchUI ? 'Tap to start the second half' : 'Press SPACE for the second half · ends swap') : 'Ends swap for the second half', this.w / 2, Y + H - 18);
+      ctx.restore();
+    }
+
+    // knockout level at the end of time: golden point card
+    drawGolden(g) {
+      const ctx = this.ctx, W = Math.min(480, this.w - 32), H = 180, X = (this.w - W) / 2, Y = this.h / 2 - H / 2;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10,14,26,0.94)'; slant(ctx, X, Y, W, H, 14); ctx.fill();
+      ctx.fillStyle = GOLD; slant(ctx, X, Y, W, 6, 2); ctx.fill(); slant(ctx, X, Y + H - 6, W, 6, 2); ctx.fill();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `400 58px ${DISPLAY}`; ctx.fillStyle = GOLD;
+      ctx.fillText('GOLDEN POINT', this.w / 2, Y + 54);
+      ctx.font = `400 30px ${DISPLAY}`; ctx.fillStyle = PAL.ivory;
+      ctx.fillText(`${g.teams[0].name}  ${g.teams[0].score} – ${g.teams[1].score}  ${g.teams[1].name}`, this.w / 2, Y + 100);
       ctx.font = `600 13px ${BODY}`; ctx.fillStyle = '#b9c4d8';
-      ctx.fillText(g.stateT > 2.5 ? (this.touchUI ? 'Tap to start the second half' : 'Press SPACE for the second half · ends swap') : 'Ends swap for the second half', this.w / 2, Y + H - 24);
+      ctx.fillText(g.stateT > 2.5 ? (this.touchUI ? 'Tap to kick off extra time' : 'Next score wins · press SPACE') : 'Next score wins', this.w / 2, Y + 144);
+      ctx.restore();
+    }
+
+    // context button prompts over the controlled player (keyboard, gamepad or touch glyphs)
+    drawPrompts(g, dt) {
+      const list = g.prompts || [];
+      const h = g.controlled;
+      this.promptA = (this.promptA || 0) + ((list.length && h && !g.autopilot ? 1 : 0) - (this.promptA || 0)) * Math.min(1, dt * 10);
+      if (this.promptA < 0.02 || !h || !list.length || g.state === 'conversion') return;
+      const pad = this.padMode;
+      const d = g.dir(0), fwd = this.rotated ? '▲' : d > 0 ? '▶' : '◀';
+      const KB = { pass: ['SPACE', 'Pass'], step: ['E', 'Step'], fend: ['F', 'Fend'], kick: ['L', 'Kick'], offload: ['SPACE', 'Offload'], drive: [fwd, 'Leg drive'],
+        cross: ['J/K', 'Cross-kick'], crossSet: ['L', 'Let go'], dive: ['L', 'Dive'], switch: ['SPACE', 'Switch'], jackal: ['E', 'Jackal'], counter: ['F', 'Counter-ruck'],
+        quick: ['SPACE', 'Quick ball'], secure: ['F', 'Secure'], tap: ['SPACE', 'Quick tap'], touch: ['L', 'Kick to touch'], strike: ['SPACE', 'Strike'] };
+      const PAD = { SPACE: 'A', E: 'B', F: 'Y', L: 'X', 'J/K': 'LB/RB', G: 'L3' };
+      const items = list.slice(0, 3).map((k) => { const v = KB[k] || [k, k]; return [pad ? PAD[v[0]] || 'L-STICK' : v[0], v[1]]; });
+      const p = this.project(h.x, h.y, 3.35 - (this.rigs[h.id].fall || 0) * 1.6);
+      if (!p.ok) return;
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.globalAlpha = this.promptA;
+      ctx.textBaseline = 'middle';
+      const parts = items.map(([key, label]) => {
+        ctx.font = `800 11px ${BODY}`; const kw = Math.max(20, ctx.measureText(key).width + 12);
+        ctx.font = `700 12px ${BODY}`; const lw = ctx.measureText(label).width;
+        return { key, label, kw, lw, w: kw + lw + 16 };
+      });
+      const total = parts.reduce((a, q) => a + q.w, 0) + (parts.length - 1) * 6;
+      let x = p.x - total / 2;
+      const y = p.y - 34 - (1 - this.promptA) * 8;
+      for (const q of parts) {
+        ctx.fillStyle = 'rgba(10,14,26,0.82)'; rr(ctx, x, y - 12, q.w, 24, 7); ctx.fill();
+        ctx.fillStyle = PAL.ivory; rr(ctx, x + 3, y - 9, q.kw, 18, 5); ctx.fill();
+        ctx.fillStyle = PAL.ink; ctx.font = `800 11px ${BODY}`; ctx.textAlign = 'center';
+        ctx.fillText(q.key, x + 3 + q.kw / 2, y + 1);
+        ctx.fillStyle = PAL.ivory; ctx.font = `700 12px ${BODY}`; ctx.textAlign = 'left';
+        ctx.fillText(q.label, x + q.kw + 9, y + 1);
+        x += q.w + 6;
+      }
       ctx.restore();
     }
 
@@ -2670,7 +2842,7 @@
       if (!cv || cv.phase !== 'aim') return;
       const W = Math.min(440, this.w - 60), X = (this.w - W) / 2, Y = this.touchUI ? 150 : 140;
       ctx.save();
-      ctx.fillStyle = 'rgba(9,14,28,0.9)'; slant(ctx, X - 24, Y - 44, W + 48, 92, 12); ctx.fill();
+      ctx.fillStyle = 'rgba(10,14,26,0.9)'; slant(ctx, X - 24, Y - 44, W + 48, 92, 12); ctx.fill();
       ctx.fillStyle = kitOf(g, cv.team).main; slant(ctx, X - 24, Y - 44, 12, 92, 12); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = `400 24px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const kn = cv.kicker && cv.kicker.name ? String(cv.kicker.name).split(' ').slice(-1)[0].toUpperCase() : '';
@@ -2678,7 +2850,7 @@
       ctx.fillStyle = '#2a3142'; rr(ctx, X, Y, W, 20, 10); ctx.fill();
       const zw = (cv.zone * W) / 2;
       const gr = ctx.createLinearGradient(X + W / 2 - zw, 0, X + W / 2 + zw, 0);
-      gr.addColorStop(0, '#2fa84a'); gr.addColorStop(0.5, '#6dff8a'); gr.addColorStop(1, '#2fa84a');
+      gr.addColorStop(0, '#B8862F'); gr.addColorStop(0.5, '#F5D58A'); gr.addColorStop(1, '#B8862F');
       ctx.fillStyle = gr; rr(ctx, X + W / 2 - zw, Y, zw * 2, 20, 6); ctx.fill();
       const mx = X + W / 2 + (cv.marker * W) / 2;
       ctx.fillStyle = GOLD; ctx.fillRect(mx - 3, Y - 7, 6, 34);

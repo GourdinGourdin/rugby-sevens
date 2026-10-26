@@ -869,7 +869,7 @@
         if (p.dive > 0) {
           p.dive -= dt;
           p.x += p.vx * dt; p.y += p.vy * dt;
-          if (p.dive <= 0) { p.down = 0.65; p.cooldown = 0.3; }
+          if (p.dive <= 0) { p.down = 0.65; p.cooldown = 0.3; p.fallFwd = true; }
           continue;
         }
         let dvx = 0, dvy = 0;
@@ -1178,7 +1178,7 @@
           this.startContact(c, p, dived);
           return;
         }
-        p.down = fended ? 1.1 : 0.75; p.dive = 0;
+        p.down = fended ? 1.1 : 0.75; p.dive = 0; p.fallFwd = !fended;
         c.vx *= fended ? 0.85 : 0.7; c.vy *= fended ? 0.85 : 0.7;
         this.stats[c.team].breaks++; p.st.missed++;
         this.stats[p.team].missed++;
@@ -1301,7 +1301,7 @@
       this.contact = null;
       const c = ct.c;
       c.held = false;
-      for (const p of ct.tk) { p.held = false; if (ground) { p.down = 0.8 + (ct.gang ? 0.2 : 0); p.cooldown = 1.0; } }
+      for (const p of ct.tk) { p.held = false; if (ground) { p.down = 0.8 + (ct.gang ? 0.2 : 0); p.cooldown = 1.0; p.fallFwd = true; } }
       if (ground) { c.down = 1.25; c.vx *= 0.3; c.vy *= 0.3; c.fallFwd = !ct.dominant; }
     }
 

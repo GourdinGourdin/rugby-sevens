@@ -79,5 +79,8 @@
     };
   };
 
+  // team by id, including the player's own club (built from the cards they own)
+  R.resolveTeam = (id) => (id === 'myclub' ? R.myClubTeam(R.Save ? R.Save.owned() : []) : R.teamById(id));
+
   R.slug = slug;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

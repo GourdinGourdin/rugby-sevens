@@ -40,6 +40,13 @@ Open `index.html` directly, or serve the folder (`python3 -m http.server 8765`) 
 - Scrums and lineouts form up (`p.bind = 'scrum'|'lineout'`, packs = slots 2–4); ruck penalties (~3 % of rucks) restart as `PENALTY` with a 10 m gap.
 - Per-player stats in `p.st` (tries, tackles, missed, breaks, metres, passes, offloads, turnovers); team stats include `linebreaks`, `penalties`, `metres`.
 
+## Modes added on top of the match (meta-game)
+- `src/cup.js` — SEVENS CUP logic (no DOM, `node`-loadable): 8 teams, 2 pools of 4, top 2 to semis, Final. Other matches simulated from ratings with a seeded RNG; knockout draws go to tries then a coin flip. State saved in `Save.data.cup`; trophies in `Save.data.trophies`. `src/cupui.js` has the screens (hero, pool tables, fixtures, bracket, trophy cabinet).
+- Match hook: `startMatch(a, b, {…, onEnd(result)})` — main.js `showEnd` calls it and uses the returned `{title, note, button, onContinue}` (end screen shows "Continue tournament").
+- `src/practice.js` + `src/trainingui.js` — TRAINING: 6 drills on a real `Game` (`startMatch(..., {practice: lessonIndex})`). Players are pinned each sub-step via `Practice.tick` (called from main.js loop), success is read from engine events. +100 credits once when all done.
+- `src/settings.js` — Settings screen (sound default OFF, music, match defaults, replays, commentary, camera/graphics via `renderer.setOptions`, controls reference, reset progress). Extra screens register with `UI.register(name, {render, refresh, init, sync})`.
+- Note: save.js still grants the one-off 10k testing gift on first load; remove before launch.
+
 ## Controls
 Move: arrows / WASD (physical keys, AZERTY ok) · Sprint: Shift
 Attack: Space smart pass · J pass up-screen · K pass down-screen · E sidestep · F hand-off · hold L kick

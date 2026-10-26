@@ -22,15 +22,20 @@
   }
 
   // ---------- routing ----------
-  const SCREENS = ['hub', 'teams', 'packs', 'club', 'pint'];
-  const MUSIC = { hub: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint' };
-  let ctx = null;
+  const SCREENS = ['hub', 'teams', 'packs', 'club', 'pint', 'cup', 'training', 'settings'];
+  const MUSIC = { hub: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint', cup: 'menu', training: 'menu', settings: 'menu' };
+  const renderers = {}, refreshers = [], inits = [], syncers = [];   // extra screens register themselves (cupui.js, trainingui.js, settings.js)
+  let ctx = null, current = 'hub';
   function show(name) {
+    if (name === 'teams') { pick.mode = pick.cupNext ? 'cup' : 'match'; pick.cupNext = false; }
+    current = name;
     for (const s of SCREENS) $(s).classList.toggle('hidden', s !== name);
     if (name === 'teams') renderTeams();
     if (name === 'packs') renderPacks();
     if (name === 'club') renderClub();
+    if (renderers[name]) renderers[name]();
     refresh();
+    const sc = $(name); if (sc) sc.scrollTop = 0;
     if (ctx.audio.music) ctx.audio.music(MUSIC[name]);
   }
   function hideAll() { for (const s of SCREENS) $(s).classList.add('hidden'); }
@@ -40,13 +45,23 @@
     for (const el of document.querySelectorAll('[data-credits]')) el.textContent = d.credits;
     const n = R.Save.owned().length;
     for (const el of document.querySelectorAll('[data-club-count]')) el.textContent = `${n} / ${R.CARD_POOL.length} players collected`;
+    for (const el of document.querySelectorAll('[data-trophies]')) el.textContent = d.trophies || 0;
+    for (const f of refreshers) f(d);
     for (const el of document.querySelectorAll('[data-record]')) el.textContent = d.played ? `Record: ${d.won}W ${d.drawn}D ${d.played - d.won - d.drawn}L` : '';
   }
   function bumpCredits() { for (const el of document.querySelectorAll('.credits')) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } }
 
   // ---------- team select ----------
-  const pick = { side: 'A', A: null, B: null, league: 'top14' };
-  const settings = { difficulty: 'normal', halfLength: 180, timeScale: 0.75 };
+  const pick = { side: 'A', A: null, B: null, league: 'top14', mode: 'match' };
+  // match settings start from the saved defaults (Settings screen) and remember the last choice
+  const sd = R.Save.data;
+  const settings = { difficulty: sd.difficulty || 'normal', halfLength: sd.halfLength || 180, timeScale: sd.timeScale || 0.75 };
+  function syncSeg(id, v) { for (const b of $(id).children) b.classList.toggle('on', String(b.dataset.v) === String(v)); }
+  function syncMatchSettings() {
+    const d = R.Save.data;
+    settings.difficulty = d.difficulty; settings.halfLength = d.halfLength; settings.timeScale = d.timeScale;
+    syncSeg('diff', d.difficulty); syncSeg('len', d.halfLength); syncSeg('speed', d.timeScale);
+  }
   function teamFor(id) { return id === 'myclub' ? R.myClubTeam(R.Save.owned()) : R.teamById(id); }
   function renderTeams() {
     const grid = $('teamGrid');
@@ -68,15 +83,21 @@
       el.classList.toggle('active', pick.side === k);
       el.querySelector('.side-team').innerHTML = t ? `${jersey(t.colors)}<span>${esc(t.short)}</span>` : (pick.side === k ? 'Pick a team ↓' : '—');
     }
-    $('pickTitle').textContent = pick.side === 'A' ? 'CHOOSE YOUR TEAM' : 'CHOOSE THE OPPONENT';
-    $('kickoff').disabled = !(pick.A && pick.B);
+    const cup = pick.mode === 'cup';
+    $('teams').classList.toggle('cup-mode', cup);
+    $('pickTitle').textContent = cup ? 'CHOOSE YOUR CUP TEAM' : pick.side === 'A' ? 'CHOOSE YOUR TEAM' : 'CHOOSE THE OPPONENT';
+    $('kickoff').textContent = cup ? 'ENTER THE CUP' : 'KICK OFF';
+    $('kickoff').disabled = cup ? !pick.A : !(pick.A && pick.B);
   }
   function choose(id) {
+    if (pick.mode === 'cup') { pick.A = id; ctx.audio.play('menu'); renderTeams(); return; }
     if (pick.side === 'A') { pick.A = id; if (pick.B === id) pick.B = null; pick.side = pick.B ? 'A' : 'B'; }
     else { if (id === pick.A) { toast('Pick a different opponent'); return; } pick.B = id; }
     ctx.audio.play('menu');
     renderTeams();
   }
+
+  function syncLeagueTabs() { for (const x of $('leagueTabs').children) x.classList.toggle('on', x.dataset.league === pick.league); }
 
   // ---------- packs ----------
   function renderPacks() {
@@ -162,15 +183,22 @@
       const b = e.target.closest('button'); if (!b) return;
       for (const x of el.children) x.classList.toggle('on', x === b);
       settings[key] = parse(b.dataset.v);
+      R.Save.set(key, settings[key]);
       ctx.audio.play('menu');
     });
   }
 
   R.UI = {
-    jersey, cardHTML, toast, show, hideAll, refresh, bumpCredits, settings, pick,
+    jersey, cardHTML, toast, show, hideAll, refresh, bumpCredits, settings, pick, esc, teamFor, renderTeams, syncMatchSettings,
+    get ctx() { return ctx; }, get current() { return current; },
+    // extra screens: render() runs each time the screen opens; refresh(data) runs on every Save change; init(ctx) once
+    register(name, o) { if (o.render) renderers[name] = o.render; if (o.refresh) refreshers.push(o.refresh); if (o.init) inits.push(o.init); if (o.sync) syncers.push(o.sync); },
+    // open the team picker to choose a Sevens Cup team instead of a match
+    pickForCup() { pick.cupNext = true; pick.side = 'A'; pick.A = null; pick.league = 'top14'; syncLeagueTabs(); show('teams'); },
     init(c) {
       ctx = c;
-      for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => { ctx.audio.init(); ctx.audio.play('menu'); show(b.dataset.go); });
+      R.UI.syncSettings = () => { for (const f of syncers) f(); };
+      for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => { ctx.audio.init(); ctx.audio.play('menu'); show(current === 'teams' && pick.mode === 'cup' && b.dataset.go === 'hub' ? 'cup' : b.dataset.go); });
       $('teamGrid').addEventListener('click', (e) => { const t = e.target.closest('.team'); if (t) choose(t.dataset.id); });
       $('sideA').onclick = () => { pick.side = 'A'; updateSides(); };
       $('sideB').onclick = () => { pick.side = 'B'; updateSides(); };
@@ -187,7 +215,11 @@
       seg('diff', 'difficulty', (v) => v);
       seg('len', 'halfLength', (v) => parseInt(v, 10));
       seg('speed', 'timeScale', (v) => parseFloat(v));
-      $('kickoff').onclick = () => ctx.startMatch(teamFor(pick.A), teamFor(pick.B), settings);
+      $('kickoff').onclick = () => {
+        if (pick.mode === 'cup') { if (R.CupUI) R.CupUI.begin(pick.A, Object.assign({}, settings)); return; }
+        ctx.startMatch(teamFor(pick.A), teamFor(pick.B), settings);
+      };
+      syncMatchSettings();
       $('packShelf').addEventListener('click', (e) => { const b = e.target.closest('[data-buy]'); if (b) buy(b.dataset.buy); });
       $('openingDone').onclick = () => { $('opening').classList.add('hidden'); renderPacks(); refresh(); };
       $('clubFilters').addEventListener('click', (e) => {
@@ -195,7 +227,7 @@
         for (const x of $('clubFilters').querySelectorAll('button')) x.classList.toggle('on', x === b);
         clubFilter = b.dataset.r; renderClub();
       });
-      $('playClub').onclick = () => { pick.A = 'myclub'; pick.side = 'B'; show('teams'); };
+      $('playClub').onclick = () => { pick.mode = 'match'; pick.A = 'myclub'; pick.side = 'B'; show('teams'); };
       let pintDiff = 'normal';
       $('pintDiff').addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
@@ -204,7 +236,13 @@
       });
       $('pintCpu').onclick = () => ctx.startPint('cpu', pintDiff);
       $('pintDuo').onclick = () => ctx.startPint('duo');
+      for (const f of inits) f(ctx);
       R.Save.onChange(refresh);
+      // Escape steps back out of a sub-screen (matches handle Escape themselves)
+      addEventListener('keydown', (e) => {
+        if (e.code !== 'Escape' || e.repeat || current === 'hub' || $(current).classList.contains('hidden') || !$('opening').classList.contains('hidden') || document.querySelector('.walkout')) return;
+        show(current === 'teams' && pick.mode === 'cup' ? 'cup' : 'hub');
+      });
       refresh();
     },
   };

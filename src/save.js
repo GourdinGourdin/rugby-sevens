@@ -2,7 +2,14 @@
 (function (root) {
   'use strict';
   const KEY = 'rugby7.save.v1';
-  const fresh = () => ({ credits: 100, cards: {}, played: 0, won: 0, drawn: 0, packsOpened: 0, tutorialDone: false, myTeam: null, musicVol: 0.5, sfxMuted: true });
+  // player-facing settings (kept when progress is reset); sound defaults to OFF
+  const SETTINGS = () => ({ musicVol: 0.5, sfxMuted: true, difficulty: 'normal', halfLength: 180, timeScale: 0.75, replays: true, commentary: true, camera: 'broadcast', quality: 'high' });
+  const fresh = () => Object.assign({
+    credits: 100, cards: {}, played: 0, won: 0, drawn: 0, packsOpened: 0, tutorialDone: false, myTeam: null,
+    cup: null,                      // Sevens Cup run in progress (see cup.js), or null
+    trophies: 0, cupHistory: [],    // trophy cabinet
+    training: { done: [], rewarded: false },
+  }, SETTINGS());
 
   let data = fresh();
   try { const raw = localStorage.getItem(KEY); if (raw) data = Object.assign(fresh(), JSON.parse(raw)); } catch (e) { /* private mode: play without saving */ }
@@ -26,6 +33,12 @@
     has(id) { return !!data.cards[id]; },
     record(result) { data.played++; if (result === 'win') data.won++; if (result === 'draw') data.drawn++; changed(); },
     set(k, v) { data[k] = v; changed(); },
-    reset() { data = fresh(); changed(); },
+    // wipe progress (credits, cards, record, cup, training) but keep the player's settings
+    reset() {
+      const keep = {};
+      for (const k of Object.keys(SETTINGS())) keep[k] = data[k];
+      data = Object.assign(fresh(), keep, { gift10k: true });
+      changed();
+    },
   };
 })(globalThis);

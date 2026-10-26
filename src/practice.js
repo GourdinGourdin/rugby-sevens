@@ -1,0 +1,264 @@
+// TRAINING: guided drills that run on the real Game (autopilot off). Everything is driven from outside the engine:
+// players are placed / pinned each sub-step, the ball is handed over directly, and engine events decide success.
+(function (root) {
+  'use strict';
+  const R = (root.Rugby = root.Rugby || {});
+  const $ = (id) => document.getElementById(id);
+
+  const mk = (name, pos, o) => Object.assign({ name, pos, ovr: 78, pac: 80, pow: 75, tac: 75, han: 78, kic: 70 }, o);
+  const SQUAD_A = [mk('Rookie W1', 'WG', { pac: 86 }), mk('Rookie SH', 'SH'), mk('Rookie PR', 'PR', { pow: 86, pac: 62 }), mk('Rookie HK', 'HK', { pow: 82, pac: 64 }), mk('Rookie FL', 'FL', { pow: 78 }), mk('Rookie FH', 'FH', { kic: 84, pac: 82 }), mk('Rookie W2', 'WG', { pac: 86 })];
+  const TEAM_A = { id: 'trainees', name: 'Training Squad', short: 'YOU', league: 'club', rating: 78, colors: { primary: '#1e5bff', secondary: '#f5c542', shorts: '#0a1d55', socks: '#1e5bff', text: '#ffffff' }, players: SQUAD_A };
+  const TEAM_B = { id: 'dummies', name: 'Sparring Partners', short: 'OPP', league: 'club', rating: 70, colors: { primary: '#d8343a', secondary: '#ffffff', shorts: '#1c1c22', socks: '#d8343a', text: '#ffffff' }, players: SQUAD_A.map((p) => Object.assign({}, p, { name: p.name.replace('Rookie', 'Partner') })) };
+
+  const S = { on: false, game: null, idx: 0, flags: {}, obj: {}, pins: new Map(), arr: null, seen: 0, t: 0, doneAt: null, failAt: null, failMsg: '', attempts: 0, hooks: null, finished: false, me: null, foe: null, start: 0, diveT: -9 };
+
+  // ---------- layout helpers ----------
+  const T0 = (g, slot) => g.players[slot], T1 = (g, slot) => g.players[7 + slot];
+  function put(g, p, x, y, face) { g.place(p, x, y); p.fx = face == null ? (p.team === 0 ? 1 : -1) : face; p.fy = 0; p.svx = p.svy = 0; }
+  function pin(g, p, x, y, face) { put(g, p, x, y, face); S.pins.set(p, { x, y }); }
+  // players not needed by the drill: team 0 wait in their own in-goal (never passing targets), team 1 along the touchline
+  function parkRest(g, used) {
+    let i = 0;
+    for (const p of g.players) {
+      if (used.has(p)) continue;
+      if (p.team === 0) pin(g, p, 4, 8 + (i++ % 7) * 8);
+      else pin(g, p, 28 + (i++ % 7) * 11, -3.5, 0);
+    }
+  }
+  function giveTo(g, p) {
+    const b = g.ball;
+    Object.assign(b, { state: 'carried', carrier: p, target: null, kicked: false, rolled: new Set(), noCatch: null, noCatchT: 0, lastTeam: p.team, vx: 0, vy: 0, vz: 0, z: 1 });
+    b.x = p.x + p.fx * 0.35; b.y = p.y;
+    p.kickCharge = 0; p.kickArmed = false; p.lbDone = false;
+    g.lastPossTeam = p.team;
+    if (p.team === 0) g.setControlled(p);
+  }
+
+  // ---------- the lessons ----------
+  // layout(g): stage the scene and return {used}; update(g, evs): mark objectives; fail(g, evs): message when the attempt is lost
+  const SIDESTEP_TIP = 'Tackled. Wait until the defender is a couple of metres away, then press E.';
+  const LESSONS = [
+    {
+      id: 'run', title: 'Run & sprint', keys: ['WASD', 'SHIFT'],
+      text: 'Move with the arrow keys or WASD (ZQSD on AZERTY). Hold SHIFT to sprint, but sprinting drains the green stamina bar. Carry the ball over the try line at the far end.',
+      objectives: [['run', 'Run towards the try line'], ['sprint', 'Sprint with SHIFT'], ['try', 'Score a try']],
+      layout(g) { const me = T0(g, 5); S.start = 40; pin(g, me, 40, 35); S.pins.delete(me); giveTo(g, me); return new Set([me]); },
+      update(g, evs) {
+        if (S.me.x > S.start + 6) ok('run');
+        if (S.me.isSprinting) ok('sprint');
+        if (evs.some((e) => e.type === 'try' && e.team === 0)) ok('try');
+      },
+      fail: () => 'Out of play. Stay inside the touchlines and keep running.',
+    },
+    {
+      id: 'pass', title: 'Pass to a team-mate', keys: ['SPACE', 'J', 'K'],
+      text: 'Passes only go backwards. Press SPACE to pass to the best-placed team-mate (the dotted line shows who). J passes to the player up the screen, K down the screen. Pass before the defender reaches you.',
+      objectives: [['pass', 'Pass with SPACE'], ['catch', 'Team-mate catches the ball']],
+      layout(g) {
+        const me = T0(g, 5), a = T0(g, 1), b = T0(g, 4), e = T1(g, 3);
+        pin(g, me, 62, 35); S.pins.delete(me); giveTo(g, me);
+        pin(g, a, 53, 22); pin(g, b, 53, 48);
+        put(g, e, 84, 35); e.tac = 25; e.str = 0.85;
+        return new Set([me, a, b, e]);
+      },
+      update(g, evs) {
+        if (evs.some((e) => e.type === 'pass' && e.team === 0)) ok('pass');
+        const c = g.ball.carrier;
+        if (S.obj.pass && c && c.team === 0 && c !== S.me) ok('catch');
+      },
+      fail: (g) => (g.ball.carrier && g.ball.carrier.team === 1 ? 'Intercepted. Pass earlier, before the defender is close.' : 'Tackled before passing. Press SPACE while a team-mate is behind you.'),
+    },
+    {
+      id: 'sidestep', title: 'Sidestep', keys: ['E'],
+      text: 'A defender is charging at you. Press E just before contact to step off your line (up or down the screen with the stick) and leave him grasping at air.',
+      objectives: [['step', 'Sidestep with E'], ['past', 'Get past the defender']],
+      layout(g) {
+        const me = T0(g, 5), e = T1(g, 3);
+        pin(g, me, 40, 35); S.pins.delete(me); giveTo(g, me);
+        put(g, e, 80, 35); e.tac = S.attempts >= 3 ? 0 : 25; e.str = 0.85;
+        S.foe = e;
+        return new Set([me, e]);
+      },
+      update(g, evs) {
+        if (evs.some((e) => e.type === 'sidestep' && e.team === 0)) ok('step');
+        if (S.obj.step && g.ball.carrier === S.me && S.me.x - S.foe.x > 1.2) ok('past');
+      },
+      fail: () => SIDESTEP_TIP,
+    },
+    {
+      id: 'handoff', title: 'Hand-off', keys: ['F'],
+      text: 'When a defender is right in front of you, press F to fend him off with a hand-off. Time it as he arrives; there is a short cooldown, so you cannot spam it.',
+      objectives: [['fend', 'Hand-off with F'], ['past', 'Break through the defender']],
+      layout(g) {
+        const me = T0(g, 5), e = T1(g, 3);
+        pin(g, me, 40, 35); S.pins.delete(me); giveTo(g, me);
+        put(g, e, 80, 35); e.tac = S.attempts >= 3 ? 0 : 25; e.str = 0.85;
+        S.foe = e;
+        return new Set([me, e]);
+      },
+      update(g, evs) {
+        if (evs.some((e) => e.type === 'fend' && e.team === 0)) ok('fend');
+        if (S.obj.fend && g.ball.carrier === S.me && S.me.x - S.foe.x > 1.2) ok('past');
+      },
+      fail: () => 'Tackled. Press F just as the defender is about to hit you, with him in front of you.',
+    },
+    {
+      id: 'kick', title: 'Kick ahead & chase', keys: ['L (hold)'],
+      text: 'Hold L to charge a kick: the longer you hold, the further it goes. Release to kick, then chase the ball and catch it. Steer up or down to angle the kick; keep it in the field.',
+      objectives: [['kick', 'Hold L, then release to kick'], ['chase', 'Chase and catch your kick']],
+      layout(g) { const me = T0(g, 5); pin(g, me, 38, 35); S.pins.delete(me); giveTo(g, me); return new Set([me]); },
+      update(g, evs) {
+        if (evs.some((e) => e.type === 'kick' && e.team === 0)) ok('kick');
+        const c = g.ball.carrier;
+        if (S.obj.kick && c && c.team === 0 && g.ball.state === 'carried') ok('chase');
+      },
+      fail: (g) => (g.state === 'restart' ? 'The ball went into touch. Keep the stick centred to kick down the middle.' : 'Lost the ball. Release L, then run onto it and catch it.'),
+    },
+    {
+      id: 'defend', title: 'Defend', keys: ['SPACE', 'L'],
+      text: 'The yellow ring marks the defender you control. Press SPACE to switch to the one nearest the ball, run into the carrier to tackle, and press L to dive when he is just out of reach.',
+      objectives: [['switch', 'Switch player with SPACE'], ['tackle', 'Tackle the ball carrier'], ['dive', 'Make a dive tackle with L']],
+      layout(g) {
+        const foe = T1(g, 5), far = T0(g, 3), mid = T0(g, 4);
+        pin(g, foe, 92, 35, -1); S.pins.delete(foe); giveTo(g, foe);
+        pin(g, mid, 66, 35, 1);
+        pin(g, far, 62, 10, 1); S.pins.delete(far); g.setControlled(far); g.controlled = far;
+        g.lastPossTeam = 1;
+        S.foe = foe;
+        return new Set([foe, mid, far]);
+      },
+      update(g, evs) {
+        for (const e of evs) {
+          if (e.type === 'switch') ok('switch');
+          if (e.type === 'dive') S.diveT = g.time;
+          if (e.type === 'tackle' && e.team === 0 && g.controlled && e.name === g.controlled.name) {
+            ok('tackle');
+            if (g.time - S.diveT < 0.9) ok('dive');
+          }
+        }
+      },
+      fail: (g) => (g.state === 'try' ? 'He scored. Tackle him before the line.' : 'Your team-mate got there first. Press SPACE to take control of the defender nearest the ball and tackle him yourself.'),
+    },
+  ];
+
+  const ok = (k) => { if (!S.obj[k]) { S.obj[k] = true; S.dirty = true; } };
+
+  // ---------- staging ----------
+  function stage(keepProgress) {
+    const g = S.game, L = LESSONS[S.idx];
+    S.pins = new Map();
+    if (!keepProgress) S.obj = {};
+    g.state = 'play'; g.stateT = 0; g.clock = 0; g.timeUp = false; g.half = 1; g.restart = null; g.ruck = null; g.tryInfo = null; g.passRead = null; g.tryReplayed = false;
+    g.events = [];
+    for (const p of g.players) {
+      Object.assign(p, { down: 0, dive: 0, cooldown: 0, step: 0, stepCd: 0, juke: 0, fend: 0, fendCd: 0, stamina: 1, kickCharge: 0, bind: null, vx: 0, vy: 0, svx: 0, svy: 0, isSprinting: false });
+      const base = p.team === 0 ? SQUAD_A : TEAM_B.players;
+      p.tac = base[p.slot].tac; p.str = 0.7 + base[p.slot].pow * 0.0058;
+    }
+    Object.assign(g.ball, { carrier: null, state: 'dead', target: null, kicked: false });
+    S.me = T0(g, 5);
+    g.controlled = S.me;
+    const used = L.layout(g);
+    parkRest(g, used);
+    S.arr = null; S.seen = 0; S.failAt = null; S.diveT = -9;
+    render();
+  }
+
+  // ---------- per-sub-step hook (called by main.js after every game.update) ----------
+  function tick(g, dt) {
+    if (!S.on || g !== S.game) return;
+    S.t += dt;
+    if (S.finished) return;
+    const L = LESSONS[S.idx];
+    if (S.doneAt != null) { if (S.t >= S.doneAt) next(); return; }
+    if (S.failAt != null) { if (S.t >= S.failAt) stage(true); return; }
+    // keep frozen players where they are; the player you control is never pinned and downed ones fall over
+    for (const [p, a] of S.pins) {
+      if (p === g.controlled && !g.autopilot) { a.x = p.x; a.y = p.y; continue; }
+      if (p.down > 0 || p.dive > 0) continue;
+      p.x = p.tx = a.x; p.y = p.ty = a.y; p.vx = p.vy = 0;
+    }
+    if (g.events !== S.arr) { S.arr = g.events; S.seen = 0; }
+    const evs = g.events.slice(S.seen); S.seen = g.events.length;
+    L.update(g, evs);
+    if (L.objectives.every((o) => S.obj[o[0]])) { complete(); return; }
+    // the attempt is lost when play stops for anything that is not a success
+    const lost = g.state !== 'play' || (L.id !== 'defend' && g.ball.carrier && g.ball.carrier.team === 1) || (L.id === 'defend' && g.ball.carrier && g.ball.carrier.team === 0);
+    if (lost) { S.attempts++; S.failAt = S.t + 1.3; S.failMsg = L.fail(g); render(); }
+    else if (S.dirty) render();
+  }
+
+  function complete() {
+    const L = LESSONS[S.idx];
+    S.doneAt = S.t + 1.9;
+    S.pending = true;
+    const d = R.Save.data.training || { done: [], rewarded: false };
+    if (!d.done.includes(L.id)) R.Save.set('training', Object.assign({}, d, { done: d.done.concat([L.id]) }));
+    if (S.hooks && S.hooks.cheer) S.hooks.cheer();
+    render();
+  }
+  function next() {
+    S.doneAt = null; S.attempts = 0;
+    if (S.idx + 1 >= LESSONS.length) { allDone(); return; }
+    S.idx++; stage(false);
+  }
+  function allDone() {
+    S.finished = true;
+    const d = R.Save.data.training;
+    let bonus = 0;
+    if (!d.rewarded && LESSONS.every((l) => d.done.includes(l.id))) { bonus = 100; R.Save.set('training', Object.assign({}, d, { rewarded: true })); R.Save.addCredits(bonus); if (S.hooks && S.hooks.coin) S.hooks.coin(); }
+    S.bonus = bonus;
+    render();
+  }
+
+  // ---------- HUD card ----------
+  function card() {
+    let el = $('practice');
+    if (!el) { el = document.createElement('div'); el.id = 'practice'; el.className = 'practice hidden'; document.body.appendChild(el); }
+    return el;
+  }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function render() {
+    S.dirty = false;
+    const el = card(), L = LESSONS[S.idx];
+    el.classList.remove('hidden');
+    if (S.finished) {
+      el.className = 'practice finished';
+      el.innerHTML = `<div class="pr-kicker">Training complete</div><h3>YOU'RE MATCH READY</h3>
+        <p class="pr-text">All six drills done.${S.bonus ? ` <b class="pr-bonus"><i class="coin"></i>+${S.bonus} credits</b> for finishing the course.` : ' Replay any lesson from the Training screen.'}</p>
+        <div class="pr-actions"><button class="btn" data-pr="play">PLAY A MATCH</button><button class="btn alt" data-pr="menu">Back to training</button></div>`;
+      return;
+    }
+    el.className = 'practice' + (S.doneAt != null ? ' ok' : S.failAt != null ? ' bad' : '');
+    const dots = LESSONS.map((l, i) => `<i class="${i < S.idx || (i === S.idx && S.doneAt != null) ? 'done' : i === S.idx ? 'on' : ''}"></i>`).join('');
+    el.innerHTML = `<div class="pr-head"><span class="pr-kicker">Lesson ${S.idx + 1} of ${LESSONS.length}</span><span class="pr-dots">${dots}</span></div>
+      <h3>${esc(L.title.toUpperCase())}</h3>
+      <p class="pr-text">${esc(L.text)}</p>
+      <ul class="pr-obj">${L.objectives.map((o) => `<li class="${S.obj[o[0]] ? 'done' : ''}"><i></i>${esc(o[1])}</li>`).join('')}</ul>
+      <div class="pr-msg" role="status">${S.doneAt != null ? 'Lesson complete. Next drill coming up...' : S.failAt != null ? esc(S.failMsg) : ''}</div>
+      <div class="pr-actions"><button class="link" data-pr="skip">Skip lesson</button><button class="link" data-pr="menu">Exit</button></div>`;
+  }
+
+  function onClick(e) {
+    const b = e.target.closest('[data-pr]'); if (!b) return;
+    const k = b.dataset.pr;
+    if (k === 'menu') S.hooks.exit('training');
+    else if (k === 'play') S.hooks.exit('teams');
+    else if (k === 'skip') { S.doneAt = null; S.attempts = 0; if (S.idx + 1 >= LESSONS.length) { S.finished = true; S.bonus = 0; render(); } else { S.idx++; stage(false); } }
+  }
+
+  R.Practice = {
+    LESSONS, TEAM_A, TEAM_B,
+    get active() { return S.on; },
+    get lesson() { return S.idx; },
+    // main.js calls this right after creating the Game for a practice session
+    attach(game, idx, hooks) {
+      S.on = true; S.game = game; S.idx = Math.max(0, Math.min(LESSONS.length - 1, idx | 0)); S.hooks = hooks || {}; S.finished = false; S.doneAt = null; S.attempts = 0; S.t = 0; S.bonus = 0;
+      const el = card(); if (!el._wired) { el.addEventListener('click', onClick); el._wired = true; }
+      stage(false);
+    },
+    tick,
+    stop() { S.on = false; S.game = null; const el = $('practice'); if (el) el.classList.add('hidden'); },
+    progress() { const d = R.Save.data.training || { done: [] }; return { done: d.done.length, total: LESSONS.length, rewarded: !!d.rewarded }; },
+  };
+})(globalThis);

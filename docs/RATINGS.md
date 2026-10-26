@@ -164,3 +164,6 @@ Some 2025 Dream Team / RugbyPass Top-20 players are missing from the internation
 - https://djcoilrugby.com/2026/07/02/toulouse-secures-historic-fourth-consecutive-top-14-title/
 - https://ewn.co.za/2026/02/03/fit-again-dupont-returns-to-france-team-to-face-ireland
 - https://board.bigant.com/t/fun-with-player-ratings/1242
+
+## Added stars (2026-10-26)
+Missing from the squad snapshots but essential for the card game: Feinberg-Mngomezulu FH 93, Savea N8 93, Itoje LK 92, Ramos FB 91, Snyman LK 90, Doris N8 90, Thomas du Toit PR 89, Huw Jones CE 88 (RugbyPass Top 100 Dec 2025 order).

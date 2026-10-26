@@ -1,5 +1,5 @@
 // Ratings fact-checked 2026-10-26 (see docs/RATINGS.md): World Rugby Awards 2025 (POY Marx; nominees du Toit, Nché, Bielle-Biarrey; Dream Team), RugbyPass Top 100 men's players (Dec 2025), Six Nations 2026 Player of the Championship (Bielle-Biarrey), Nuit du Rugby 2026 (Top 14 POY Jack Willis; finalists Jalibert, Plummer), 2025-26 Top 14 final (Toulouse 28-20 Montpellier). Big Ant Rugby 25 has no public ratings list; community lists put its top players at ~91-93.
-// Top 10 nations, World Rugby men's rankings as of 18 October 2026 (post-Bledisloe Cup: RSA 93.09, NZL 92.27, IRL 88.08, FRA 87.43, ENG 85.68, SCO 84.78, AUS 84.43, ARG 82.24, JPN 77.28, FIJ 76.81). Sources: https://briefly.co.za/sports/rugby/256365-all-blacks-narrow-gap-springboks-latest-world-rugby-rankings-bledisloe-cup-victory/ ; https://www.rugbypass.com/news/3-up-6-down-as-world-rankings-get-shaken-up/ ; https://rugby365.com/countries/australia/world-rankings-all-blacks-to-close-gap-on-boks-again/ . Players verified against each union's latest 2026 squad as listed on Wikipedia national-team pages (squad dates: RSA 22 Jul, NZL 29 Sep, IRL 21 Oct, FRA 21 Oct, ENG 22 Jun, SCO 9 Jun, AUS 23 Oct, ARG 17 Aug, JPN 8 Oct, FIJ 15 Oct 2026) and official union announcements, e.g. https://www.irishrugby.ie/news/farrell-names-ireland-squad-nations-championship-northern-hemisphere-series ; https://www.englandrugby.com/follow/news-and-media/england-squad-named-nations-championship-2026 ; https://scottishrugby.org/news-and-features/hiddleston-and-stephen-named-for-nations-championship/ ; https://www.ffr.fr/actualites/xv-de-france ; https://www.rugby.com.au/news/wallabies-squad-confirmed-for-november ; https://en.wikipedia.org/wiki/France_national_rugby_union_team ; https://en.wikipedia.org/wiki/Japan_national_rugby_union_team ; ratings are game-balance estimates.
+// Top 10 nations, World Rugby men's rankings as of 18 October 2026 (post-Bledisloe Cup: RSA 93.09, NZL 92.27, IRL 88.08, FRA 87.43, ENG 85.68, SCO 84.78, AUS 84.43, ARG 82.24, JPN 77.28, FIJ 76.81). Sources: https://briefly.co.za/sports/rugby/256365-all-blacks-narrow-gap-springboks-latest-world-rugby-rankings-bledisloe-cup-victory/ ; https://www.rugbypass.com/news/3-up-6-down-as-world-rankings-get-shaken-up/ ; https://rugby365.com/countries/australia/world-rankings-all-blacks-to-close-gap-on-boks-again/ . Players verified against each union's latest 2026 squad as listed on Wikipedia national-team pages (squad dates: RSA 22 Jul, NZL 29 Sep, IRL 21 Oct, FRA 21 Oct, ENG 22 Jun, SCO 9 Jun, AUS 23 Oct, ARG 17 Aug, JPN 8 Oct, FIJ 15 Oct 2026) and official union announcements, e.g. https://www.irishrugby.ie/news/farrell-names-ireland-squad-nations-championship-northern-hemisphere-series ; https://www.englandrugby.com/follow/news-and-media/england-squad-named-nations-championship-2026 ; https://scottishrugby.org/news-and-features/hiddleston-and-stephen-named-for-nations-championship/ ; https://www.ffr.fr/actualites/xv-de-france ; https://www.rugby.com.au/news/wallabies-squad-confirmed-for-november ; https://en.wikipedia.org/wiki/France_national_rugby_union_team ; https://en.wikipedia.org/wiki/Japan_national_rugby_union_team ; ratings are game-balance estimates. Added 2026-10-26 for the card game (stars missing from those squad snapshots): Feinberg-Mngomezulu, Snyman, Thomas du Toit, Savea, Doris, Ramos, Itoje, Huw Jones.
 (function (root) {
   root.Rugby = root.Rugby || {};
   root.Rugby.TEAMS_INTL = [
@@ -20,6 +20,9 @@
         { name: 'Jesse Kriel', pos: 'CE', nat: 'RSA', ovr: 87, pac: 85, pow: 90, tac: 86, han: 81, kic: 65, },
         { name: 'Cheslin Kolbe', pos: 'WG', nat: 'RSA', ovr: 92, pac: 99, pow: 82, tac: 81, han: 83, kic: 63, },
         { name: 'Kurt-Lee Arendse', pos: 'WG', nat: 'RSA', ovr: 88, pac: 98, pow: 76, tac: 80, han: 77, kic: 56, },
+        { name: 'Sacha Feinberg-Mngomezulu', pos: 'FH', nat: 'RSA', ovr: 93, pac: 88, pow: 78, tac: 82, han: 93, kic: 94, },
+        { name: 'RG Snyman', pos: 'LK', nat: 'RSA', ovr: 90, pac: 74, pow: 93, tac: 88, han: 80, kic: 50, },
+        { name: 'Thomas du Toit', pos: 'PR', nat: 'RSA', ovr: 89, pac: 62, pow: 97, tac: 86, han: 68, kic: 40, },
       ],
     },
     {
@@ -39,6 +42,7 @@
         { name: 'Rieko Ioane', pos: 'CE', nat: 'NZL', ovr: 85, pac: 90, pow: 84, tac: 82, han: 80, kic: 60, },
         { name: 'Will Jordan', pos: 'WG', nat: 'NZL', ovr: 91, pac: 99, pow: 82, tac: 86, han: 81, kic: 65, },
         { name: 'Damian McKenzie', pos: 'FB', nat: 'NZL', ovr: 88, pac: 97, pow: 74, tac: 77, han: 89, kic: 87, },
+        { name: 'Ardie Savea', pos: 'N8', nat: 'NZL', ovr: 93, pac: 86, pow: 92, tac: 93, han: 88, kic: 55, },
       ],
     },
     {
@@ -58,6 +62,7 @@
         { name: 'Garry Ringrose', pos: 'CE', nat: 'IRL', ovr: 87, pac: 90, pow: 88, tac: 91, han: 86, kic: 65, },
         { name: 'Mack Hansen', pos: 'WG', nat: 'IRL', ovr: 85, pac: 93, pow: 78, tac: 76, han: 80, kic: 60, },
         { name: 'Hugo Keenan', pos: 'FB', nat: 'IRL', ovr: 86, pac: 89, pow: 74, tac: 82, han: 81, kic: 77, },
+        { name: 'Caelan Doris', pos: 'N8', nat: 'IRL', ovr: 90, pac: 82, pow: 90, tac: 90, han: 86, kic: 55, },
       ],
     },
     {
@@ -77,6 +82,7 @@
         { name: 'Émilien Gailleton', pos: 'CE', nat: 'FRA', ovr: 84, pac: 84, pow: 82, tac: 81, han: 81, kic: 64, },
         { name: 'Louis Bielle-Biarrey', pos: 'WG', nat: 'FRA', ovr: 93, pac: 99, pow: 80, tac: 84, han: 86, kic: 72, },
         { name: 'Damian Penaud', pos: 'WG', nat: 'FRA', ovr: 90, pac: 97, pow: 80, tac: 82, han: 86, kic: 70, },
+        { name: 'Thomas Ramos', pos: 'FB', nat: 'FRA', ovr: 91, pac: 85, pow: 72, tac: 80, han: 90, kic: 96, },
       ],
     },
     {
@@ -96,6 +102,7 @@
         { name: 'Seb Atkinson', pos: 'CE', nat: 'ENG', ovr: 80, pac: 78, pow: 76, tac: 79, han: 74, kic: 58, },
         { name: 'Tommy Freeman', pos: 'WG', nat: 'ENG', ovr: 89, pac: 96, pow: 85, tac: 85, han: 78, kic: 58, },
         { name: 'Immanuel Feyi-Waboso', pos: 'WG', nat: 'ENG', ovr: 88, pac: 98, pow: 82, tac: 78, han: 78, kic: 58, },
+        { name: 'Maro Itoje', pos: 'LK', nat: 'ENG', ovr: 92, pac: 75, pow: 91, tac: 93, han: 82, kic: 50, },
       ],
     },
     {
@@ -115,6 +122,7 @@
         { name: 'Darcy Graham', pos: 'WG', nat: 'SCO', ovr: 86, pac: 97, pow: 76, tac: 82, han: 77, kic: 57, },
         { name: 'Duhan van der Merwe', pos: 'WG', nat: 'SCO', ovr: 85, pac: 96, pow: 87, tac: 81, han: 74, kic: 56, },
         { name: 'Jack Dempsey', pos: 'FL', nat: 'SCO', ovr: 85, pac: 78, pow: 79, tac: 87, han: 73, kic: 53, },
+        { name: 'Huw Jones', pos: 'CE', nat: 'SCO', ovr: 88, pac: 90, pow: 80, tac: 82, han: 86, kic: 62, },
       ],
     },
     {

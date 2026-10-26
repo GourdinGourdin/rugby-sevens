@@ -13,10 +13,13 @@
   const SKIN = ['#f1c9a5', '#d9a47c', '#a86f4c', '#7a4a2c', '#e8b892', '#c48a62', '#8d5a3b'];
   const SKIN_ALL = ['#f6d3b5', '#f1c9a5', '#e8b88f', '#d9a479', '#c68b60', '#a86f48', '#8a5636', '#6b4027', '#4e2e1c'];
   const HAIR_ALL = ['#2a1a10', '#3b281c', '#5a3a22', '#7a5230', '#b07a3c', '#d6b06a', '#1a1414', '#8a3a1a'];
+  // jersey design per team: a few real ones, the rest a stable pick
+  const PATTERNS = { racing: 'hoops', bayonne: 'band', clermont: 'band', toulon: 'yoke', bordeaux: 'chevron', larochelle: 'yoke', stadefrancais: 'chevron', pau: 'panels', castres: 'band', montpellier: 'sash', lyon: 'chevron', perpignan: 'hoops', vannes: 'panels', toulouse: 'panels', france: 'panels', 'new-zealand': 'panels', 'south-africa': 'yoke', ireland: 'panels', england: 'band', scotland: 'panels', australia: 'yoke', argentina: 'hoops', japan: 'hoops', fiji: 'chevron' };
+  const patternOf = (def) => (def && (PATTERNS[def.id] || ['band', 'chevron', 'yoke', 'panels', 'hoops'][hashStr(def.id || def.name || '') % 5])) || 'band';
   const hashStr = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   const HAIR = ['#2a1a10', '#5a3a1a', '#111111', '#8a6a3a', '#1d1410', '#3b2616', '#0d0d0d'];
   const GOLD = '#ffd34d';
-  const PS = 1.12; // player scale (slightly larger than life for readability)
+  const PS = 1.22; // player scale (slightly larger than life for readability)
   const BS = 1.75; // ball scale
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -490,18 +493,22 @@
     buildPlayers() {
       const cyl = (rt, rb, h, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
       const G = {
-        torso: (() => { const g = cyl(0.25, 0.19, 0.6, 12); g.scale(0.68, 1, 1); return g; })(),
+        // sculpted torso: waist → chest → broad shoulders → neck line (lathe keeps cylinder-style UVs)
+        torso: (() => {
+          const pts = [[0.19, -0.3], [0.2, -0.18], [0.235, -0.02], [0.27, 0.13], [0.285, 0.22], [0.27, 0.27], [0.2, 0.31], [0.11, 0.33]].map(([r, y]) => new THREE.Vector2(r, y));
+          const g = new THREE.LatheGeometry(pts, 20); g.scale(0.66, 1, 1); g.computeVertexNormals(); return g;
+        })(),
         band: (() => { const g = cyl(0.236, 0.226, 0.09, 12); g.scale(0.7, 1, 1.02); return g; })(),
         collar: (() => { const g = cyl(0.1, 0.14, 0.06, 10); return g; })(),
-        shoulder: new THREE.SphereGeometry(0.105, 10, 8),
+        shoulder: new THREE.SphereGeometry(0.112, 14, 10),
         pelvis: (() => { const g = cyl(0.2, 0.215, 0.24, 10); g.scale(0.72, 1, 1); return g; })(),
         shortLeg: cyl(0.1, 0.092, 0.17),
-        thigh: cyl(0.083, 0.066, 0.42),
-        sock: cyl(0.066, 0.05, 0.42),
-        boot: (() => { const g = new THREE.BoxGeometry(0.25, 0.08, 0.11); return g; })(),
-        upper: cyl(0.068, 0.056, 0.3),
-        fore: cyl(0.052, 0.042, 0.27),
-        hand: new THREE.SphereGeometry(0.052, 8, 6),
+        thigh: cyl(0.088, 0.066, 0.42, 12),
+        sock: (() => { const g = cyl(0.064, 0.046, 0.42, 12); return g; })(),
+        boot: (() => { const g = new THREE.SphereGeometry(0.1, 12, 8); g.scale(1.35, 0.45, 0.62); return g; })(),
+        upper: cyl(0.074, 0.058, 0.3, 12),
+        fore: cyl(0.056, 0.044, 0.27, 12),
+        hand: new THREE.SphereGeometry(0.055, 10, 8),
         neck: cyl(0.062, 0.07, 0.12, 8),
         head: (() => { const g = new THREE.SphereGeometry(0.13, 14, 10); g.scale(0.95, 1.1, 0.92); return g; })(),
         hair: (() => { const g = new THREE.SphereGeometry(0.137, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42); g.scale(1, 1.08, 0.95); return g; })(),
@@ -539,7 +546,7 @@
       const torso = new THREE.Group(); hips.add(torso);
       const chest = new THREE.Group(); torso.add(chest);
       mesh(G.torso, mats.shirt, true, chest, 0, 0.36, 0);
-      mesh(G.band, mats.stripe, false, chest, 0, 0.36, 0);
+      const band = mesh(G.band, mats.stripe, false, chest, 0, 0.36, 0);
       mesh(G.collar, mats.stripe, false, chest, 0, 0.68, 0);
       mesh(G.neck, mats.skin, false, chest, 0, 0.72, 0);
       const head = new THREE.Group(); head.position.y = 0.86; chest.add(head);
@@ -581,7 +588,30 @@
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
       tag.renderOrder = 21; tag.visible = false;
       this.scene.add(tag);
-      return { root: rootG, pose, hips, torso, chest, head, arms, legs, anchor, mats, blob, num, tag, hairStyles: { hair, afro, bun, cap }, heading: 0, fall: 0, crouch: 0, kick: 0, lean: 0, numKey: '', tagKey: '' };
+      return { root: rootG, pose, hips, torso, chest, head, arms, legs, anchor, mats, blob, num, tag, hairStyles: { hair, afro, bun, cap }, band, heading: 0, fall: 0, crouch: 0, kick: 0, lean: 0, numKey: '', tagKey: '' };
+    }
+
+    shirtTex(kit, pat) {
+      this.shirtCache = this.shirtCache || {};
+      const key = `${kit.main}|${kit.stripe}|${pat}`;
+      if (!this.shirtCache[key]) {
+        // cylinder UVs: u wraps around the body (front at u=0.25), v runs bottom→top
+        this.shirtCache[key] = canvasTex(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = kit.main; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = kit.stripe;
+          if (pat === 'hoops') for (let i = 0; i < 5; i++) ctx.fillRect(0, i * h / 5 + h / 10, w, h / 10);
+          else if (pat === 'chevron') for (const cx of [w * 0.25, w * 0.75]) { ctx.beginPath(); ctx.moveTo(cx - w * 0.24, 0); ctx.lineTo(cx, h * 0.42); ctx.lineTo(cx + w * 0.24, 0); ctx.lineTo(cx + w * 0.17, 0); ctx.lineTo(cx, h * 0.3); ctx.lineTo(cx - w * 0.17, 0); ctx.fill(); }
+          else if (pat === 'yoke') { ctx.fillRect(0, 0, w, h * 0.26); ctx.fillStyle = kit.main; for (let i = 0; i < 2; i++) ctx.fillRect(0, h * 0.26 + i * 6, w, 3); }
+          else if (pat === 'sash') { ctx.save(); ctx.translate(w * 0.25, h / 2); ctx.rotate(-0.7); ctx.fillRect(-w, -h * 0.07, w * 2, h * 0.14); ctx.restore(); }
+          else if (pat === 'panels') { ctx.fillRect(0, 0, w * 0.06, h); ctx.fillRect(w * 0.44, 0, w * 0.12, h); ctx.fillRect(w * 0.94, 0, w * 0.06, h); }
+          // collar trim and a little fabric shading
+          ctx.fillStyle = kit.stripe; ctx.fillRect(0, 0, w, 7);
+          const gr = ctx.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, 'rgba(0,0,0,0.18)');
+          ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+          for (let i = 0; i < 900; i++) { ctx.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+        });
+      }
+      return this.shirtCache[key];
     }
 
     backNumTex(n, kit) {
@@ -636,7 +666,10 @@
     applyKits(g) {
       for (const p of g.players) {
         const r = this.rigs[p.id], k = kitOf(g, p.team);
-        r.mats.shirt.color.setStyle(k.main);
+        // jersey pattern texture (hoops, chevron, yoke…) per team; the plain chest band only for 'band'
+        const pat = patternOf(g.teamDefs[p.team]);
+        r.mats.shirt.map = this.shirtTex(k, pat); r.mats.shirt.color.set(0xffffff); r.mats.shirt.needsUpdate = true;
+        r.band.visible = pat === 'band';
         r.mats.stripe.color.setStyle(k.stripe);
         r.mats.shorts.color.setStyle(k.shorts);
         r.mats.socks.color.setStyle(k.socks);
@@ -794,6 +827,30 @@
       this.partPts.frustumCulled = false;
       this.scene.add(this.partPts);
       this._pc = new THREE.Color();
+      // ball trail: additive points that fade out behind a pass or kick
+      this.TRAIL = 26;
+      const tg = new THREE.BufferGeometry();
+      tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.TRAIL * 3), 3));
+      tg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.TRAIL * 3), 3));
+      this.trailPts = new THREE.Points(tg, new THREE.PointsMaterial({ size: 0.34, vertexColors: true, map: this.radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      this.trailPts.frustumCulled = false;
+      this.scene.add(this.trailPts);
+      this.trail = [];
+    }
+
+    updateTrail(g, pos) {
+      const b = g.ball, flying = b.state === 'air' || (b.state === 'anim');
+      if (flying) { this.trail.push([pos.x, pos.y, pos.z]); if (this.trail.length > this.TRAIL) this.trail.shift(); }
+      else if (this.trail.length) this.trail.shift();
+      const P = this.trailPts.geometry.attributes.position, C = this.trailPts.geometry.attributes.color, n = this.trail.length;
+      const warm = b.kicked || b.state === 'anim';
+      for (let i = 0; i < n; i++) {
+        const t = this.trail[i], k = (i + 1) / n * 0.55;
+        P.array[i * 3] = t[0]; P.array[i * 3 + 1] = t[1]; P.array[i * 3 + 2] = t[2];
+        C.array[i * 3] = k; C.array[i * 3 + 1] = k * (warm ? 0.85 : 0.95); C.array[i * 3 + 2] = k * (warm ? 0.55 : 1);
+      }
+      P.needsUpdate = true; C.needsUpdate = true;
+      this.trailPts.geometry.setDrawRange(0, n);
     }
 
     // ================= public API (same as 2D Renderer) =================
@@ -815,6 +872,7 @@
     banner(text, color) { this.bannerState = { text, color, t: 0 }; }
 
     draw(g, dt, ui) {
+      this.lead = ui && ui.lead > 0 ? Math.min(ui.lead, 1 / 60) : 0;
       this.time += dt;
       const base = g.__base || g;
       if (base !== this.game) {
@@ -842,7 +900,7 @@
     updateCamera(g, dt) {
       const b = g.ball;
       let tx = b.x, ty = b.y;
-      if (b.state === 'air') { tx = b.x * 0.6 + b.tx * 0.4; ty = b.y * 0.6 + b.ty * 0.4; }
+      if (b.state === 'air') { const w = b.kicked ? 0.3 : 0.4; tx = b.x * (1 - w) + b.tx * w; ty = b.y * (1 - w) + b.ty * w; }
       if (b.carrier) tx += g.dir(g.possessionTeam()) * 5;
       if (g.state === 'ruck' && g.ruck) { tx = g.ruck.x + g.dir(g.ruck.team) * 4; ty = g.ruck.y; }
       if (this.snap) { this.cam.x = tx; this.cam.y = ty; }
@@ -908,7 +966,8 @@
       const kr = 1 - Math.exp(-dt * 10);
       for (const p of g.players) {
         const r = this.rigs[p.id];
-        r.root.position.set(p.x, 0, p.y);
+        const ld = p.down > 0 ? 0 : this.lead;
+        r.root.position.set(p.x + p.vx * ld, 0, p.y + p.vy * ld);
         // heading (smoothed, shortest way round)
         const target = Math.atan2(-p.fy, p.fx);
         let dh = target - r.heading;
@@ -945,6 +1004,18 @@
           r.arms[0].sh.rotation.z = -s * 0.75 * run + cr * 1.4;
           r.arms[1].sh.rotation.z = s * 0.75 * run + cr * 1.4;
           r.arms[0].el.rotation.z = r.arms[1].el.rotation.z = 0.35 + 0.8 * run;
+        }
+        // passing: both arms sweep across the body toward the receiver; receiving: hands up for the ball
+        if (p.passAnim > 0) {
+          const u = 1 - p.passAnim / 0.35, sw = Math.sin(u * Math.PI);
+          for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 1.25, sw); a.el.rotation.z = lerp(a.el.rotation.z, 0.35, sw); }
+          r.chest.rotation.y = (p.passSide || 1) * -0.55 * sw;
+        } else r.chest.rotation.y *= 0.8;
+        if (b.state === 'air' && !b.kicked && b.target === p && Math.hypot(b.x - p.x, b.y - p.y) < 7) {
+          for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 1.45, 0.85); a.el.rotation.z = lerp(a.el.rotation.z, 0.45, 0.85); }
+        }
+        if (b.state === 'air' && b.kicked && Math.hypot(b.tx - p.x, b.ty - p.y) < 2.2 && b.z > 1.5 && b.vz < 0) {
+          for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 2.6, 0.9); a.el.rotation.z = 0.5; }
         }
         // lineout: arms up for the throw; hand-off: stiff arm out front
         if (r.lift > 0.02) for (const a of r.arms) { a.sh.rotation.z = lerp(a.sh.rotation.z, 3.0, r.lift); a.el.rotation.z = lerp(a.el.rotation.z, 0.15, r.lift); }
@@ -1004,11 +1075,13 @@
         r.anchor.getWorldPosition(m.position);
         m.rotation.set(0, r.heading, 0.5);
         this.ballBlob.visible = false;
+        this.updateTrail(g, m.position);
         return;
       }
       this.ballBlob.visible = true;
       const z = Math.max(0, b.z);
-      m.position.set(b.x, z + 0.095 * BS, b.y);
+      const bl = b.state === 'air' || b.state === 'loose' ? this.lead : 0;
+      m.position.set(b.x + b.vx * bl, z + (b.vz || 0) * bl + 0.095 * BS, b.y + b.vy * bl);
       let hd = Math.atan2(-(b.vy || 0), b.vx || 0.0001);
       if (b.state === 'anim' && g.conv) hd = Math.atan2(-(g.conv.gy - g.conv.sy), g.conv.gx - g.conv.sx);
       if ((b.state === 'air' && b.kicked) || b.state === 'anim') {
@@ -1028,6 +1101,7 @@
       this.ballBlob.position.set(b.x, 0.02, b.y);
       this.ballBlob.scale.setScalar(sh * (1 + z * 0.04));
       this.ballBlob.material.opacity = sh;
+      this.updateTrail(g, m.position);
     }
 
     updateMarkers(g, dt) {
@@ -1138,7 +1212,7 @@
     // metres of pitch visible across the screen at the look-at point
     viewWidth() {
       const k = this.menuMode || this.replayCam ? 1 : this.camMode === 'close' ? 0.78 : this.camMode === 'high' ? 1.12 : 1;
-      return (this.w < this.h ? 28 : this.w < 900 ? 38 : 44) * k / this.cam.zoom;
+      return (this.w < this.h ? 27 : this.w < 900 ? 35 : 40) * k / this.cam.zoom;
     }
 
     // world point -> overlay pixels

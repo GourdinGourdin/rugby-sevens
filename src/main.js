@@ -10,7 +10,7 @@
   const $ = (id) => document.getElementById(id);
 
   // mode: 'menu' (screens over an exhibition match), 'game' (a match), 'pint' (mini-game)
-  let game = null, paused = false, mode = 'menu', endShown = false, lastMatch = null, pint = null, prevState = '';
+  let game = null, paused = false, mode = 'menu', endShown = false, lastMatch = null, pint = null, prevState = '', practice = false, endInfo = null;
   // presentation: try replays, commentary, pre-match line-up card
   const BC = R.Broadcast, replay = new BC.Replay(), comm = new BC.Commentary();
   let replaying = null, intro = false, slowmo = 0;
@@ -101,28 +101,32 @@
   function toggleMute() {
     audio.setMuted(!audio.muted);
     Save.set('sfxMuted', audio.muted);
-    $('muteBtn').textContent = audio.muted ? 'Sound: off' : 'Sound: on';
+    if (UI.syncSettings) UI.syncSettings();
   }
-  $('muteBtn').onclick = () => { audio.init(); toggleMute(); };
-  $('musicVol').value = Save.data.musicVol;
-  $('musicVol').oninput = (e) => { audio.init(); const v = parseFloat(e.target.value); if (audio.setMusicVolume) audio.setMusicVolume(v); Save.set('musicVol', v); };
+  // sound/music controls live in the Settings screen (ui.js / settings.js)
   if (audio.setMusicVolume) audio.setMusicVolume(Save.data.musicVol);
-  if (Save.data.sfxMuted) { audio.setMuted(true); $('muteBtn').textContent = 'Sound: off'; }
+  if (Save.data.sfxMuted) audio.setMuted(true);
   const music = (t) => audio.music && audio.music(t);
 
   // ---------- kit clash: give the away side a contrasting kit ----------
   const rgb = (h) => { const n = parseInt(h.replace('#', '').padEnd(6, '0').slice(0, 6), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   const cdist = (a, b) => { const x = rgb(a), y = rgb(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
   function awayKit(home, away) {
-    if (cdist(home.colors.primary, away.colors.primary) > 140) return away;
-    const alt = cdist(home.colors.primary, away.colors.secondary) > 140 ? away.colors.secondary : cdist(home.colors.primary, '#ffffff') > 200 ? '#ffffff' : '#1a1a1a';
-    return Object.assign({}, away, { colors: Object.assign({}, away.colors, { primary: alt, secondary: away.colors.primary, socks: alt }) });
+    const hc = [home.colors.primary, home.colors.secondary || home.colors.primary];
+    const gap = (c) => Math.min(...hc.map((h) => cdist(h, c)));
+    if (gap(away.colors.primary) > 150) return away;
+    // change strip: whichever candidate stands furthest from both home colours
+    const cands = [away.colors.secondary, '#ffffff', '#16181d', '#13213f', '#b01c2e', '#f2c230', '#1f7a3a'].filter(Boolean);
+    const alt = cands.reduce((a, c) => (gap(c) > gap(a) ? c : a));
+    const trim = [away.colors.primary, '#ffffff', '#111111'].reduce((a, c) => (cdist(c, alt) > cdist(a, alt) ? c : a));
+    return Object.assign({}, away, { colors: Object.assign({}, away.colors, { primary: alt, secondary: trim, socks: alt, shorts: cdist(alt, '#111111') > 200 ? '#111111' : '#ffffff' }) });
   }
 
   // ---------- match lifecycle ----------
   function startMatch(teamA, teamB, s, autopilot = false) {
     audio.init();
-    lastMatch = { teamA, teamB, s, autopilot };
+    lastMatch = { teamA, teamB, s, autopilot, onEnd: s.onEnd };
+    practice = s.practice != null; endInfo = null;
     game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot });
     mode = 'game'; paused = false; endShown = false; prevState = '';
     UI.hideAll();
@@ -135,7 +139,8 @@
     music('match');
     if (audio.stinger) audio.stinger('kickoff');
     replay.reset(); replaying = null; renderer.replayCam = null; comm.next = 0;
-    if (!autopilot) showIntro();
+    if (practice) R.Practice.attach(game, s.practice, { exit: (screen) => toMenu(screen), cheer: () => audio.play('coin'), coin: () => audio.play('coin') });
+    else if (!autopilot) showIntro();
   }
 
   function showIntro() {
@@ -168,7 +173,7 @@
 
   function toMenu(screen = 'hub') {
     if (pint) { pint.destroy(); pint = null; $('pintStage').classList.add('hidden'); }
-    mode = 'menu'; paused = false;
+    mode = 'menu'; paused = false; practice = false; if (R.Practice) R.Practice.stop();
     $('touch').classList.add('hidden');
     renderer.touchUI = false;
     for (const id of ['pause', 'end', 'help']) $(id).classList.add('hidden');
@@ -209,6 +214,16 @@
       const tick = setInterval(() => { n = Math.min(r.total, n + step); const el = $('rwNum'); if (el) el.textContent = n; if (n >= r.total) clearInterval(tick); }, 30);
       setTimeout(() => audio.play('coin'), 400);
     } else rw.classList.add('hidden');
+    // optional per-match hook (tournament): may override the title, add a note and turn "Play again" into "Continue"
+    endInfo = null;
+    if (!g.autopilot && lastMatch && lastMatch.onEnd) {
+      try { endInfo = lastMatch.onEnd({ scores: [a, b], tries: [g.teams[0].tries, g.teams[1].tries], teams: g.teamDefs, game: g }) || null; } catch (err) { console.error(err); }
+    }
+    if (endInfo && endInfo.title) $('endTitle').textContent = endInfo.title;
+    $('again').textContent = endInfo && endInfo.button || 'PLAY AGAIN';
+    const note = $('endNote');
+    note.classList.toggle('hidden', !(endInfo && endInfo.note));
+    note.innerHTML = endInfo && endInfo.note || '';
     const tot = s[0].possession + s[1].possession || 1;
     const rows = [
       ['Tries', g.teams[0].tries, g.teams[1].tries],
@@ -232,12 +247,13 @@
   }
 
   $('resume').onclick = () => togglePause();
-  $('quit').onclick = () => toMenu();
-  $('again').onclick = () => lastMatch && startMatch(lastMatch.teamA, lastMatch.teamB, lastMatch.s, lastMatch.autopilot);
+  $('quit').onclick = () => toMenu(practice ? 'training' : 'hub');
+  $('again').onclick = () => { if (endInfo && endInfo.onContinue) endInfo.onContinue(); else if (lastMatch) startMatch(lastMatch.teamA, lastMatch.teamB, lastMatch.s, lastMatch.autopilot); };
   $('menuBtn').onclick = () => toMenu();
   $('demo').onclick = () => { const t = R.ALL_TEAMS; startMatch(t[0], t[t.length - 1], { difficulty: 'normal', halfLength: 120, timeScale: 0.75 }, true); };
   $('howto').onclick = () => $('help').classList.remove('hidden');
   $('pauseHelp').onclick = () => $('help').classList.remove('hidden');
+  $('helpTrain').onclick = () => { $('help').classList.add('hidden'); toMenu('training'); };
   $('helpClose').onclick = () => {
     $('help').classList.add('hidden');
     if (mode === 'game' && !Save.data.tutorialDone) { Save.set('tutorialDone', true); paused = false; }
@@ -267,7 +283,7 @@
     });
   }
 
-  UI.init({ audio, startMatch, startPint });
+  UI.init({ audio, startMatch, startPint, renderer, toMenu });
 
   // gamepad rumble, where the browser supports it
   function rumble(strength, ms) {
@@ -291,7 +307,7 @@
       if (e.type === 'sidestep') renderer.burst(e.x, e.y, 5, '#d9f0c0');
       if (e.type === 'possession' && !game.autopilot) renderer.banner(e.team === 0 ? 'YOUR BALL — ATTACK!' : 'DEFEND!', e.team === 0 ? game.teamDefs[0].colors.primary : '#ff5a5f');
       if (e.type === 'nopass' && !game.autopilot) renderer.popup('NOBODY BEHIND YOU TO PASS TO', null);
-      if (renderer.commentary && !game.autopilot) {
+      if (renderer.commentary && !game.autopilot && !practice && Save.data.commentary !== false) {
         const line = comm.line(e, game, game.time);
         if (line) renderer.commentary(line, e.team != null ? game.teamDefs[e.team].colors.primary : null);
       }
@@ -310,7 +326,7 @@
 
   function hint() {
     const g = game;
-    if (mode !== 'game' || g.autopilot) return '';
+    if (mode !== 'game' || g.autopilot || practice) return '';
     if (g.state === 'kickoff') return g.kickoffTeam === 0 ? 'Kick-off — chase the ball!' : 'Kick-off — get under the ball and catch it';
     if (g.state === 'ruck') return g.ruck.team === 0 ? 'Ruck — your scrum-half will pick the ball up' : 'Ruck — stay behind the dashed offside line';
     if (g.state !== 'play') return '';
@@ -328,7 +344,7 @@
     step(sec, inp = {}) {
       if (replaying) { replaying.t += sec * 0.6; if (replaying.t >= replaying.clip.t1) stopReplay(); else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), sec, {}); return; } }
       const n = Math.round(sec / STEP);
-      for (let i = 0; i < n; i++) { game.update(STEP, i === 0 ? inp : Object.assign({}, inp, ONE_SHOT_OFF)); if (i % 2 === 0 && !game.autopilot) replay.record(game); }
+      for (let i = 0; i < n; i++) { game.update(STEP, i === 0 ? inp : Object.assign({}, inp, ONE_SHOT_OFF)); if (practice) R.Practice.tick(game, STEP); if (i % 2 === 0 && !game.autopilot) replay.record(game); }
       handleEvents();
       if (!game.autopilot && game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed) { game.tryReplayed = true; startReplay(); }
       renderer.draw(game, sec, { hint: hint() });
@@ -361,6 +377,7 @@
           // one-shot actions apply to the first sub-step only
           game.update(STEP, first ? inp : Object.assign({}, inp, ONE_SHOT_OFF));
           first = false;
+          if (practice) R.Practice.tick(game, STEP);
           acc -= STEP;
         }
         // one-shot presses survive frames that ran no sub-step (high refresh rates)
@@ -368,12 +385,13 @@
         handleEvents();
         if (mode === 'game' && !game.autopilot) {
           replay.record(game);
-          if (game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed && Save.data.replays !== false) { game.tryReplayed = true; startReplay(); }
+          if (game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed && !practice && Save.data.replays !== false) { game.tryReplayed = true; startReplay(); }
           if (game.state !== 'try') game.tryReplayed = false;
         }
       } else pressed.clear();
       renderer.menuMode = mode === 'menu';
-      renderer.draw(game, paused ? 0 : dt, { hint: hint() });
+      // lead: physics time not yet simulated, so the renderer can extrapolate between fixed steps
+      renderer.draw(game, paused ? 0 : dt, { hint: hint(), lead: paused ? 0 : acc * (slowmo > 0 ? 0.3 : 1) * (game.timeScale || 1) });
       if (mode === 'game' && game.state === 'fulltime' && !endShown && game.stateT > 1.5) showEnd();
     }
     requestAnimationFrame(frame);

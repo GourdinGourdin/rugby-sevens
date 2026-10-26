@@ -8,7 +8,7 @@
   const lerp = (a, b, t) => a + (b - a) * t;
 
   // ---------- replay: a rolling buffer of snapshots, played back through proxy Game objects ----------
-  const P_KEYS = ['x', 'y', 'vx', 'vy', 'fx', 'fy', 'phase', 'down', 'dive', 'step', 'kickCharge', 'fend', 'bind', 'isSprinting', 'sprint', 'stamina'];
+  const P_KEYS = ['x', 'y', 'vx', 'vy', 'fx', 'fy', 'phase', 'down', 'dive', 'step', 'kickCharge', 'fend', 'bind', 'isSprinting', 'sprint', 'stamina', 'passAnim', 'passSide'];
   const P_LERP = ['x', 'y', 'vx', 'vy', 'phase'];
   const B_KEYS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'state', 'spin', 'tx', 'ty', 'kicked', 'lastTeam'];
   const B_LERP = ['x', 'y', 'z', 'spin'];

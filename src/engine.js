@@ -299,7 +299,7 @@
         if (!this.timeUp && this.clock >= this.halfLength) { this.timeUp = true; this.ev('siren'); this.ev('popup', { text: 'TIME UP – NEXT STOPPAGE' }); }
       }
       if (this.passRead) this.passRead.t -= dt;
-      for (const p of this.players) { if (p.cooldown > 0) p.cooldown -= dt; if (p.stepCd > 0) p.stepCd -= dt; if (p.juke > 0) p.juke -= dt; if (p.fend > 0) p.fend -= dt; if (p.fendCd > 0) p.fendCd -= dt; }
+      for (const p of this.players) { if (p.cooldown > 0) p.cooldown -= dt; if (p.stepCd > 0) p.stepCd -= dt; if (p.juke > 0) p.juke -= dt; if (p.fend > 0) p.fend -= dt; if (p.fendCd > 0) p.fendCd -= dt; if (p.passAnim > 0) p.passAnim -= dt; }
 
       if (s === 'kickoff') {
         this.idleTargets();
@@ -757,6 +757,8 @@
       b.rolled = new Set();
       b.noCatch = p; b.noCatchT = 0.25;
       p.kickCharge = 0;
+      // pass swing for the renderer: side the ball goes to, relative to facing
+      p.passAnim = 0.35; p.passSide = Math.sign((ay - p.y) * p.fx - (ax - p.x) * p.fy) || 1;
       this.stats[p.team].passes++; p.st.passes++;
       // defenders keep reading the passer for a moment before switching to the receiver
       this.passRead = { x: p.x, y: p.y, vx: p.vx, vy: p.vy, t: 1 - p.team === 1 ? this.diff.react + 0.15 : 0.35, team: 1 - p.team };

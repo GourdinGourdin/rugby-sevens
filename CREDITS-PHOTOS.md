@@ -6,6 +6,7 @@ resized to 400 px and its background removed; the modified versions keep the ori
 | Card | Player | Author | Licence | Source |
 |---|---|---|---|---|
 | antoine-dupont | Antoine Dupont | stede64 | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | [file](https://commons.wikimedia.org/wiki/File:Antoine_Dupont_February_2023.jpg) |
+| ardie-savea | Ardie Savea | The Fiji Times | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) | [file](https://commons.wikimedia.org/wiki/File:Ardie_Savea_2023.png) |
 | icon-alun-wyn-jones | Alun Wyn Jones | Senedd Cymru / Welsh Parliament | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) | [file](https://commons.wikimedia.org/wiki/File:Alun_Wyn_Jones_2019.jpg) |
 | icon-brian-o-driscoll | Brian O'Driscoll | Paul Walsh from Dublin, Ireland | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) | [file](https://commons.wikimedia.org/wiki/File:Brian_O%27Driscoll_2.jpg) |
 | icon-bryan-habana | Bryan Habana | AB from South Africa from Fourways, GAUTENG, South Africa | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | [file](https://commons.wikimedia.org/wiki/File:Habana,_Bryan_(Canon).jpg) |
@@ -30,3 +31,4 @@ resized to 400 px and its background removed; the modified versions keep the ori
 | icon-victor-matfield | Victor Matfield | deonmaritz (flickr user) | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) | [file](https://commons.wikimedia.org/wiki/File:Victor_Matfield_(cropped).jpg) |
 | louis-bielle-biarrey | Louis Bielle-Biarrey | Stefano Delfrate | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) | [file](https://commons.wikimedia.org/wiki/File:BielleBarreyFranceIrlande2022(cropped).jpg) |
 | pieter-steph-du-toit | Pieter-Steph du Toit | US Embassy Johannesburg, South Africa | Public domain | [file](https://commons.wikimedia.org/wiki/File:Pieter-Steph_du_Toit_2026.jpg) |
+| sacha-feinberg-mngomezulu | Sacha Feinberg-Mngomezulu | Stefano Delfrate | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) | [file](https://commons.wikimedia.org/wiki/File:BKT_URC_25-26-_Zebre_Parma_vs_DHL_Stormers-14_(cropped).jpg) |

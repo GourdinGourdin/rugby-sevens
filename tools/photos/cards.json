@@ -1620,6 +1620,33 @@
   "era": null
  },
  {
+  "id": "sacha-feinberg-mngomezulu",
+  "name": "Sacha Feinberg-Mngomezulu",
+  "nat": "RSA",
+  "pos": "FH",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "rg-snyman",
+  "name": "RG Snyman",
+  "nat": "RSA",
+  "pos": "LK",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "thomas-du-toit",
+  "name": "Thomas du Toit",
+  "nat": "RSA",
+  "pos": "PR",
+  "team": "South Africa",
+  "rarity": "gold",
+  "era": null
+ },
+ {
   "id": "ethan-de-groot",
   "name": "Ethan de Groot",
   "nat": "NZL",
@@ -1723,6 +1750,15 @@
   "name": "Damian McKenzie",
   "nat": "NZL",
   "pos": "FB",
+  "team": "New Zealand",
+  "rarity": "gold",
+  "era": null
+ },
+ {
+  "id": "ardie-savea",
+  "name": "Ardie Savea",
+  "nat": "NZL",
+  "pos": "N8",
   "team": "New Zealand",
   "rarity": "gold",
   "era": null
@@ -1836,12 +1872,30 @@
   "era": null
  },
  {
+  "id": "caelan-doris",
+  "name": "Caelan Doris",
+  "nat": "IRL",
+  "pos": "N8",
+  "team": "Ireland",
+  "rarity": "gold",
+  "era": null
+ },
+ {
   "id": "reda-wardi",
   "name": "Reda Wardi",
   "nat": "FRA",
   "pos": "PR",
   "team": "France",
   "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "thomas-ramos",
+  "name": "Thomas Ramos",
+  "nat": "FRA",
+  "pos": "FB",
+  "team": "France",
+  "rarity": "gold",
   "era": null
  },
  {
@@ -1953,6 +2007,15 @@
   "era": null
  },
  {
+  "id": "maro-itoje",
+  "name": "Maro Itoje",
+  "nat": "ENG",
+  "pos": "LK",
+  "team": "England",
+  "rarity": "gold",
+  "era": null
+ },
+ {
   "id": "pierre-schoeman",
   "name": "Pierre Schoeman",
   "nat": "SCO",
@@ -2049,6 +2112,15 @@
   "pos": "FL",
   "team": "Scotland",
   "rarity": "silver",
+  "era": null
+ },
+ {
+  "id": "huw-jones",
+  "name": "Huw Jones",
+  "nat": "SCO",
+  "pos": "CE",
+  "team": "Scotland",
+  "rarity": "gold",
   "era": null
  },
  {

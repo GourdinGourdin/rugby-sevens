@@ -11,5 +11,14 @@
    1
   ]
  },
- "icon-jonah-lomu": "Jonah Lomu MNZM (cropped).jpg"
+ "icon-jonah-lomu": "Jonah Lomu MNZM (cropped).jpg",
+ "ardie-savea": {
+  "file": "Ardie Savea 2023.png",
+  "crop": [
+   0.04,
+   0.035,
+   1,
+   1
+  ]
+ }
 }

@@ -323,5 +323,31 @@
   "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
   "face": true,
   "coverage": 0.67
+ },
+ "sacha-feinberg-mngomezulu": {
+  "name": "Sacha Feinberg-Mngomezulu",
+  "file": "BKT URC 25-26- Zebre Parma vs DHL Stormers-14 (cropped).jpg",
+  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/BKT_URC_25-26-_Zebre_Parma_vs_DHL_Stormers-14_%28cropped%29.jpg/960px-BKT_URC_25-26-_Zebre_Parma_vs_DHL_Stormers-14_%28cropped%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "page": "https://commons.wikimedia.org/wiki/File:BKT_URC_25-26-_Zebre_Parma_vs_DHL_Stormers-14_(cropped).jpg",
+  "w": 1153,
+  "h": 1556,
+  "author": "Stefano Delfrate",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "face": true,
+  "coverage": 0.53
+ },
+ "ardie-savea": {
+  "name": "Ardie Savea",
+  "file": "Ardie Savea 2023.png",
+  "thumb": "https://upload.wikimedia.org/wikipedia/commons/8/83/Ardie_Savea_2023.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+  "page": "https://commons.wikimedia.org/wiki/File:Ardie_Savea_2023.png",
+  "w": 518,
+  "h": 707,
+  "author": "The Fiji Times",
+  "license": "CC BY 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+  "face": true,
+  "coverage": 0.81
  }
 }

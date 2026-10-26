@@ -14,6 +14,7 @@
   // presentation: try replays, commentary, pre-match line-up card
   const BC = R.Broadcast, replay = new BC.Replay(), comm = new BC.Commentary();
   let replaying = null, intro = false, slowmo = 0;
+  let walkout = false; // tunnel walk-out cinematic (renderer.walkout) before the line-up card
 
   // ---------- input ----------
   const down = new Set(), pressed = new Set();
@@ -26,12 +27,13 @@
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
     if (!e.repeat) pressed.add(e.code);
     down.add(e.code);
+    if (walkout && !e.repeat) { skipWalkout(); pressed.clear(); return; }
     if (intro && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) { closeIntro(); pressed.clear(); return; }
     if (replaying && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !e.repeat) { stopReplay(); pressed.clear(); return; }
     if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   });
   addEventListener('keyup', (e) => down.delete(e.code));
-  canvas.addEventListener('pointerdown', () => { audio.init(); if (replaying) { stopReplay(); return; } if (mode === 'game') pressed.add('Enter'); });
+  canvas.addEventListener('pointerdown', () => { audio.init(); if (walkout) { skipWalkout(); return; } if (replaying) { stopReplay(); return; } if (mode === 'game') pressed.add('Enter'); });
   addEventListener('blur', () => down.clear());
   addEventListener('resize', () => renderer.resize());
 
@@ -92,6 +94,7 @@
       if (bp(10)) inp.grubber = true;
       if (gp.buttons.some((x) => x.pressed) || Math.hypot(ax, ay) > 0.3) renderer.padMode = true;
       if (bp(9)) togglePause();
+      if (walkout && gp.buttons.some((x, i) => x.pressed && !padPrev[i])) skipWalkout();
       padPrev = gp.buttons.map((x) => x.pressed);
     }
     // rotated portrait camera: stick up = attack direction, stick right = across the pitch
@@ -143,8 +146,16 @@
     if (audio.stinger) audio.stinger('kickoff');
     replay.reset(); replaying = null; renderer.replayCam = null; comm.next = 0;
     if (practice) R.Practice.attach(game, s.practice, { exit: (screen) => toMenu(screen), cheer: () => audio.play('coin'), coin: () => audio.play('coin') });
-    else if (!autopilot) showIntro();
+    else if (!autopilot) startWalkout();
   }
+
+  // ---------- walk-out: both teams come out of the tunnel (renderer cinematic), then the line-up card ----------
+  function startWalkout() {
+    if (!renderer.walkout) { showIntro(); return; }
+    walkout = true; paused = true;
+    renderer.walkout(game, () => { if (!walkout) return; walkout = false; showIntro(); });
+  }
+  function skipWalkout() { if (walkout && renderer.walkoutEnd) renderer.walkoutEnd(); }
 
   function showIntro() {
     let el = $('intro');
@@ -182,6 +193,7 @@
     for (const id of ['pause', 'end', 'help']) $(id).classList.add('hidden');
     if ($('intro')) $('intro').classList.add('hidden');
     intro = false; replaying = null; renderer.replayCam = null;
+    if (walkout) { walkout = false; if (renderer.walkoutEnd) renderer.walkoutEnd(true); }
     // an exhibition match plays behind the menus
     const pool = R.ALL_TEAMS.length ? R.ALL_TEAMS : [null, null];
     const a = pool[Math.floor(Math.random() * pool.length)], b = pool.filter((t) => t !== a)[Math.floor(Math.random() * (pool.length - 1))];
@@ -190,7 +202,7 @@
   }
 
   function togglePause() {
-    if (!game || game.state === 'fulltime' || intro) return;
+    if (!game || game.state === 'fulltime' || intro || walkout) return;
     paused = !paused;
     $('pause').classList.toggle('hidden', !paused);
   }
@@ -346,6 +358,7 @@
   window.__rugby = {
     get game() { return game; }, renderer, audio,
     step(sec, inp = {}) {
+      if (walkout) { renderer.draw(game, sec, {}); return; }
       if (replaying) { replaying.t += sec * 0.6; if (replaying.t >= replaying.clip.t1) stopReplay(); else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), sec, {}); return; } }
       const n = Math.round(sec / STEP);
       for (let i = 0; i < n; i++) { game.update(STEP, i === 0 ? inp : Object.assign({}, inp, ONE_SHOT_OFF)); if (practice) R.Practice.tick(game, STEP); if (i % 2 === 0 && !game.autopilot) replay.record(game); }
@@ -353,7 +366,8 @@
       if (!game.autopilot && game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed) { game.tryReplayed = true; startReplay(); }
       renderer.draw(game, sec, { hint: hint() });
     },
-    get replaying() { return replaying; }, closeIntro: () => closeIntro(),
+    get replaying() { return replaying; }, get walkout() { return walkout; },
+    closeIntro: () => { skipWalkout(); closeIntro(); }, skipWalkout,
     startMatch, toMenu, startPint,
   };
 
@@ -395,7 +409,7 @@
       } else pressed.clear();
       renderer.menuMode = mode === 'menu';
       // lead: physics time not yet simulated, so the renderer can extrapolate between fixed steps
-      renderer.draw(game, paused ? 0 : dt, { hint: hint(), lead: paused ? 0 : acc * (slowmo > 0 ? 0.3 : 1) * (game.timeScale || 1) });
+      renderer.draw(game, paused && !walkout ? 0 : dt, { hint: hint(), lead: paused ? 0 : acc * (slowmo > 0 ? 0.3 : 1) * (game.timeScale || 1) });
       if (mode === 'game' && game.state === 'fulltime' && !endShown && game.stateT > 1.5) showEnd();
     }
     requestAnimationFrame(frame);

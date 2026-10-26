@@ -487,6 +487,7 @@
       if (this.flags) { this.flags.count = low ? 16 : this.flagN; this.flagPoles.count = this.flags.count; }
       if (this.rain) { this.rain.geometry.setDrawRange(0, (low ? this.rainN * 0.4 : this.rainN) * 6); this.splash.count = low ? 160 : this.splashN; }
       for (const sh of this.shafts || []) sh.userData.low = low;
+      for (const m of this.people || []) m.castShadow = !low;
       this.scene.traverse((m) => { if (m.material) { const ms2 = Array.isArray(m.material) ? m.material : [m.material]; for (const x of ms2) x.needsUpdate = true; } });
       this.resize();
     }
@@ -1325,7 +1326,7 @@
       const NATS = ['FRA', 'FRA', 'FRA', 'ENG', 'NZL', 'FIJ', 'RSA', 'ARG', 'JPN', 'IRL'];
       const total = this.staff.length;
       const pos = new Float32Array(total * n * 3), nrm = new Float32Array(total * n * 3), col = new Float32Array(total * n * 3);
-      const idx = [];
+      const local = []; // per person: its triangle list (local vertex ids)
       const props = new Merger();
       const c = new THREE.Color(), cs = {}, L = (css) => (cs[css] || (cs[css] = lin(css)));
       const place = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pv = new THREE.Vector3();
@@ -1386,13 +1387,15 @@
           c.multiplyScalar(0.35 + 0.65 * EX[i * 3 + 2]);
           col[o3] = c.r; col[o3 + 1] = c.g; col[o3 + 2] = c.b;
         }
+        const li = [];
         for (let t = 0; t < IDX.length; t += 3) {
           const a = IDX[t], b = IDX[t + 1], d = IDX[t + 2];
           const pa = Math.round(EX[a * 3]);
           if (pa === 1 && !hairOn) continue;
           if (pa === 4 && !hat) continue;
-          idx.push(base + a, base + b, base + d);
+          li.push(a, b, d);
         }
+        local.push({ li, chunk: z < 0 ? 0 : z > 70 ? 1 : x < 60 ? 2 : 3 });
         // props: stills cameras in the hands, bibs read from the colour
         if (kind === 'photo') {
           rig.bone.hand_L.getWorldPosition(hl); rig.bone.hand_R.getWorldPosition(hr);
@@ -1403,21 +1406,31 @@
         }
       });
       rig.mixer.stopAllAction();
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
-      g.computeBoundingSphere();
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 });
       mat.userData.envK = 0.6;
       mat.envMapIntensity = 0.6 * (this.envIntensity || 1);
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.castShadow = true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
-      this.scene.add(mesh);
+      // four meshes (far / near touchline, each dead-ball end) so the camera and the shadow pass can cull them
+      this.people = [];
+      for (let ch = 0; ch < 4; ch++) {
+        const who = local.map((l, k) => [l, k]).filter(([l]) => l.chunk === ch);
+        if (!who.length) continue;
+        const P = new Float32Array(who.length * n * 3), N2 = new Float32Array(who.length * n * 3), C = new Float32Array(who.length * n * 3), ix = [];
+        who.forEach(([l, k], j) => {
+          P.set(pos.subarray(k * n * 3, (k + 1) * n * 3), j * n * 3); N2.set(nrm.subarray(k * n * 3, (k + 1) * n * 3), j * n * 3); C.set(col.subarray(k * n * 3, (k + 1) * n * 3), j * n * 3);
+          for (const v of l.li) ix.push(j * n + v);
+        });
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(N2, 3));
+        g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+        g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix), 1));
+        g.computeBoundingSphere(); g.computeBoundingBox();
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.castShadow = this.quality !== 'low'; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+        this.scene.add(mesh); this.people.push(mesh);
+      }
       const pg = props.geometry('p');
       if (pg) { const pm = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 })); pm.matrixAutoUpdate = false; this.scene.add(pm); }
-      this.people = mesh;
       if (this.boxPeople) this.boxPeople.visible = false;
     }
 
@@ -2058,6 +2071,7 @@
         const pat = patternOf(def);
         const skey = `${k.main}|${k.stripe}|${pat}|${p.num}|${p.name}|${this.fontGen}`;
         if (r.shirtKey !== skey) { r.shirtKey = skey; this.drawShirt(r.shirtCanvas.getContext('2d'), k, pat, p, def); r.shirtTex.needsUpdate = true; }
+        r.dirt = 0; if (r.U && r.U.uDirt) r.U.uDirt.value = 0;
         if (r.ath) {
           const hsh = hashStr(p.name || String(p.id)), bt = BOOTS[(hsh >>> 15) % BOOTS.length];
           r.ath.setKit({ shorts: k.shorts, socks: k.socks, stripe: k.stripe, boot: bt[0], sole: bt[1] });
@@ -2553,10 +2567,19 @@
       S.add(grp);
       this.tunnel = grp;
       // pyro: flame jets either side of the tunnel, flares in the stands, smoke
-      const flameTex = canvasTex(64, 256, (ctx, w, h) => {
-        const gr = ctx.createRadialGradient(w / 2, h * 0.78, 2, w / 2, h * 0.62, h * 0.62);
-        gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.18, 'rgba(255,214,120,0.95)'); gr.addColorStop(0.45, 'rgba(255,120,40,0.7)'); gr.addColorStop(1, 'rgba(160,30,10,0)');
-        ctx.fillStyle = gr; ctx.save(); ctx.scale(1, 1); ctx.beginPath(); ctx.ellipse(w / 2, h * 0.6, w * 0.48, h * 0.42, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      // flame: overlapping soft blobs tapering to a tip, white-hot at the nozzle
+      const flameTex = canvasTex(128, 512, (ctx, w, h) => {
+        ctx.globalCompositeOperation = 'lighter';
+        const rnd = rng(17);
+        for (let i = 0; i < 28; i++) {
+          const u = i / 27, y = h * (0.93 - u * 0.82), r = w * 0.4 * Math.pow(1 - u, 0.65) + 3, x = w / 2 + (rnd() - 0.5) * w * 0.12 * u;
+          const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+          const a = 0.16 * (1 - u * 0.6);
+          gr.addColorStop(0, `rgba(255,${Math.round(235 - u * 90)},${Math.round(170 - u * 140)},${a})`);
+          gr.addColorStop(0.5, `rgba(255,${Math.round(150 - u * 70)},40,${a * 0.6})`);
+          gr.addColorStop(1, 'rgba(200,40,10,0)');
+          ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+        }
       });
       const glowTex = this.radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
       this.jets = [];
@@ -2564,7 +2587,7 @@
       for (const [x, z] of [[55.4, -1.4], [64.6, -1.4], [50, -3.2], [70, -3.2]]) {
         const sprites = [];
         for (let i = 0; i < 3; i++) {
-          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: new THREE.Color(2.2, 1.7, 1.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: new THREE.Color(1.7, 1.3, 1.0), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
           sp.visible = false; sp.renderOrder = 10; S.add(sp); sprites.push(sp);
         }
         const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.5, 10), nozzle); nz.position.set(x, 0.25, z); nz.visible = false; S.add(nz);
@@ -2725,9 +2748,9 @@
         j.sprites.forEach((sp, i) => {
           sp.visible = on;
           if (!on) return;
-          const h = (4.6 + Math.random() * 1.4 - i * 0.8) * j.k, w = (1.3 + Math.random() * 0.35) * j.k;
+          const h = (5.2 + Math.random() * 1.6 - i * 1.1) * j.k, w = (1.05 + Math.random() * 0.3 - i * 0.15) * j.k;
           sp.scale.set(w, h, 1);
-          sp.position.set(j.x + (Math.random() - 0.5) * 0.15, 0.5 + h * 0.42, j.z + (Math.random() - 0.5) * 0.15);
+          sp.position.set(j.x + (Math.random() - 0.5) * 0.25 * i, 0.5 + h * 0.46, j.z + (Math.random() - 0.5) * 0.25 * i);
           sp.material.opacity = 0.75 + Math.random() * 0.25;
         });
         if (fire && dt > 0) {
@@ -3089,6 +3112,15 @@
             r.legs[1].kn.rotation.z = lerp(r.legs[1].kn.rotation.z, -0.9, f);
           }
         }
+        // going to ground: kit picks up mud (more in the rain) and the wet turf sprays
+        const dn = p.down > 0 || p.dive > 0;
+        if (dn && !r.wasDown && dt > 0) {
+          const w = this.wetK || 0;
+          r.dirt = Math.min(0.8, (r.dirt || 0) + 0.05 + 0.1 * w);
+          if (r.U && r.U.uDirt) r.U.uDirt.value = r.dirt;
+          if (w > 0.05) this.slip(p.x + p.fx * 0.6, p.y + p.fy * 0.6);
+        }
+        r.wasDown = dn;
         const f = r.fall;
         // contact shadow (ambient occlusion under the feet)
         r.blob.position.set(p.x + (f > 0.5 ? p.fx * 0.3 : 0), 0.015, p.y + (f > 0.5 ? p.fy * 0.3 : 0));

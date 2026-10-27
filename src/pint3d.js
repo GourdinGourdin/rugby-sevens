@@ -1503,6 +1503,7 @@
         r.qSh = new THREE.Quaternion().fromArray(lv('shoulder_' + k)[1]);
         r.qUp = new THREE.Quaternion().fromArray(lv('upper_arm_' + k)[1]);
         r.qFo = new THREE.Quaternion().fromArray(lv('forearm_' + k)[1]);
+        r.qHa = new THREE.Quaternion().fromArray(lv('hand_' + k)[1]);
         r.qShI = r.qSh.clone().invert();
         r.tSh = new THREE.Vector3().fromArray(lv('shoulder_' + k)[0]);
         r.tUp = new THREE.Vector3().fromArray(lv('upper_arm_' + k)[0]);
@@ -1521,6 +1522,7 @@
       b['shoulder_' + k].quaternion.copy(r.qSh);
       b['upper_arm_' + k].quaternion.copy(r.qUp);
       b['forearm_' + k].quaternion.copy(r.qFo);
+      b['hand_' + k].quaternion.copy(r.qHa);
     }
     // two-bone IK, the same analytic solve the rig's own arm builder uses (src/athlete3d.js solveArm):
     // the target and elbow hint are world points, mapped into the live chest frame; the shoulder is
@@ -1549,6 +1551,7 @@
       b['shoulder_' + k].quaternion.copy(r.qSh);
       b['upper_arm_' + k].quaternion.copy(qUpN);
       b['forearm_' + k].quaternion.copy(qFoN);
+      b['hand_' + k].quaternion.slerp(Q[1].copy(qFoN).invert().multiply(r.qFo).multiply(r.qHa), 0.75);
     }
     // s: the visual state (see PintGame3D._updateVis); glass: the one in hand (or null)
     pose(dt, t, s, glass, tableP, tmp) {
@@ -1609,20 +1612,19 @@
               const t = V[1].set(this.hs * (glass.rim + 0.022), glass.H * gh, 0.0).applyMatrix4(glass.g.matrixWorld);
               if (isFinite(t.x + t.y + t.z) && t.distanceTo(sh) <= arm.reach) return V[2].copy(t);
             }
-            // glass raised but beyond the ladder: stretch toward it as far as the arm allows —
-            // a hand that reaches is always righter than one parked on the barrel
-            const top = V[3].set(this.hs * (glass.rim + 0.022), glass.H, 0.0).applyMatrix4(glass.g.matrixWorld);
-            const dTop = top.distanceTo(sh);
-            if (glass.g.position.y > arm.S.y - 0.05 && dTop > arm.reach) return V[2].copy(top.sub(sh).setLength(arm.reach * 0.97)).add(sh);
             const fb = V[2].copy(tableP).lerp(this.root.position, 0.45);
             fb.y = tableP.y + 0.03;
             return fb;
           };
-          // the glass never outruns the hand: while the wrist still has ground to cover to the
-          // grip point (a fresh round grab, the next shot), it waits nearer the table
-          if (this.holdOk) {
+          // the glass waits for the wrist only on a FRESH grab (a new round, the next shot),
+          // while the lift has not started. Gating the whole drink deadlocked it: the probe is
+          // the raised glass's grip — a point the resting wrist can never come near while the
+          // glass waits out of reach at the table — so the glass was yanked back down every
+          // frame for the whole drink: it never left the table, the hand never held it.
+          // Past the grab the rungs stay within reach and the wrist follows at its own damping.
+          if (this.holdOk && s.drink < 0.12 && s.hold < 0.75) {
             const probe = ladder();
-            const ready = clamp((0.26 - this.holdT.distanceTo(probe)) / 0.16, 0, 1);
+            const ready = clamp((0.3 - this.holdT.distanceTo(probe)) / 0.18, 0, 1);
             if (ready < 1) { pos.lerp(tableP, 1 - ready); glass.g.position.copy(pos); glass.g.updateMatrixWorld(true); }
           }
           const grip = ladder();

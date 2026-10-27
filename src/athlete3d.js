@@ -51,17 +51,48 @@
     g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(f16(m.uv, 2), 2));
     g.setAttribute('kituv', new THREE.BufferAttribute(f16(m.uv2, 2), 2));
-    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from(b64(m.si)), 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(Array.from(b64(m.sw), (x) => x / 255)), 4));
+    // v3 packed per-vertex layout (tools/athlete/mh_build.py): si = 3 bytes of 5-bit bone indices,
+    // sw = 3 weights (the 4th is 255 - their sum), xpa = part(4b) | kind(3b) | tangent sign(1b) | ao(8b),
+    // tan = int8 tangent xyz — with 'extra' that is 8 base attributes + 8 morph targets = 16 slots.
+    const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), ex = new Float32Array(n * 3), tan = new Float32Array(n * 4);
+    if (m.xpa) {
+      const sib = b64(m.si), swb = b64(m.sw), xp = b64(m.xpa), tq = m.tan ? b64(m.tan) : null;
+      for (let i = 0; i < n; i++) {
+        const v5 = sib[i * 3] | (sib[i * 3 + 1] << 8) | (sib[i * 3 + 2] << 16);
+        si[i * 4] = v5 & 31; si[i * 4 + 1] = (v5 >> 5) & 31; si[i * 4 + 2] = (v5 >> 10) & 31; si[i * 4 + 3] = (v5 >> 15) & 31;
+        sw[i * 4] = swb[i * 3] / 255; sw[i * 4 + 1] = swb[i * 3 + 1] / 255; sw[i * 4 + 2] = swb[i * 3 + 2] / 255;
+        sw[i * 4 + 3] = Math.max(0, 255 - swb[i * 3] - swb[i * 3 + 1] - swb[i * 3 + 2]) / 255;
+        const xv = xp[i * 2] | (xp[i * 2 + 1] << 8);
+        ex[i * 3] = xv & 15; ex[i * 3 + 1] = (xv >> 4) & 7; ex[i * 3 + 2] = (xv >> 8) / 255;
+        const s8 = (v) => (v < 128 ? v : v - 256) / 127;
+        tan[i * 4] = tq ? s8(tq[i * 3]) : 1; tan[i * 4 + 1] = tq ? s8(tq[i * 3 + 1]) : 0; tan[i * 4 + 2] = tq ? s8(tq[i * 3 + 2]) : 0;
+        tan[i * 4 + 3] = (xv >> 7) & 1 ? 1 : -1;
+      }
+    } else {
+      // legacy layout: 4-byte si/sw, separate part/kind/ao, no tangents
+      const s4 = b64(m.si), w4 = b64(m.sw), pa = b64(m.part), ki = b64(m.kind), ao = b64(m.ao);
+      for (let i = 0; i < n; i++) {
+        si[i * 4] = s4[i * 4]; si[i * 4 + 1] = s4[i * 4 + 1]; si[i * 4 + 2] = s4[i * 4 + 2]; si[i * 4 + 3] = s4[i * 4 + 3];
+        sw[i * 4] = w4[i * 4] / 255; sw[i * 4 + 1] = w4[i * 4 + 1] / 255; sw[i * 4 + 2] = w4[i * 4 + 2] / 255; sw[i * 4 + 3] = w4[i * 4 + 3] / 255;
+        ex[i * 3] = pa[i]; ex[i * 3 + 1] = ki[i]; ex[i * 3 + 2] = ao[i] / 255;
+        tan[i * 4] = 1; tan[i * 4 + 3] = 1;
+      }
+    }
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
     // part (hair style / beard id), kind (body, eye, hair, cap), baked ambient occlusion: one attribute (16-attribute GPUs)
-    const pa = b64(m.part), ki = b64(m.kind), ao = b64(m.ao), ex = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { ex[i * 3] = pa[i]; ex[i * 3 + 1] = ki[i]; ex[i * 3 + 2] = ao[i] / 255; }
     g.setAttribute('extra', new THREE.BufferAttribute(ex, 3));
+    g.setAttribute('tangent', new THREE.BufferAttribute(tan, 4));
     g.setIndex(new THREE.BufferAttribute(m.idx32 ? view(m.idx, Uint32Array) : view(m.idx, Uint16Array), 1));
     g.morphAttributes.position = MORPHS.map((k) => {
       const sp = m.morphs[k], o = new Float32Array(n * 3);
-      const ix = n >= 65536 ? view(sp.i, Uint32Array) : view(sp.i, Uint16Array), d = view(sp.d, Int16Array);
-      for (let j = 0; j < sp.n; j++) { const v = ix[j] * 3; o[v] = d[j * 3] / 10000; o[v + 1] = d[j * 3 + 1] / 10000; o[v + 2] = d[j * 3 + 2] / 10000; }
+      const scale = sp.q8 ? 2000 : 10000;   // q8: dense morphs quantised at 0.5 mm
+      const d = view(sp.d, sp.q8 ? Int8Array : Int16Array);
+      if (sp.i == null) { for (let i = 0; i < n * 3; i++) o[i] = d[i] / scale; }   // dense morph: no index array
+      else {
+        const ix = n >= 65536 ? view(sp.i, Uint32Array) : view(sp.i, Uint16Array);
+        for (let j = 0; j < sp.n; j++) { const v = ix[j] * 3; o[v] = d[j * 3] / scale; o[v + 1] = d[j * 3 + 1] / scale; o[v + 2] = d[j * 3 + 2] / scale; }
+      }
       return new THREE.BufferAttribute(o, 3);
     });
     g.morphTargetsRelative = true;
@@ -77,9 +108,22 @@
     const near = new THREE.Texture(img), lin = new THREE.Texture(img);
     near.magFilter = near.minFilter = THREE.NearestFilter; near.generateMipmaps = false;
     lin.anisotropy = 4;
-    const ready = new Promise((ok) => { img.onload = () => { near.needsUpdate = true; lin.needsUpdate = true; MASKS.ok = true; ok(); }; });
+    // baked tangent-space normal map (muscle definition, knuckles, joint creases — mh_build.py), same UV atlas as the mask
+    let norm = null, nimg = null;
+    if (data().norm) {
+      nimg = new Image();
+      norm = new THREE.Texture(nimg);
+      norm.anisotropy = 4;
+    }
+    const ready = new Promise((ok) => {
+      const done = [false, !nimg];
+      const check = () => { if (done[0] && done[1]) { MASKS.ok = true; ok(); } };
+      img.onload = () => { near.needsUpdate = true; lin.needsUpdate = true; done[0] = true; check(); };
+      if (nimg) nimg.onload = () => { norm.needsUpdate = true; done[1] = true; check(); };
+    });
     img.src = data().mask;
-    return (MASKS = { near, lin, ready });
+    if (nimg) nimg.src = data().norm;
+    return (MASKS = { near, lin, norm, ready });
   }
 
   function skeleton() {
@@ -237,6 +281,7 @@
       uParts: { value: [1, 1, 0, 0, 0, 0] }, uRim: { value: new THREE.Color(0, 0, 0) }, uWet: { value: 0 }, uDirt: { value: 0 },
     });
     const m = new THREE.MeshStandardMaterial({ map: mk.lin, skinning: true, morphTargets: true, roughness: 0.6, metalness: 0 });
+    if (mk.norm) { m.normalMap = mk.norm; m.normalScale = new THREE.Vector2(1, 1); m.vertexTangents = true; }
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader
@@ -248,6 +293,8 @@
           '#include <common>',
           'uniform sampler2D uMaskN, uShirt; uniform vec3 uSkin, uHair, uShorts, uSocks, uTrim, uBoot, uSole, uIris, uCap, uRim; uniform vec4 uLook; uniform float uWet, uDirt;',
           'varying vec2 vKitUv; varying float vKind, vAo, vHide, vTY; varying vec3 vObjN;',
+          // fragment-scope masks: read by main() (normal scale) and by RE_Direct_Wrap (SSS), which is file scope
+          'float gSkin = 0.0; float gNrm = 0.0;',
           'float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
           'float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }',
         ].join('\n'))
@@ -264,24 +311,24 @@
           '    col = mix(col, uHair * 0.6, clamp(ml.b * uLook.y * (0.35 + 0.65 * n1), 0.0, 1.0));',   // stubble / beard shadow
           '    col = mix(col, uHair, clamp(ml.a * uLook.z * (0.55 + 0.45 * n1), 0.0, 1.0));',          // buzz cut
           '    col = mix(col, uHair * 0.8, clamp(ml.g * uLook.x * (0.55 + 0.45 * n1), 0.0, 0.92));',                  // eyebrows
-          '    kitRough = 0.5 - 0.06 * uWet;',
-          '    if (reg > 6.5) { col = mix(col, uSkin * vec3(0.82, 0.6, 0.58), 0.75); kitRough = 0.38; }',
-          '    else if (reg > 5.5) { col = uTrim; kitRough = 0.7; }',
-          '    else if (reg > 4.5) { col = uSole; kitRough = 0.45; }',
-          '    else if (reg > 3.5) { col = uBoot; kitRough = 0.28; kitSpec = 1.4; }',
+          '    kitRough = mix(0.46, 0.24, uWet) + 0.06 * (n1 - 0.5); kitSpec = 0.85 + 0.9 * uWet; gSkin = 1.0; gNrm = 1.0;',
+          '    if (reg > 6.5) { col = mix(col, uSkin * vec3(0.82, 0.6, 0.58), 0.75); kitRough = 0.38; gNrm = 0.7; }',
+          '    else if (reg > 5.5) { col = uTrim; kitRough = 0.7; gSkin = 0.0; gNrm = 0.2; }',
+          '    else if (reg > 4.5) { col = uSole; kitRough = 0.45; gSkin = 0.0; gNrm = 0.25; }',
+          '    else if (reg > 3.5) { col = uBoot; kitRough = 0.28; kitSpec = 1.4; gSkin = 0.0; gNrm = 0.3; }',
           '    else if (reg > 2.5) {',
-          '      col = uSocks * (0.9 + 0.1 * step(0.5, fract(vUv.y * 160.0))); kitRough = 0.9;',
+          '      col = uSocks * (0.9 + 0.1 * step(0.5, fract(vUv.y * 160.0))); kitRough = 0.9; gSkin = 0.0; gNrm = 0.2;',
           '      float fold = smoothstep(0.150, 0.172, vTY) - smoothstep(0.196, 0.222, vTY);',   // sock crumpled at the ankle
           '      col *= 1.0 - 0.16 * fold;',
           '    }',
-          '    else if (reg > 1.5) { col = uShorts; kitRough = 0.72; }',
+          '    else if (reg > 1.5) { col = uShorts; kitRough = 0.72; gSkin = 0.0; gNrm = 0.15; }',
           '    else if (reg > 0.5) {',
           '      col = pow(texture2D(uShirt, vKitUv).rgb, vec3(2.2));',                          // approx sRGB -> linear
           '      col *= 1.0 - 0.22 * smoothstep(0.88, 0.99, vKitUv.y);',                         // shadow the collar throws on the jersey
           '      float plk = (1.0 - smoothstep(0.004, 0.012, abs(vKitUv.x - 0.25))) * smoothstep(0.60, 0.75, vKitUv.y);',
           '      col *= 1.0 - 0.15 * plk;',                                                      // button placket down the front
           '      float weave = 0.93 + 0.07 * step(0.5, fract(vKitUv.x * 700.0)) * step(0.5, fract(vKitUv.y * 500.0));',
-          '      col *= weave; kitRough = 0.8;',
+          '      col *= weave; kitRough = 0.8; gSkin = 0.0; gNrm = 0.18;',
           '    }',
           '    col = mix(col, col * vec3(0.55, 0.45, 0.32), uDirt * smoothstep(0.35, 0.75, vnoise(vUv * 40.0)) * step(reg, 3.5) * step(0.5, reg));',
           // soaked: cloth darkens and goes satin, skin gets a sheen
@@ -296,25 +343,48 @@
           '    vec3 iris = uIris * (0.65 + 0.5 * vnoise(vec2(ang * 9.0, r * 30.0))) * mix(1.0, 0.45, smoothstep(0.32, 0.46, r));',
           '    col = mix(sclera, iris, front * (1.0 - smoothstep(0.44, 0.48, r)));',
           '    col = mix(col, vec3(0.01), front * (1.0 - smoothstep(0.15, 0.18, r)));',
-          '    kitRough = 0.08; kitSpec = 1.6;',
+          '    kitRough = 0.07; kitSpec = 2.3;',   // cornea gloss: crisp key highlight, strong env pickup
           '  } else if (kd == 2) {',
           '    float strand = vnoise(vec2(vUv.x * 1400.0, vUv.y * 90.0));',
           '    float clump = vnoise(vec2(vUv.x * 260.0, vUv.y * 40.0));',
           '    col = uHair * (0.55 + 0.35 * strand + 0.25 * clump) * (1.0 - 0.3 * uWet);',
-          '    kitRough = mix(0.68, 0.32, uWet); kitSpec = 0.7 + 0.8 * uWet;',
+          '    kitRough = mix(0.68, 0.32, uWet); kitSpec = 0.7 + 0.8 * uWet; gNrm = 0.3;',
           '  } else if (kd == 4) {',
           '    float h = vUv.x;',
           '    col = h < 0.075 ? uSole : uBoot;',
           '    float swoosh = abs(h - 0.2 - (vUv.y - 0.5) * 0.35);',
           '    if (swoosh < 0.022 && h > 0.1) col = uSole;',
           '    if (h > 0.6) col = uBoot * 0.85;',
-          '    kitRough = h < 0.075 ? 0.6 : 0.3; kitSpec = 1.3;',
+          '    kitRough = h < 0.075 ? 0.6 : 0.3; kitSpec = 1.3; gNrm = 0.25;',
           '  } else {',
           '    float pad = step(0.5, fract(vUv.x * 60.0 + vUv.y * 4.0));',
-          '    col = mix(uCap, uCap * 0.82, pad); kitRough = 0.6;',
+          '    col = mix(uCap, uCap * 0.82, pad); kitRough = 0.6; gNrm = 0.2;',
           '  }',
           '  diffuseColor.rgb *= col * mix(0.35, 1.0, vAo);',
           '}',
+        ].join('\n'))
+        // baked tangent-space normal map, scaled per part by gNrm (0 on eyes/boots, full on skin)
+        .replace('#include <normal_fragment_maps>', [
+          '#ifdef USE_TANGENT',
+          '  vec3 mapN = texture2D(normalMap, vUv).xyz * 2.0 - 1.0;',
+          '  mapN.xy *= normalScale * gNrm;',
+          '  normal = normalize(vTBN * mapN);',
+          '#endif',
+        ].join('\n'))
+        // skin shading: wrapped diffuse fill with a reddened terminator (SSS-lite) on skin only,
+        // layered over the standard direct lighting; cloth and kit keep the plain BRDF.
+        .replace('#include <lights_physical_pars_fragment>', [
+          '#include <lights_physical_pars_fragment>',
+          'void RE_Direct_Wrap(const in IncidentLight directLight, const in GeometricContext geometry, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {',
+          '  RE_Direct_Physical(directLight, geometry, material, reflectedLight);',
+          '  float ndl = dot(geometry.normal, directLight.direction);',
+          '  float w = 0.35 * gSkin;',
+          '  float fill = clamp((ndl + w) / (1.0 + w), 0.0, 1.0) - clamp(ndl, 0.0, 1.0);',
+          '  float red = clamp(1.0 - abs(ndl) * 2.2, 0.0, 1.0);',
+          '  reflectedLight.directDiffuse += fill * directLight.color * material.diffuseColor * mix(vec3(1.0), vec3(1.5, 0.42, 0.32), red * 0.7) * RECIPROCAL_PI;',
+          '}',
+          '#undef RE_Direct',
+          '#define RE_Direct RE_Direct_Wrap',
         ].join('\n'))
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kitRough;')
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vAo) * kitSpec;')
@@ -325,7 +395,7 @@
           '#include <tonemapping_fragment>',
         ].join('\n'));
     };
-    m.customProgramCacheKey = () => 'athlete-v2';
+    m.customProgramCacheKey = () => 'athlete-v3';
     m.userData.U = U;
     return m;
   }

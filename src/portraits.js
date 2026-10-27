@@ -35,7 +35,7 @@
     canvas.width = W; canvas.height = H;
     const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
     gl.setPixelRatio(1); gl.setSize(W, H, false);
-    gl.outputEncoding = THREE.sRGBEncoding; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.92;
+    gl.outputEncoding = THREE.sRGBEncoding; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.04;
     gl.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
     // soft studio environment for reflections
@@ -45,16 +45,42 @@
     panel(-4, 4, 5, 5, 0xffffff); panel(5, 3, -3, 4, 0xbfd6ff); panel(-5, 2, -3, 3, 0xffe2c0);
     const pm = new THREE.PMREMGenerator(gl);
     if (!root.__noenv) scene.environment = pm.fromScene(env, 0.04).texture;
-    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a241e, 0.35));
-    const key = new THREE.DirectionalLight(0xfff0de, 1.25); key.position.set(-1.6, 2.4, 2.2); scene.add(key);
-    const rimL = new THREE.DirectionalLight(0xbcd4ff, 1.1); rimL.position.set(-2.5, 2.2, -2.2); scene.add(rimL);
-    const rimR = new THREE.DirectionalLight(0xffffff, 1.0); rimR.position.set(2.6, 2.0, -1.6); scene.add(rimR);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.22); fill.position.set(2, 1.2, 3); scene.add(fill);
+    // studio key/fill balance: enough fill that shaded sides and dark kits still read at thumbnail size
+    scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x232b3c, 0.55));
+    const key = new THREE.DirectionalLight(0xfff2e0, 1.45); key.position.set(-1.6, 2.4, 2.2); scene.add(key);
+    const rimL = new THREE.DirectionalLight(0xbcd4ff, 1.35); rimL.position.set(-2.5, 2.2, -2.2); scene.add(rimL);
+    const rimR = new THREE.DirectionalLight(0xffffff, 1.2); rimR.position.set(2.6, 2.0, -1.6); scene.add(rimR);
+    const fill = new THREE.DirectionalLight(0xffe9d2, 0.5); fill.position.set(2.2, 0.8, 3.2); scene.add(fill);
     const cam = new THREE.PerspectiveCamera(19, W / H, 0.1, 20);
     const rig = R.Athlete.create();
     scene.add(rig.group);
-    rig.mat.envMapIntensity = 0.55;
-    return { gl, canvas, scene, cam, rig, key, rimL, rimR, fill };
+    rig.mat.envMapIntensity = 0.7;
+    // the athlete shader has a baked Fresnel rim (uRim, added before tone mapping): a cool edge
+    // light that survives downscaling, so silhouettes separate from dark navy panels
+    if (rig.mat.userData.U && rig.mat.userData.U.uRim) rig.mat.userData.U.uRim.value.setRGB(0.16, 0.2, 0.3);
+    // studio backdrop: a soft navy-cobalt pool behind the subject, vignetting out to transparent
+    // so the render still composites over any panel and keeps its drop-shadow
+    const bgc = document.createElement('canvas'); bgc.width = bgc.height = 256;
+    const bx = bgc.getContext('2d');
+    const bgd = bx.createRadialGradient(128, 92, 8, 128, 128, 152);
+    bgd.addColorStop(0, 'rgba(80,104,156,0.82)');
+    bgd.addColorStop(0.45, 'rgba(42,56,86,0.58)');
+    bgd.addColorStop(0.78, 'rgba(20,28,48,0.28)');
+    bgd.addColorStop(1, 'rgba(10,14,26,0)');
+    bx.fillStyle = bgd; bx.fillRect(0, 0, 256, 256);
+    const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bgc), transparent: true, depthWrite: false }));
+    backdrop.position.set(0, 0, -6); backdrop.visible = false; backdrop.renderOrder = -1;
+    scene.add(cam); cam.add(backdrop); // parented to the camera: always fills the frame, stays behind the subject
+    return { gl, canvas, scene, cam, rig, key, rimL, rimR, fill, backdrop };
+  }
+  // backdrop sits 1.5x the camera distance out and is scaled so its vignette reaches
+  // transparency before the frame edge, at any aspect / framing
+  function placeBackdrop(ctx, dist, aspect) {
+    const d = Math.max(4, dist * 1.5);
+    ctx.backdrop.position.set(0, 0, -d);
+    const half = d * Math.tan((ctx.cam.fov / 2) * Math.PI / 180);
+    ctx.backdrop.scale.set(half * aspect * 2.3, half * 2.3, 1);
   }
 
   function kitFor(card) {
@@ -65,9 +91,19 @@
     return { kit, team, pattern: R.Kit ? R.Kit.patternOf(team || { id: card.teamId || card.nat, name: card.team || '' }) : 'band' };
   }
 
+  // WebGL setup is lazy and can legitimately fail (no GL context): never let that throw
+  // out of hero()/urlFor() — callers build announcement HTML around these calls.
+  function ensureCtx() {
+    if (ctx) return ctx;
+    if (failed) return null;
+    try { ctx = setup(); } catch (e) { failed = true; console.warn('portrait renderer failed', e); return null; }
+    return ctx;
+  }
+
   function render(card) {
-    if (!ctx) ctx = setup();
-    const { gl, canvas, scene, cam, rig } = ctx;
+    if (!ensureCtx()) return null;
+    const { gl, canvas, scene, cam, rig, backdrop } = ctx;
+    backdrop.visible = false; // cards paint their own studio spot in CSS
     const icon = card.rarity === 'icon';
     const { kit, team, pattern: pat } = kitFor(card);
     const sc = rig.shirtCanvas.getContext('2d');
@@ -89,14 +125,28 @@
     rig.group.updateMatrixWorld(true);
     const Y = new THREE.Vector3(0, 1, 0);
     rig.turn('neck', Y, -turn * 0.45); rig.turn('head', Y, -turn * 0.45);
-    // frame the head and shoulders from the actual head position
+    // frame the head and shoulders: project the posed landmarks into the camera and
+    // grow the distance until head, shoulders and hands all fit (a yawed arm swings
+    // forward in z and projects wider than its flat x extent suggests)
     const hp = new THREE.Vector3();
     rig.mesh.updateMatrixWorld(true);
     rig.bone.head.getWorldPosition(hp);
-    const top = hp.y + 0.24, bottom = hp.y - 0.56;
-    const cy = (top + bottom) / 2, dist = ((top - bottom) / 2) / Math.tan((cam.fov / 2) * Math.PI / 180);
-    cam.position.set(hp.x + 0.02, cy + 0.06, hp.z + dist);
-    cam.lookAt(hp.x, cy, hp.z);
+    const top = hp.y + 0.26, bottom = hp.y - 0.56;
+    const cy = (top + bottom) / 2, fy = Math.tan((cam.fov / 2) * Math.PI / 180);
+    const marks = [hp.clone(), new THREE.Vector3(hp.x, hp.y + 0.26, hp.z)];
+    for (const nm of ['hand_L', 'hand_R', 'forearm_L', 'forearm_R', 'shoulder_L', 'shoulder_R']) {
+      const v = new THREE.Vector3(); if (rig.bone[nm]) rig.bone[nm].getWorldPosition(v); marks.push(v);
+    }
+    const target = new THREE.Vector3(hp.x, cy, hp.z);
+    const off = new THREE.Vector3(0.02, 0.06, 1).normalize().multiplyScalar(Math.max((top - bottom) / 2 / fy, 0.3 / (fy * cam.aspect)));
+    for (let k = 0; k < 3; k++) {
+      cam.position.copy(target).add(off); cam.lookAt(target); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+      let over = 1;
+      for (const m of marks) { const ndc = m.clone().project(cam); over = Math.max(over, Math.abs(ndc.x) / 0.96, Math.abs(ndc.y) / 0.97); }
+      if (over <= 1.001) break;
+      off.multiplyScalar(over);
+    }
+    cam.position.copy(target).add(off); cam.lookAt(target); cam.updateProjectionMatrix();
     // rim light takes the card tier's tint
     const tint = { bronze: 0xffb27a, silver: 0xd6e6ff, gold: 0xffd56a, icon: 0xfff0c0 }[card.rarity] || 0xffffff;
     ctx.rimR.color.setHex(tint);
@@ -113,7 +163,7 @@
     const key = JSON.stringify(o);
     if (heroCache.has(key)) return heroCache.get(key);
     if (!supported() || !R.Athlete.isReady()) return null;
-    if (!ctx) ctx = setup();
+    if (!ensureCtx()) return null;
     const { gl, canvas, scene, cam, rig } = ctx;
     const w = o.w || 600, h = o.h || 800;
     gl.setSize(w, h, false); cam.aspect = w / h;
@@ -139,14 +189,41 @@
       }
       ball = ctx.ball; rig.bone.hand_R.add(ball); ball.position.set(0.0, 0.09, 0.07); ball.rotation.set(0.5, 0, 0.4);
     }
-    // frame the whole body
+    // frame from the posed skeleton (a Box3 on a skinned mesh would give the bind pose, not the pose):
+    // project the real landmarks into the camera and grow the distance until head, hands and
+    // boots all fit — no cropped heads, no cut feet, no arms clipped at portrait aspect
     rig.mesh.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(rig.mesh);
-    const hp = new THREE.Vector3(); rig.bone.head.getWorldPosition(hp);
-    // o.bust: head-and-torso framing (pub menu), otherwise the whole body
-    const top = o.bust ? hp.y + 0.24 : hp.y + 0.3, bottom = o.bust ? hp.y - 1.0 : -0.05, cy = (top + bottom) / 2;
-    const dist = ((top - bottom) / 2) / Math.tan((cam.fov / 2) * Math.PI / 180) * (o.zoom || 1.08);
-    cam.position.set(0.15, cy + (o.bust ? 0.05 : 0.15), dist); cam.lookAt(0, cy, 0); cam.updateProjectionMatrix();
+    const wp = (n, v) => (rig.bone[n] ? rig.bone[n].getWorldPosition(v) : v.set(0, 0, 0), v);
+    const hp = wp('head', new THREE.Vector3());
+    const marks = [hp.clone(), new THREE.Vector3(hp.x, hp.y + 0.26, hp.z)];
+    for (const nm of ['hand_L', 'hand_R', 'forearm_L', 'forearm_R', 'shoulder_L', 'shoulder_R']) marks.push(wp(nm, new THREE.Vector3()));
+    let feetY = 0;
+    for (const nm of ['foot_L', 'foot_R']) {
+      const v = wp(nm, new THREE.Vector3());
+      feetY = Math.min(feetY, v.y);
+      if (o.bust) continue; // bust framing stops at the waist: feet stay out of frame by design
+      marks.push(v);
+      marks.push(new THREE.Vector3(v.x, v.y - 0.11, v.z)); // the sole sits below the foot bone
+    }
+    // o.bust: head-and-torso framing, otherwise the whole body
+    const top = o.bust ? hp.y + 0.26 : Math.max(hp.y + 0.26, marks[2].y + 0.06, marks[3].y + 0.06);
+    const bottom = o.bust ? hp.y - 1.02 : feetY - 0.11;
+    const cy = (top + bottom) / 2, fy = Math.tan((cam.fov / 2) * Math.PI / 180);
+    const target = new THREE.Vector3(0, cy, 0);
+    const off = new THREE.Vector3(0.15, o.bust ? 0.05 : 0.1, 1).normalize().multiplyScalar(
+      Math.max((top - bottom) / 2 / fy, 0.36 / (fy * cam.aspect)) * (o.zoom || 1.06));
+    for (let k = 0; k < 3; k++) {
+      cam.position.copy(target).add(off); cam.lookAt(target); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+      let over = 1;
+      for (const m of marks) { const ndc = m.clone().project(cam); over = Math.max(over, Math.abs(ndc.x) / 0.96, Math.abs(ndc.y) / 0.97); }
+      if (over <= 1.001) break;
+      off.multiplyScalar(over);
+    }
+    cam.position.copy(target).add(off); cam.lookAt(target); cam.updateProjectionMatrix();
+    const dist = off.length();
+    // studio backdrop for the menu heroes; busts (pub) keep their cutout over the pub's own art
+    ctx.backdrop.visible = !o.bust && o.bg !== false;
+    if (ctx.backdrop.visible) placeBackdrop(ctx, dist, cam.aspect);
     ctx.rimR.color.setHex(0xE8B64C);
     gl.clear(); gl.render(scene, cam);
     let url = null;
@@ -154,8 +231,33 @@
     if (ball) rig.bone.hand_R.remove(ball);
     rig.group.rotation.y = 0;
     gl.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix();
-    heroCache.set(key, url);
+    if (url) heroCache.set(key, url); // never cache a failed readback: it would stick as null forever
     return url;
+  }
+
+  // ready(cb) -> Promise<boolean>, settles exactly once:
+  //   true  — the athlete data has decoded and hero()/urlFor() can render right now
+  //   false — portraits are definitively unavailable for this session (no WebGL / no athlete data)
+  // hero() returns null until then (cold start). Callers that render heroes into their HTML
+  // (VS announcements, next-match panels) can do:
+  //   R.Portraits.ready((ok) => { if (ok) rerender(); });
+  let readyP = null;
+  function ready(cb) {
+    if (!readyP) {
+      readyP = new Promise((resolve) => {
+        let tries = 0;
+        (function poll() {
+          if (failed) return resolve(false);
+          if (R.Athlete && R.Athlete.isReady()) return resolve(supported());
+          if (R.Athlete && R.Athlete.ready) return R.Athlete.ready().then(() => resolve(supported()), () => resolve(false));
+          if (++tries > 400) return resolve(false); // ~40 s: the data script never arrived
+          setTimeout(poll, 100);
+        })();
+      });
+    }
+    const p = readyP.then((ok) => !!ok);
+    if (cb) p.then(cb);
+    return p;
   }
 
   function pump() {
@@ -222,5 +324,5 @@
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
   }
 
-  R.Portraits = { hydrate, urlFor, hero, kitFor, supported, cache, _ctx: () => ctx || (ctx = setup()), _render: (c) => render(c) };
+  R.Portraits = { hydrate, urlFor, hero, ready, kitFor, supported, cache, _ctx: () => ensureCtx(), _render: (c) => render(c) };
 })(typeof window !== 'undefined' ? window : globalThis);

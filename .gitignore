@@ -5,3 +5,4 @@ tools/photos/cache/
 tools/photos/__pycache__/
 .claude/worktrees/
 node_modules/
+.claude/assets-src/

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SEVENS — Rugby sevens in your browser</title>
-<meta name="description" content="SEVENS is a fast, realistic rugby sevens game that runs in your browser. Motion-captured athletes, the 2026-27 Top 14, the world's top 10 nations, legends to collect in packs, a Sevens Cup and a pint duel at the club bar.">
+<meta name="description" content="SEVENS is a fast, realistic rugby sevens game that runs in your browser. Motion-captured athletes, the 2026-27 Top 14, the world's top 10 nations, legends to collect in packs, a full season, Défis, Trophées and a pint duel at the club bar.">
 <meta name="theme-color" content="#0A0D14">
 <meta property="og:title" content="SEVENS — Rugby sevens in your browser">
 <meta property="og:description" content="Fast, brutal, beautiful. Play free, no install.">
@@ -34,7 +34,7 @@
 <main>
   <!-- HERO -->
   <section class="hero">
-    <div class="hero-bg" aria-hidden="true"><img src="../assets/site/match-close.jpg" alt=""></div>
+    <div class="hero-bg" aria-hidden="true"><picture><source media="(max-width: 560px)" srcset="../assets/site/match-phone.jpg"><img src="../assets/site/try.jpg" alt=""></picture></div>
     <div class="hero-grid">
       <div class="hero-copy">
         <p class="kicker"><span class="dot"></span> Free · in your browser · no install</p>
@@ -65,14 +65,15 @@
 
   <!-- MATCH -->
   <section class="block split" id="match">
-    <figure class="shot tilt"><img src="../assets/site/match-day.jpg" alt="A broadcast view of a SEVENS match: Toulouse in red and black attack in midfield" loading="lazy"></figure>
+    <figure class="shot tilt"><picture><source media="(max-width: 560px)" srcset="../assets/site/match-phone.jpg"><img src="../assets/site/match-day.jpg" alt="A broadcast view of a SEVENS match in the stadium: Toulouse in red and black attack against Lyon" loading="lazy"></picture></figure>
     <div class="copy">
       <p class="kicker">The match</p>
       <h2>Fourteen minutes of chaos you control.</h2>
       <p>Pass off either hand, step, fend, chip over the top or dive for the line. Defenders read your hips, not your inputs, so the gap you open is a gap you earned. Every try gets a slow-motion replay from the low camera.</p>
       <ul class="ticks">
         <li>Motion-captured running, sprinting, rucking and tackling</li>
-        <li>Scrums, lineouts, penalties and a real offside line</li>
+        <li>Real laws: contested scrums, lineouts, 50:22s, a live offside line</li>
+        <li>Dive for the line — and dive tackles can spill the ball</li>
         <li>Day, dusk and floodlit night fixtures</li>
         <li>Keyboard, gamepad or touch controls</li>
       </ul>
@@ -81,12 +82,14 @@
 
   <!-- MODES -->
   <section class="block" id="modes">
-    <div class="head"><p class="kicker">Modes</p><h2>One club. Four ways to play.</h2></div>
+    <div class="head"><p class="kicker">Modes</p><h2>One club. Six ways to play.</h2></div>
     <div class="modes">
-      <article class="mode m-play"><img src="../assets/site/match-night.jpg" alt="" loading="lazy"><div><h3>Quick match</h3><p>Any club against any nation, easy to hard, two to five-minute halves.</p></div></article>
-      <article class="mode m-cup"><img src="../assets/site/match-close.jpg" alt="" loading="lazy"><div><h3>Sevens Cup</h3><p>Eight teams, two pools, knockouts and a trophy cabinet to fill.</p></div></article>
-      <article class="mode m-train"><img src="../assets/site/hub.jpg" alt="" loading="lazy"><div><h3>Training</h3><p>Six guided drills, from your first pass to the perfect hand-off.</p></div></article>
-      <article class="mode m-pint"><img src="../assets/site/pub.jpg" alt="" loading="lazy"><div><h3>3ème mi-temps</h3><p>The match isn't over until the pint is. Beat Jean-Mi at the club bar.</p></div></article>
+      <article class="mode m-play"><picture><source media="(max-width: 560px)" srcset="../assets/site/match-phone.jpg"><img src="../assets/site/match-night.jpg" alt="A floodlit night fixture under the stadium lights" loading="lazy"></picture><div><h3>Quick match</h3><p>Any club against any nation, easy to hard, two to five-minute halves.</p></div></article>
+      <article class="mode m-season"><img src="../assets/site/match-day.jpg" alt="A daytime fixture in the Top 14 season" loading="lazy"><div><h3>Top 14 Season</h3><p>The full round robin, every club home and away, then play-offs for the Shield.</p></div></article>
+      <article class="mode m-cup"><img src="../assets/site/match-close.jpg" alt="A close camera angle on a tackle in the sevens cup" loading="lazy"><div><h3>Sevens Cup</h3><p>Eight teams, two pools, knockouts and a trophy cabinet to fill.</p></div></article>
+      <article class="mode m-club"><img src="../assets/site/store.jpg" alt="The pack store shelf" loading="lazy"><div><h3>My Club, Défis &amp; Trophées</h3><p>Sign seven from your packs, field them as your club, clear the Défis and fill the Trophées honours board.</p></div></article>
+      <article class="mode m-train"><picture><source media="(max-width: 560px)" srcset="../assets/site/hub-phone.jpg"><img src="../assets/site/hub.jpg" alt="The club hub: tiles for play, packs, season, cup, my club, défis, trophées, training and the bar" loading="lazy"></picture><div><h3>Training</h3><p>Ten guided drills, from your first run to the perfect hand-off.</p></div></article>
+      <article class="mode m-pint"><img src="../assets/site/pub.jpg" alt="The pub ladder: the bar regulars lined up with their portraits" loading="lazy"><div><h3>3ème mi-temps</h3><p>The pub ladder. Six regulars at the club bar, then Jean-Mi, unbeaten since 2009.</p></div></article>
     </div>
   </section>
 
@@ -96,10 +99,10 @@
       <p class="kicker">Packs &amp; walkouts</p>
       <h2>Rip one pack. Hold your breath.</h2>
       <p>Credits from every match go into packs, opened one at a time. Bronze, silver, gold, and icons: Lomu, Wilkinson, Blanco, McCaw. The big ones walk out to their own banner, flag and club before the card turns.</p>
-      <p>Every card plays: sign seven and take your own club onto the pitch.</p>
+      <p>Every card plays: sign seven, take your own club onto the pitch, and duplicates come back as credits.</p>
       <a class="cta" href="../index.html">Open your first pack</a>
     </div>
-    <figure class="shot"><img src="../assets/site/walkout.jpg" alt="A pack walkout: the player appears beside his gold card" loading="lazy"></figure>
+    <figure class="shot"><img src="../assets/site/walkout.jpg" alt="A pack opening: the new signing walks out beside his card" loading="lazy"></figure>
   </section>
 
   <!-- TEAMS -->

@@ -8,8 +8,7 @@ The hair shells that only some looks use (afro, medium, full beard) are dropped;
 Simplification is a quadric-error half-edge collapse (Garland-Heckbert, vertex moves onto an existing neighbour), so every
 surviving vertex is an original one and keeps its skin weights, UVs, kit UVs, part/kind/AO and morph deltas exactly.
 UV-seam and open-edge vertices are pinned, so seams never crack. (pyfqmr, used by mh_build.py for the boots, moves
-vertices to new positions and loses those attributes.) Same v3 packed layout as ATHLETE.mesh (si 5-bit bone indices,
-sw 3 bytes, xpa part|kind|tangent-sign|ao, tan int8 xyz — see the mh_build.py header); loaded by Rugby.Athlete.lod().
+vertices to new positions and loses those attributes.) Same layout as ATHLETE.mesh; loaded by Rugby.Athlete.lod().
 """
 import base64, json, os, re, sys
 import numpy as np
@@ -35,10 +34,8 @@ def load(path=SRC):
     return json.loads(m.group(1))
 
 
-def qem(pos, tri, target, weights=None):
-    """Half-edge collapse QEM. Returns (source vertex ids kept, faces indexing into them).
-    Optional per-vertex `weights` scale the collapse cost of that vertex as a source, so
-    regions that need density (face, hands) resist decimation without being pinned."""
+def qem(pos, tri, target):
+    """Half-edge collapse QEM. Returns (source vertex ids kept, faces indexing into them)."""
     n = len(pos)
     faces = [list(f) for f in tri]
     alive = [True] * len(faces)
@@ -72,10 +69,7 @@ def qem(pos, tri, target, weights=None):
     def cost(u, v):
         q = Q[u] + Q[v]; x = P4[v]
         # small length term keeps flat regions evenly tessellated
-        c = float(x @ q @ x) + 1e-4 * float(((pos[u] - pos[v]) ** 2).sum())
-        if weights is not None:
-            c *= float(weights[u])
-        return c
+        return float(x @ q @ x) + 1e-4 * float(((pos[u] - pos[v]) ** 2).sum())
 
     heap = []
     def push(u):
@@ -130,30 +124,17 @@ def build(target=7600, src=SRC, out=OUT):
     nrm = unb64(m['nrm'], np.int8).reshape(n, 3)
     uv = unb64(m['uv'], np.uint16).reshape(n, 2)
     uv2 = unb64(m['uv2'], np.uint16).reshape(n, 2)
-    # v3 packed layout (see mh_build.py header): si 3x5-bit, sw 3 bytes (4th = 255-sum),
-    # xpa = part(4b)|kind(3b)|tangent sign(1b)|ao(8b), tan = int8 xyz
-    sib = unb64(m['si'], np.uint8).reshape(n, 3).astype(np.int64)
-    v5 = sib[:, 0] | sib[:, 1] << 8 | sib[:, 2] << 16
-    si = np.stack([(v5 >> 0) & 31, (v5 >> 5) & 31, (v5 >> 10) & 31, (v5 >> 15) & 31], 1).astype(np.uint8)
-    sw = unb64(m['sw'], np.uint8).reshape(n, 3)
-    xpa = unb64(m['xpa'], np.uint8).reshape(n, 2).astype(np.int64)
-    xv = xpa[:, 0] | xpa[:, 1] << 8
-    part = (xv & 15).astype(np.uint8)
-    kind = ((xv >> 4) & 7).astype(np.uint8)
-    tanw = ((xv >> 7) & 1).astype(np.int8)
-    ao = (xv >> 8).astype(np.uint8)
-    tan = unb64(m['tan'], np.int8).reshape(n, 3)
+    si = unb64(m['si'], np.uint8).reshape(n, 4)
+    sw = unb64(m['sw'], np.uint8).reshape(n, 4)
+    part = unb64(m['part'], np.uint8)
+    kind = unb64(m['kind'], np.uint8)
+    ao = unb64(m['ao'], np.uint8)
     idx = unb64(m['idx'], np.uint32 if m['idx32'] else np.uint16).reshape(-1, 3).astype(np.int64)
     morphs = {}
     for k, sp in m['morphs'].items():
-        if 'i' in sp:   # sparse; dense morphs (african/asian) carry no index array
-            ii = unb64(sp['i'], np.uint32 if n >= 65536 else np.uint16).astype(np.int64)
-            dd = unb64(sp['d'], np.int16).reshape(-1, 3)
-            full = np.zeros((n, 3), np.int16); full[ii] = dd
-        elif sp.get('q8'):   # dense, quantised at 0.5 mm: upsample to the 0.1 mm int16 grid
-            full = (unb64(sp['d'], np.int8).reshape(n, 3).astype(np.int16)) * 5
-        else:
-            full = unb64(sp['d'], np.int16).reshape(n, 3).copy()
+        ii = unb64(sp['i'], np.uint32 if n >= 65536 else np.uint16).astype(np.int64)
+        dd = unb64(sp['d'], np.int16).reshape(-1, 3)
+        full = np.zeros((n, 3), np.int16); full[ii] = dd
         morphs[k] = full
 
     keep = np.isin(part, KEEP_PARTS)
@@ -168,19 +149,12 @@ def build(target=7600, src=SRC, out=OUT):
     def sparse(full):
         q = full[S]
         ii = np.where(np.abs(q).max(1) > 0)[0]
-        if len(ii) == nv:   # dense on the LOD as well: 0.5 mm int8, no index (full arrays are 0.1 mm int16 units)
-            return {'d': b64(np.round(q.astype(np.float64) / 5).astype(np.int8)), 'n': int(nv), 'q8': True}
         return {'i': b64(ii.astype(np.uint32 if nv >= 65536 else np.uint16)), 'd': b64(q[ii]), 'n': int(len(ii))}
-    # re-pack the same v3 layout
-    v5k = si[S, 0].astype(np.int64) | si[S, 1] << 5 | si[S, 2] << 10 | si[S, 3] << 15
-    sip = np.zeros((nv, 3), np.uint8); sip[:, 0] = v5k & 255; sip[:, 1] = (v5k >> 8) & 255; sip[:, 2] = (v5k >> 16) & 255
-    xvk = part[S].astype(np.int64) | kind[S] << 4 | (tanw[S] > 0) << 7 | ao[S] << 8
-    xpap = np.zeros((nv, 2), np.uint8); xpap[:, 0] = xvk & 255; xpap[:, 1] = (xvk >> 8) & 255
     mesh = {
         'count': int(nv), 'tris': int(len(Fo)),
         'pos': b64(np.round(pos[S] * 10000).astype(np.int16)), 'nrm': b64(nrm[S]),
-        'uv': b64(uv[S]), 'uv2': b64(uv2[S]), 'si': b64(sip), 'sw': b64(sw[S]),
-        'xpa': b64(xpap), 'tan': b64(tan[S]),
+        'uv': b64(uv[S]), 'uv2': b64(uv2[S]), 'si': b64(si[S]), 'sw': b64(sw[S]),
+        'part': b64(part[S]), 'kind': b64(kind[S]), 'ao': b64(ao[S]),
         'idx': b64(Fo.astype(np.uint16 if nv < 65536 else np.uint32)), 'idx32': bool(nv >= 65536),
         'morphs': {k: sparse(v) for k, v in morphs.items()},
     }

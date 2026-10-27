@@ -546,7 +546,7 @@
       if (this.crowd) this.crowd.count = low ? Math.round(this.crowdN * 0.45) : this.crowdN;
       if (this.flags) { this.flags.count = low ? 16 : this.flagN; this.flagPoles.count = this.flags.count; }
       if (this.rain) { this.rain.geometry.setDrawRange(0, (low ? this.rainN * 0.4 : this.rainN) * 6); this.splash.count = low ? 160 : this.splashN; }
-      for (const sh of this.shafts || []) sh.userData.low = low;
+      for (const sh of this.shafts || []) sh.visible = this.shaftOn && !low;
       for (const m of this.people || []) m.castShadow = !low;
       this.scene.traverse((m) => { if (m.material) { const ms2 = Array.isArray(m.material) ? m.material : [m.material]; for (const x of ms2) x.needsUpdate = true; } });
       this.resize();
@@ -790,7 +790,8 @@
       const glow = Math.min(1, P.glow + w * (night ? 0.2 : 0.45));
       for (const gl of this.floodGlows || []) { gl.material.opacity = glow; gl.visible = glow > 0; }
       const shafts = P.shafts + w * (night ? 0.11 : 0.07);
-      for (const sh of this.shafts || []) { sh.material.uniforms.uOp.value = shafts; sh.visible = shafts > 0 && this.quality !== 'low'; }
+      this.shaftOn = shafts > 0;
+      for (const sh of this.shafts || []) { sh.material.uniforms.uOp.value = shafts; sh.visible = this.shaftOn && this.quality !== 'low'; }
       if (this.crowdU) this.crowdU.uLight.value.setRGB(...P.crowd).multiplyScalar(1 - 0.18 * w);
       // under floodlights the bowl only gets spill light: the lit pitch is the brightest thing in the frame
       for (const m of this.standMats || []) m.color.setScalar(night ? 0.5 : dusk ? 0.85 : 1);
@@ -1245,8 +1246,8 @@
             quad('mat', w, rise, base.clone().multiply(mat4(cx, y - rise / 2, z)), r % 2 ? '#3a404c' : '#434a57');
           }
           for (let x = -len / 2 + 0.45; x < len / 2 - 0.4; x += 0.72) {
-            if (aisles.some((ax) => Math.abs(x - ax) < 0.75)) continue;
-            if (cut.some((vx) => Math.abs(x - vx) < vw / 2 + 0.3)) continue;
+            if (aisles.some((ax) => Math.abs(x - ax) < 1.2)) continue;
+            if (cut.some((vx) => Math.abs(x - vx) < vw / 2 + 0.9)) continue;
             if (opt.skip && opt.skip(x, r)) continue;
             if (rand() < 0.07) continue; // a few empty seats
             const p = v3(x + (rand() - 0.5) * 0.12, y, z - run * 0.62).applyMatrix4(base);
@@ -1447,10 +1448,10 @@
       // wet-turf reflections: the pitch shader mirrors these lamp positions in the rain
       if (this.pitchU) this.floodHeads.forEach((hp, i) => this.pitchU.uLamp.value[i].copy(hp));
 
-      // ---- perimeter LED boards (tilted, emissive); a gap on the far side for the tunnel ----
+      // ---- perimeter LED boards (tilted, emissive); a gap on the far side centred on the players' tunnel ----
       this.drawAds();
       const ledGeo = (len, u0) => { const g = new THREE.PlaneGeometry(len, 0.9); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * len / 40); return g; };
-      for (const [len, x, z, ry] of [[63, 26.5, -5.2, 0], [63, 93.5, -5.2, 0], [138, 60, 75.2, Math.PI], [80, -6, 35, Math.PI / 2], [80, 126, 35, -Math.PI / 2]]) {
+      for (const [len, x, z, ry] of [[62, 26, -5.2, 0], [62, 94, -5.2, 0], [138, 60, 75.2, Math.PI], [80, -6, 35, Math.PI / 2], [80, 126, 35, -Math.PI / 2]]) {
         const m = mat4(x, 0.5, z, ry, -0.18);
         M.add('led', ledGeo(len, x / 40), m);
         box('metal', len, 0.95, 0.4, m.clone().multiply(mat4(0, 0, -0.22)), '#14171d');
@@ -1509,9 +1510,8 @@
       }
       // photographers kneeling along the far touchline (the camera side sees them all match)
       for (let x = 12; x < 116; x += 8 + rand() * 5) if (rand() < 0.8 && Math.abs(x - 60) > 3) this.staff.push(['photo', x + rand() * 2, -3.35, -Math.PI / 2]);
-      // medics in crimson, waiting at the far touchline with a kit bag
-      for (const x of [30, 90]) this.staff.push(['medic', x, -3.4, -Math.PI / 2]);
-      this.staff.push(['medic', 60, -3.6, -Math.PI / 2]);
+      // medics in crimson, waiting at the far touchline with a kit bag (off the tunnel line, which the walk-out uses)
+      for (const x of [30, 54, 90]) this.staff.push(['medic', x, -3.4, -Math.PI / 2]);
       for (const [x, z, ry] of this.tvCams.slice(0, 3)) this.staff.push(['tv', x - 0.75, z, ry]);
       this.staff.push(['tv', 46.2, 73.6, Math.PI / 2]);
       for (const x of [14, 106]) for (const z of [-2.6, 72.8]) this.staff.push(['ballkid', x, z, z < 35 ? -Math.PI / 2 : Math.PI / 2]);
@@ -1995,7 +1995,8 @@
           try { tex = this.crowdAtlas3D(); } catch (e) { console.warn('3D crowd atlas failed', e); }
           if (!tex) return;
           // a 3D cell covers 1.1 x 2.2 m with the feet 0.2 m above its bottom edge; drawn at ~85 % scale
-          const g2 = new THREE.PlaneGeometry(0.93, 1.86); g2.translate(0, 0.93 - 0.17 - 0.3, 0);
+          // (grounded: the captured feet land ~0.01 m above the seat tread, not sunk into it)
+          const g2 = new THREE.PlaneGeometry(0.93, 1.86); g2.translate(0, 0.93 - 0.17, 0);
           g2.setAttribute('aSeed', geo.getAttribute('aSeed'));
           mesh.geometry = g2; geo.dispose();
           this.crowdU.uAtlas.value = tex; this.crowdU.uReal.value = 1;
@@ -2732,19 +2733,6 @@
       this.scene.add(this.ballBlob);
       this.ballQ = new THREE.Quaternion();
       this.ballE = new THREE.Euler(0, 0, 0, 'YZX');
-      // the kicking tee: a low ink plastic stand with two prongs that hold the ball upright
-      {
-        const tm = new THREE.MeshStandardMaterial({ color: lin('#0A0E1A'), roughness: 0.4, metalness: 0.1 });
-        tm.userData.envK = 0.8;
-        const grp = new THREE.Group();
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.035, 16), tm);
-        base.position.y = 0.018; base.castShadow = true; grp.add(base);
-        const prongG = new THREE.CylinderGeometry(0.014, 0.02, 0.09, 8);
-        for (const s of [-1, 1]) { const pg = new THREE.Mesh(prongG, tm); pg.position.set(s * 0.055, 0.08, 0); pg.rotation.z = -s * 0.35; pg.castShadow = true; grp.add(pg); }
-        grp.visible = false;
-        this.scene.add(grp);
-        this.tee = grp;
-      }
     }
 
     // ---------- markers (control ring, pass target, kick arc, offside, try zone) ----------
@@ -2920,6 +2908,10 @@
           // fade out right at the lens, toward the edges of the box and below the turf
           '  vFade = smoothstep(3.0, 12.0, dist) * (1.0 - smoothstep(0.62, 0.98, length((p - uCenter) / (0.5 * uBox)))) * step(0.0, p.y);',
           '  vFade *= mix(1.0, 0.6, smoothstep(25.0, 70.0, dist));',
+          // and under the players' tunnel roof (walk-out): the mouth stays dry
+          '  float tun = (1.0 - smoothstep(2.5, 2.9, abs(p.x - 60.0))) * (1.0 - smoothstep(3.3, 3.7, p.y))',
+          '    * (1.0 - smoothstep(-5.7, -5.4, p.z)) * (1.0 - smoothstep(-0.5, -0.2, p.z));',
+          '  vFade *= 1.0 - tun;',
           '  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);',
           '}',
         ].join('\n'),
@@ -3677,7 +3669,7 @@
         look.set(sc.x, 1.0, sc.y);
         pos.set(sc.x + Math.cos(a) * 10 - g.dir(sc.team) * 4, 2.8, sc.y + Math.sin(a) * 6 + 7);
       }
-      // conversion: kicking-tee camera behind the kicker, looking at the posts
+      // conversion: low camera behind the kicker, looking at the posts
       if (g.state === 'conversion' && g.conv && !this.menuMode) {
         const cv = g.conv, d = g.dir(cv.team);
         const side = clamp((cv.y - 35) * 0.25, -6, 6);
@@ -3908,6 +3900,27 @@
         this.updateTrail(g, m.position);
         return;
       }
+      // sevens conversions are drop kicks: while the kicker waits, the ball is held in his hands (no tee)
+      if (g.state === 'conversion' && g.conv && g.conv.kicker && b.state === 'dead' && g.conv.phase !== 'flight') {
+        const kr = this.rigs[g.conv.kicker.id];
+        kr.root.updateMatrixWorld(true);
+        if (kr.ath) {
+          kr.ath.bone.hand_L.getWorldPosition(m.position);
+          kr.ath.bone.hand_R.getWorldPosition(this._v2);
+          m.position.add(this._v2).multiplyScalar(0.5);
+          m.position.x += Math.cos(kr.heading) * 0.1;
+          m.position.z -= Math.sin(kr.heading) * 0.1;
+        } else kr.anchor.getWorldPosition(m.position);
+        m.position.y += 0.06;
+        // held nose-down for the drop: long axis pitched toward the boot
+        m.rotation.set(0, kr.heading, 1.25, 'YZX');
+        this.ballBlob.visible = true;
+        this.ballBlob.position.set(b.x, 0.02, b.y);
+        this.ballBlob.scale.setScalar(0.8);
+        this.ballBlob.material.opacity = 0.45;
+        this.updateTrail(g, m.position);
+        return;
+      }
       this.ballBlob.visible = true;
       const z = Math.max(0, b.z);
       const bl = b.state === 'air' || b.state === 'loose' ? this.lead : 0;
@@ -3931,15 +3944,9 @@
         // a loose ball rolls end-over-end along its travel, with a wobble as it slows
         m.rotation.set(0, hd, -b.spin * 1.35 + Math.sin(b.spin * 0.5) * 0.12, 'YZX');
       } else {
-        // dead ball resting (ruck / restart), or stood up on the kicking tee
-        const onTee = g.state === 'conversion';
-        m.rotation.set(0, 0, onTee ? 1.42 : 0, 'YZX');
-        m.position.y = onTee ? 0.12 * BS + 0.05 : 0.095 * BS;
-      }
-      if (this.tee) {
-        const on = g.state === 'conversion' && b.state !== 'carried';
-        this.tee.visible = on;
-        if (on) this.tee.position.set(m.position.x, 0, m.position.z);
+        // dead ball resting (ruck / restart)
+        m.rotation.set(0, 0, 0, 'YZX');
+        m.position.y = 0.095 * BS;
       }
       // motion blur ghost for fast flight
       const v = Math.hypot(b.vx || 0, b.vy || 0, b.vz || 0);

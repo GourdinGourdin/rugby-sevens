@@ -234,7 +234,7 @@
     for (const k of ['uSkin', 'uHair', 'uShorts', 'uSocks', 'uTrim', 'uBoot', 'uSole', 'uIris', 'uCap']) cols[k] = { value: new THREE.Color(1, 1, 1) };
     const U = Object.assign(cols, {
       uMaskN: { value: mk.near }, uShirt: { value: shirtTex }, uLook: { value: new THREE.Vector4(1, 0.4, 0, 0) },
-      uParts: { value: [1, 1, 0, 0, 0, 0] }, uRim: { value: new THREE.Color(0, 0, 0) }, uWet: { value: 0 }, uDirt: { value: 0 },
+      uParts: { value: [1, 1, 0, 0, 0, 0] }, uRim: { value: new THREE.Color(0, 0, 0) }, uWet: { value: 0 }, uDirt: { value: 0 }, uEffort: { value: 0 },
     });
     const m = new THREE.MeshStandardMaterial({ map: mk.lin, skinning: true, morphTargets: true, roughness: 0.6, metalness: 0 });
     m.onBeforeCompile = (sh) => {
@@ -246,7 +246,7 @@
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', [
           '#include <common>',
-          'uniform sampler2D uMaskN, uShirt; uniform vec3 uSkin, uHair, uShorts, uSocks, uTrim, uBoot, uSole, uIris, uCap, uRim; uniform vec4 uLook; uniform float uWet, uDirt;',
+          'uniform sampler2D uMaskN, uShirt; uniform vec3 uSkin, uHair, uShorts, uSocks, uTrim, uBoot, uSole, uIris, uCap, uRim; uniform vec4 uLook; uniform float uWet, uDirt, uEffort;',
           'varying vec2 vKitUv; varying float vKind, vAo, vHide, vTY; varying vec3 vObjN;',
           'float gSkin = 0.0;',   // set in main() by the skin branch, read by the wrap-SSS RE_Direct wrapper (file scope)
           'float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
@@ -269,7 +269,8 @@
           '    col = mix(col, uHair * 0.6, clamp(ml.b * uLook.y * (0.35 + 0.65 * ne), 0.0, 1.0));',   // stubble / beard shadow
           '    col = mix(col, uHair, clamp(ml.a * uLook.z * (0.55 + 0.45 * ne), 0.0, 1.0));',          // buzz cut
           '    col = mix(col, uHair * 0.8, clamp(ml.g * uLook.x * (0.55 + 0.45 * ne), 0.0, 0.92));',   // eyebrows
-          '    kitRough = 0.46 - 0.10 * uWet + 0.04 * (nf1 - 0.5);',
+          '    kitRough = 0.46 - 0.10 * uWet - 0.13 * uEffort + 0.04 * (nf1 - 0.5);',
+          '    kitSpec = 1.0 + 0.45 * uEffort;',   // sprint effort reads as sweat: a soft sheen on the skin
           '    gSkin = 1.0;',
           '    if (reg > 6.5) { col = mix(col, uSkin * vec3(0.82, 0.6, 0.58), 0.75); kitRough = 0.38; }',
           '    else if (reg > 5.5) { col = uTrim; kitRough = 0.7; }',
@@ -346,7 +347,7 @@
           '#include <tonemapping_fragment>',
         ].join('\n'));
     };
-    m.customProgramCacheKey = () => 'athlete-v2s2';
+    m.customProgramCacheKey = () => 'athlete-v2s3';
     m.userData.U = U;
     return m;
   }
@@ -501,6 +502,7 @@
       // effort ramps up fast with speed and drains slowly, so the tired face lingers after a sprint
       const eT = clamp(speed / 6, 0, 1);
       this.effort += (eT - this.effort) * Math.min(1, dt * (eT > this.effort ? 7 : 1.1));
+      if (this.U) this.U.uEffort.value = this.effort;
       if (ws > 0) this.phase = (this.phase + dt * cyc / ws * Math.max(0.6, (opts.cadence || 1) * (1 - hv * 0.07))) % 1;
       const fade = 1 - this._overW;
       for (let i = 0; i < 4; i++) {

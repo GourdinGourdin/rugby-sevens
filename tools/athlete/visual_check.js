@@ -21,13 +21,13 @@ const zlib = require('zlib');
 const { chromium } = require(path.join(__dirname, '..', '..', 'node_modules', 'playwright'));
 
 const THRESHOLDS = {
-  // good baselines (2026-10-27, pre-AAA characters, Apple M5): studio 3-look scene outliers
-  // ~1750 px summed and HF ~5.8 (the legacy per-pixel skin noise; wave 1 of the realism work
-  // should bring HF down — re-baseline tighter then, never looser without eyeballing --save).
-  // Match close-up band outliers ~1.3%. Fail levels have ~1.4x headroom.
-  studioOutliers: 2400,     // isolated hue-outlier pixels summed over the 3-look scene
-  studioHF: 7.5,            // mean |Laplacian| luma over the character band (noise trend)
-  matchOutliersPct: 2.0,    // isolated hue-outlier fraction of the close-up player band, %
+  // baselines re-tightened after the wave-1 skin rework (2026-10-27): studio 3-look outliers
+  // ~1650 px summed and HF ~5.0 (remaining HF is real mesh edges, not shader noise); match
+  // close-up band outliers ~1.3%. Fail levels hold ~1.4x headroom — tighten further as the
+  // art improves, loosen only after eyeballing the saved frames.
+  studioOutliers: 2200,     // isolated hue-outlier pixels summed over the 3-look scene
+  studioHF: 6.5,             // mean |Laplacian| luma over the character band (noise trend)
+  matchOutliersPct: 1.9,    // isolated hue-outlier fraction of the close-up player band, %
 };;
 
 // ---------- metrics (PNG decode + scoring, self-contained) ----------

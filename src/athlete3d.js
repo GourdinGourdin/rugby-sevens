@@ -248,6 +248,7 @@
           '#include <common>',
           'uniform sampler2D uMaskN, uShirt; uniform vec3 uSkin, uHair, uShorts, uSocks, uTrim, uBoot, uSole, uIris, uCap, uRim; uniform vec4 uLook; uniform float uWet, uDirt;',
           'varying vec2 vKitUv; varying float vKind, vAo, vHide, vTY; varying vec3 vObjN;',
+          'float gSkin = 0.0;',   // set in main() by the skin branch, read by the wrap-SSS RE_Direct wrapper (file scope)
           'float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
           'float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }',
         ].join('\n'))
@@ -259,12 +260,17 @@
           '  vec3 col = uSkin;',
           '  if (kd == 0) {',
           '    float reg = floor(texture2D(uMaskN, vUv).r * 255.0 / 32.0);',
-          '    float n1 = vnoise(vUv * 900.0), n2 = vnoise(vUv * 240.0);',
-          '    col *= 0.94 + 0.12 * n2;',                                                     // skin tone variation
-          '    col = mix(col, uHair * 0.6, clamp(ml.b * uLook.y * (0.35 + 0.65 * n1), 0.0, 1.0));',   // stubble / beard shadow
-          '    col = mix(col, uHair, clamp(ml.a * uLook.z * (0.55 + 0.45 * n1), 0.0, 1.0));',          // buzz cut
-          '    col = mix(col, uHair * 0.8, clamp(ml.g * uLook.x * (0.55 + 0.45 * n1), 0.0, 0.92));',                  // eyebrows
-          '    kitRough = 0.5 - 0.06 * uWet;',
+          // skin detail is LOW-frequency on purpose: per-pixel UV noise shimmers into pixel
+          // mush at broadcast distance (the look the owner rejected). Broad tone patches read
+          // as real skin variation at any camera distance.
+          '    float nf1 = vnoise(vUv * 24.0), nf2 = vnoise(vUv * 8.0);',
+          '    col *= 0.93 + 0.07 * nf1 + 0.04 * nf2;',
+          '    float ne = vnoise(vUv * 36.0);',   // organic, low-frequency edge for the beard/brow masks
+          '    col = mix(col, uHair * 0.6, clamp(ml.b * uLook.y * (0.35 + 0.65 * ne), 0.0, 1.0));',   // stubble / beard shadow
+          '    col = mix(col, uHair, clamp(ml.a * uLook.z * (0.55 + 0.45 * ne), 0.0, 1.0));',          // buzz cut
+          '    col = mix(col, uHair * 0.8, clamp(ml.g * uLook.x * (0.55 + 0.45 * ne), 0.0, 0.92));',   // eyebrows
+          '    kitRough = 0.46 - 0.10 * uWet + 0.04 * (nf1 - 0.5);',
+          '    gSkin = 1.0;',
           '    if (reg > 6.5) { col = mix(col, uSkin * vec3(0.82, 0.6, 0.58), 0.75); kitRough = 0.38; }',
           '    else if (reg > 5.5) { col = uTrim; kitRough = 0.7; }',
           '    else if (reg > 4.5) { col = uSole; kitRough = 0.45; }',
@@ -280,7 +286,7 @@
           '      col *= 1.0 - 0.22 * smoothstep(0.88, 0.99, vKitUv.y);',                         // shadow the collar throws on the jersey
           '      float plk = (1.0 - smoothstep(0.004, 0.012, abs(vKitUv.x - 0.25))) * smoothstep(0.60, 0.75, vKitUv.y);',
           '      col *= 1.0 - 0.15 * plk;',                                                      // button placket down the front
-          '      float weave = 0.93 + 0.07 * step(0.5, fract(vKitUv.x * 700.0)) * step(0.5, fract(vKitUv.y * 500.0));',
+          '      float weave = 0.965 + 0.035 * step(0.5, fract(vKitUv.x * 700.0)) * step(0.5, fract(vKitUv.y * 500.0));',
           '      col *= weave; kitRough = 0.8;',
           '    }',
           '    col = mix(col, col * vec3(0.55, 0.45, 0.32), uDirt * smoothstep(0.35, 0.75, vnoise(vUv * 40.0)) * step(reg, 3.5) * step(0.5, reg));',
@@ -298,9 +304,9 @@
           '    col = mix(col, vec3(0.01), front * (1.0 - smoothstep(0.15, 0.18, r)));',
           '    kitRough = 0.08; kitSpec = 1.6;',
           '  } else if (kd == 2) {',
-          '    float strand = vnoise(vec2(vUv.x * 1400.0, vUv.y * 90.0));',
+          '    float strand = vnoise(vec2(vUv.x * 900.0, vUv.y * 70.0));',
           '    float clump = vnoise(vec2(vUv.x * 260.0, vUv.y * 40.0));',
-          '    col = uHair * (0.55 + 0.35 * strand + 0.25 * clump) * (1.0 - 0.3 * uWet);',
+          '    col = uHair * (0.62 + 0.24 * strand + 0.25 * clump) * (1.0 - 0.3 * uWet);',
           '    kitRough = mix(0.68, 0.32, uWet); kitSpec = 0.7 + 0.8 * uWet;',
           '  } else if (kd == 4) {',
           '    float h = vUv.x;',
@@ -317,6 +323,21 @@
           '}',
         ].join('\n'))
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kitRough;')
+        // wrap diffuse on skin (GDC 2011 "Approximating Translucency"): soft shadow terminator with
+        // a reddened rim where light grazes — the cheapest cue that reads as living skin
+        .replace('#include <lights_physical_pars_fragment>', [
+          '#include <lights_physical_pars_fragment>',
+          'void RE_Direct_Wrap(const in IncidentLight directLight, const in GeometricContext geometry, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {',
+          '  RE_Direct_Physical(directLight, geometry, material, reflectedLight);',
+          '  float ndl = dot(geometry.normal, directLight.direction);',
+          '  float w = 0.3 * gSkin;',
+          '  float fill = clamp((ndl + w) / (1.0 + w), 0.0, 1.0) - clamp(ndl, 0.0, 1.0);',
+          '  float red = clamp(1.0 - abs(ndl) * 2.4, 0.0, 1.0);',
+          '  reflectedLight.directDiffuse += fill * directLight.color * material.diffuseColor * mix(vec3(1.0), vec3(1.45, 0.45, 0.35), red * 0.55) * RECIPROCAL_PI;',
+          '}',
+          '#undef RE_Direct',
+          '#define RE_Direct RE_Direct_Wrap',
+        ].join('\n'))
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vAo) * kitSpec;')
         .replace('#include <tonemapping_fragment>', [
           '{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);',
@@ -325,7 +346,7 @@
           '#include <tonemapping_fragment>',
         ].join('\n'));
     };
-    m.customProgramCacheKey = () => 'athlete-v2';
+    m.customProgramCacheKey = () => 'athlete-v2s2';
     m.userData.U = U;
     return m;
   }

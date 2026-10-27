@@ -20,6 +20,10 @@
 <link rel="stylesheet" href="src/menus.css">
 <link rel="stylesheet" href="src/pint.css">
 <link rel="stylesheet" href="src/achievements.css">
+<link rel="preload" as="script" href="src/data/athlete.js">
+<link rel="preload" as="script" href="vendor/three.min.js">
+<link rel="preload" as="script" href="vendor/three-post.js">
+<link rel="preload" as="script" href="src/render3d.js">
 </head>
 <body>
 <div class="boot" id="boot" aria-hidden="true"><div class="boot-in"><svg class="sv-mark" viewBox="0 0 100 100"><clipPath id="bootc"><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z"/></clipPath><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z" fill="#E8B64C"/><g clip-path="url(#bootc)" fill="#0A0D14"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g></svg><div class="boot-bar"><i></i></div><div class="boot-tip">Warming up…</div></div></div>
@@ -304,45 +308,45 @@
 
 <div id="toast" class="toast hidden"></div>
 
-<script src="src/brand.js"></script>
-<script src="src/engine.js"></script>
-<script src="src/data/teams_top14.js"></script>
-<script src="src/data/teams_intl.js"></script>
-<script src="src/data/icons.js"></script>
-<script src="src/data.js"></script>
-<script src="src/save.js"></script>
-<script src="src/upgrade.js"></script>
-<script src="src/squad.js"></script>
-<script src="src/challenges.js"></script>
-<script src="src/data/photos.js"></script>
-<script src="src/cards.js"></script>
-<script src="src/packs.js"></script>
-<script src="vendor/three.min.js"></script>
-<script src="vendor/three-post.js"></script>
-<script src="src/data/athlete.js"></script>
-<script src="src/athlete3d.js"></script>
-<script src="src/render.js"></script>
-<script src="src/render3d.js"></script>
-<script src="src/portraits.js"></script>
-<script src="src/broadcast.js"></script>
-<script src="src/audio.js"></script>
-<script src="src/pint.js"></script>
-<script src="src/pint-hud.js"></script>
-<script src="src/pint3d.js"></script>
-<script src="src/ui.js"></script>
-<script src="src/daily.js"></script>
-<script src="src/progress.js"></script>
-<script src="src/cup.js"></script>
-<script src="src/cupui.js"></script>
-<script src="src/season.js"></script>
-<script src="src/seasonui.js"></script>
-<script src="src/sethud.js"></script>
-<script src="src/practice.js"></script>
-<script src="src/trainingui.js"></script>
-<script src="src/settings.js"></script>
-<script src="src/pintui.js"></script>
-<script src="src/achievements.js"></script>
-<script src="src/main.js"></script>
+<script defer src="src/brand.js"></script>
+<script defer src="src/engine.js"></script>
+<script defer src="src/data/teams_top14.js"></script>
+<script defer src="src/data/teams_intl.js"></script>
+<script defer src="src/data/icons.js"></script>
+<script defer src="src/data.js"></script>
+<script defer src="src/save.js"></script>
+<script defer src="src/upgrade.js"></script>
+<script defer src="src/squad.js"></script>
+<script defer src="src/challenges.js"></script>
+<script defer src="src/data/photos.js"></script>
+<script defer src="src/cards.js"></script>
+<script defer src="src/packs.js"></script>
+<script defer src="vendor/three.min.js"></script>
+<script defer src="vendor/three-post.js"></script>
+<script defer src="src/data/athlete.js"></script>
+<script defer src="src/athlete3d.js"></script>
+<script defer src="src/render.js"></script>
+<script defer src="src/render3d.js"></script>
+<script defer src="src/portraits.js"></script>
+<script defer src="src/broadcast.js"></script>
+<script defer src="src/audio.js"></script>
+<script defer src="src/pint.js"></script>
+<script defer src="src/pint-hud.js"></script>
+<script defer src="src/pint3d.js"></script>
+<script defer src="src/ui.js"></script>
+<script defer src="src/daily.js"></script>
+<script defer src="src/progress.js"></script>
+<script defer src="src/cup.js"></script>
+<script defer src="src/cupui.js"></script>
+<script defer src="src/season.js"></script>
+<script defer src="src/seasonui.js"></script>
+<script defer src="src/sethud.js"></script>
+<script defer src="src/practice.js"></script>
+<script defer src="src/trainingui.js"></script>
+<script defer src="src/settings.js"></script>
+<script defer src="src/pintui.js"></script>
+<script defer src="src/achievements.js"></script>
+<script defer src="src/main.js"></script>
 <script>if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

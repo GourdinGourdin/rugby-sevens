@@ -474,6 +474,11 @@ def bake(uv, tri, pos, nrm, tan, tw):
         ins = (l1 >= e) & (l2 >= e) & (l3 >= e)
         if not ins.any(): continue
         L = np.stack([l1[ins], l2[ins], l3[ins]], 1)
+        # the seam-dilation band (e < 0) lies outside the triangle: clamp its barycentrics onto the
+        # triangle before interpolating, or the extrapolated 3D positions hand region()/face_masks()
+        # garbage that renders as scattered wrong-region speckles over the body
+        L = np.clip(L, 0.0, 1.0)
+        L /= L.sum(1, keepdims=True)
         p = L @ np.stack([pos[a], pos[b], pos[c]])
         nn = L @ np.stack([nrm[a], nrm[b], nrm[c]])
         tt = L @ np.stack([tan[a], tan[b], tan[c]])
@@ -514,6 +519,33 @@ def bake(uv, tri, pos, nrm, tan, tw):
             sh = np.roll(np.roll(img, dy, 0), dx, 1); shf = np.roll(np.roll(filled, dy, 0), dx, 1)
             take = ~filled & shf
             img[take] = sh[take]; filled |= take
+    # safety despeckle: a texel that disagrees with all four neighbours is bake noise, whatever
+    # produced it — a stray speck in the region channel paints a wrong-colour pixel on the body
+    def despeckle(arr, thr, region_like):
+        a = arr.copy()
+        for _ in range(3):
+            nbs = []
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                s = a.copy()
+                s[max(0, -dy):a.shape[0] - max(0, dy), max(0, -dx):a.shape[1] - max(0, dx)] = \
+                    a[max(0, dy):a.shape[0] + min(0, dy), max(0, dx):a.shape[1] + min(0, dx)]
+                nbs.append(s.astype(np.int16))
+            st = np.stack(nbs); av = a.astype(np.int16)
+            if region_like:
+                take = (st != av).all(0)
+                rep = np.zeros(a.shape, np.int16)
+                for k in range(4):
+                    rep = np.where((st[k] == st[(k + 1) % 4]) | (st[k] == st[(k + 2) % 4]), st[k], rep)
+            else:
+                take = (np.abs(st - av) > thr).all(0)
+                rep = np.median(st, 0).astype(np.int16)
+            if not take.any(): break
+            a[take] = rep[take].astype(arr.dtype)
+        arr[:] = a
+    for chn in range(4):
+        despeckle(img[:, :, chn], 64, chn == 0)
+    for chn in range(3):
+        despeckle(nimg[:, :, chn], 40, False)
     return img, nimg
 
 

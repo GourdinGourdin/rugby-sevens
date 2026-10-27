@@ -119,21 +119,107 @@
       if (!CLIPS[n]) continue;
       CLIPS[n + '@upper'] = new THREE.AnimationClip(n + '@upper', CLIPS[n].duration, CLIPS[n].tracks.filter((t) => UPPER.test(t.name)));
     }
+    // The mixer blends every action on a bone by normalised weight, so a "layer at weight 1" over the
+    // gait is really a 50/50 average. Split the locomotion clips: the loco actions keep everything but
+    // the four arm bones, and the arm swing runs as its own channel whose weight the pose layers duck,
+    // exactly how a full-body override already ducks the gait. The torso stays with the legs: the pose
+    // clips are solved against the animated chest, so it must keep running under them.
+    const ARMTRACK = /^(shoulder_|upper_arm_|forearm_|hand_)/;
+    for (const [n] of LOCO) {
+      const c = CLIPS[n];
+      CLIPS[n + '@legs'] = new THREE.AnimationClip(n + '@legs', c.duration, c.tracks.filter((t) => !ARMTRACK.test(t.name)));
+      CLIPS[n + '@arms'] = new THREE.AnimationClip(n + '@arms', c.duration, c.tracks.filter((t) => ARMTRACK.test(t.name)));
+    }
     // synthetic static arm poses for the ball carry (built, not mocap): one key per bone, looped forever.
-    // Model space: +z forward, +x the body's left; swinging an arm forward = -x rotation (arm hangs along -y at rest).
-    const rx = (a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
+    // Two-bone IK against the rest skeleton puts each wrist ON its target; the previous bare local
+    // rotations left the arms in the T-pose, far from the ball the renderer anchors.
+    // Chest-relative targets are in the spine_003 frame (the frame the arms hang from at any gait);
+    // targets near the ball anchors fixed to the root (tuck, fend) go through the sprint chest posture.
     const pose = (name, parts) => {
       const tracks = [];
       for (const [bone, q] of Object.entries(parts)) tracks.push(new THREE.QuaternionKeyframeTrack(bone + '.quaternion', [0], [q.x, q.y, q.z, q.w]));
       CLIPS[name] = new THREE.AnimationClip(name, 1, tracks);
     };
-    // one-hand tuck: right arm pins the ball at the hip, elbow bent, so the free arm can pump
-    pose('Tuck_R', { shoulder_R: rx(-0.12), upper_arm_R: rx(-0.55), forearm_R: rx(-0.9), hand_R: rx(-0.2) });
-    // full extension: both arms straight forward (grounding the ball on a dive, offload reach)
-    pose('Reach', {
-      shoulder_L: rx(-0.12), upper_arm_L: rx(-1.5), forearm_L: rx(-0.08), hand_L: rx(-0.08),
-      shoulder_R: rx(-0.12), upper_arm_R: rx(-1.5), forearm_R: rx(-0.08), hand_R: rx(-0.08),
+    const solveArm = (side, target, hint) => {
+      const d = data(), lv = (n) => d.rest[d.bones.indexOf(n)];
+      const qSh = new THREE.Quaternion().fromArray(lv('shoulder_' + side)[1]);
+      const qUp = new THREE.Quaternion().fromArray(lv('upper_arm_' + side)[1]);
+      const qFo = new THREE.Quaternion().fromArray(lv('forearm_' + side)[1]);
+      const tUp = new THREE.Vector3().fromArray(lv('upper_arm_' + side)[0]);
+      const tFo = new THREE.Vector3().fromArray(lv('forearm_' + side)[0]);
+      const tHa = new THREE.Vector3().fromArray(lv('hand_' + side)[0]);
+      // shoulder joint and the rest segment directions, all in the chest frame
+      const S = tUp.clone().applyQuaternion(qSh).add(new THREE.Vector3().fromArray(lv('shoulder_' + side)[0]));
+      const upRest = tFo.clone().normalize().applyQuaternion(qUp);
+      const foRest = tHa.clone().normalize().applyQuaternion(qFo);
+      const L1 = tFo.length(), L2 = tHa.length(), reach = (L1 + L2) * 0.985; // never lock the elbow dead straight
+      const T = target.clone();
+      if (T.distanceTo(S) > reach) T.sub(S).setLength(reach).add(S);
+      const fwd = T.clone().sub(S), L = fwd.length();
+      if (L < 1e-6) return { ['shoulder_' + side]: qSh, ['upper_arm_' + side]: qUp, ['forearm_' + side]: qFo }; // degenerate: keep the rest arm
+      fwd.normalize();
+      const m = hint.clone().addScaledVector(fwd, -hint.dot(fwd));
+      if (m.lengthSq() < 1e-8) m.set(0, -1, 0).addScaledVector(fwd, fwd.y);
+      m.normalize();
+      const a = (L * L + L1 * L1 - L2 * L2) / (2 * L);
+      const E = S.clone().addScaledVector(fwd, a).addScaledVector(m, Math.sqrt(Math.max(1e-8, L1 * L1 - a * a)));
+      const dUp = E.clone().sub(S).normalize().applyQuaternion(qSh.clone().invert());
+      const qUpN = new THREE.Quaternion().setFromUnitVectors(upRest, dUp).multiply(qUp);
+      const dFo = T.clone().sub(E).normalize().applyQuaternion(qSh.clone().multiply(qUpN).invert());
+      const qFoN = new THREE.Quaternion().setFromUnitVectors(foRest, dFo).multiply(qFo);
+      // the shoulder rides at rest: the gait clips underneath animate it, which would swing the
+      // solved arm off its ball anchor (the Swim dive pose swings it by half a metre)
+      return { ['shoulder_' + side]: qSh, ['upper_arm_' + side]: qUpN, ['forearm_' + side]: qFoN };
+    };
+    const carryPose = (name, arms) => {
+      const parts = {};
+      for (const side of ['L', 'R']) if (arms[side]) Object.assign(parts, solveArm(side, arms[side][0], arms[side][1]));
+      pose(name, parts);
+    };
+    // the chest posture of a locomotion blend, averaged over one stride cycle (model space): converts
+    // root-space ball anchors into spine_003-frame targets for the poses that play over that gait
+    const chestAt = (blend) => {
+      const sk = skeleton(), holder = new THREE.Object3D();
+      holder.add(sk.root);
+      const mix = new THREE.AnimationMixer(holder), acts = [];
+      const W = blend.reduce((s, b) => s + b[1], 0);
+      for (const [n, w] of blend) { const a = mix.clipAction(CLIPS[n]); a.play(); a.setEffectiveWeight(w / W); acts.push([a, CLIPS[n].duration]); }
+      const K = 32, b = sk.by.spine_003, p = new THREE.Vector3(), q = new THREE.Quaternion();
+      for (let k = 0; k < K; k++) {
+        for (const [a, dur] of acts) a.time = (k / K) * dur;
+        mix.update(0); holder.updateMatrixWorld(true);
+        p.add(b.getWorldPosition(new THREE.Vector3()));
+        const wq = b.getWorldQuaternion(new THREE.Quaternion());
+        q.set(q.x + wq.x, q.y + wq.y, q.z + wq.z, q.w + wq.w);
+      }
+      return { p: p.multiplyScalar(1 / K), q: q.normalize() };
+    };
+    const sprintChest = chestAt([['Sprint_Loop', 1]]);
+    const carryChest = chestAt([['Jog_Fwd_Loop', 1]]);
+    const via = (c) => (x, y, z) => new THREE.Vector3(x, y, z).sub(c.p).applyQuaternion(c.q.clone().invert());
+    const toChest = via(sprintChest), toCarry = via(carryChest);
+    // two-hand carry in traffic: the ball is cradled between the palms in front of the chest,
+    // held at a fixed model-space height whatever the run lean
+    carryPose('Carry', {
+      L: [toCarry(0.14, 1.08, 0.30), new THREE.Vector3(0.25, -1, -0.2)],
+      R: [toCarry(-0.14, 1.07, 0.28), new THREE.Vector3(-0.25, -1, -0.2)],
     });
+    // one-hand tuck: the renderer pins the ball at the hip in root space; the sprint lean keeps the wrist
+    // pressed onto it (the anchor sits low, the arm folds as close to it as the chain allows)
+    carryPose('Tuck_R', { R: [toChest(-0.34, 0.62, 0.16), new THREE.Vector3(-0.15, -1, -0.3)] });
+    // full extension: both arms straight out along the chest to ground the ball on a dive
+    carryPose('Reach', {
+      L: [new THREE.Vector3(0.16, -0.18, 0.42), new THREE.Vector3(0.35, -0.6, 0)],
+      R: [new THREE.Vector3(-0.16, -0.18, 0.42), new THREE.Vector3(-0.35, -0.6, 0)],
+    });
+    // hand-off: the right hand holds the ball at the renderer's fend anchor, the left arm pushes stiff into the tackler
+    carryPose('Fend', {
+      R: [toChest(-0.31, 1.0, 0.36), new THREE.Vector3(-0.1, -1, -0.2)],
+      L: [toChest(0.14, 1.22, 0.42), new THREE.Vector3(0.3, -0.5, 0)],
+    });
+    // the renderer layers these clip names for the carry and the fend; give it the solved poses
+    CLIPS['Pistol_Idle_Loop@upper'] = CLIPS.Carry;
+    CLIPS['Spell_Simple_Shoot@upper'] = CLIPS.Fend;
     return CLIPS;
   }
 
@@ -322,15 +408,21 @@
       this.act = {};
       const C = clips();
       for (const name of Object.keys(C)) this.act[name] = this.mixer.clipAction(C[name]);
-      // locomotion actions all run, weighted
-      this.loco = LOCO.map(([n, sp]) => ({ a: this.act[n], speed: sp, dur: C[n].duration, w: 0 }));
+      // locomotion actions all run, weighted: legs/hips on the split clips, the arm swing on its own channel
+      this.loco = LOCO.map(([n, sp]) => ({ a: this.act[n + '@legs'], speed: sp, dur: C[n].duration, w: 0 }));
+      this.armsA = LOCO.map(([n]) => ({ a: this.act[n + '@arms'], dur: C[n].duration }));
       for (const l of this.loco) { l.a.play(); l.a.setEffectiveWeight(0); }
+      for (const l of this.armsA) { l.a.play(); l.a.setEffectiveWeight(0); }
       this.loco[0].a.setEffectiveWeight(1);
+      this.armsA[0].a.setEffectiveWeight(1);
       this.phase = Math.random();
       this.effort = 0;       // smoothed running effort 0..1, drives the sprint/tired face
       this._w = [0, 0, 0, 0];
-      this.over = null;      // full-body one-shot / loop override {a, w, target}
-      this.upper = null;     // upper-body layer
+      this.over = null;      // active full-body one-shot / loop override {a, w, target, fade}
+      this.overs = [];       // previous overrides still fading out (crossfade, no pop)
+      this.upper = null;     // active upper-body layer
+      this.uppers = [];      // previous layers still fading out
+      this._overW = 0;       // total override weight, read by locomote (one frame stale, as before)
       this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = new THREE.Vector3();
       this.look = null;
     }
@@ -389,7 +481,7 @@
       const eT = clamp(speed / 6, 0, 1);
       this.effort += (eT - this.effort) * Math.min(1, dt * (eT > this.effort ? 7 : 1.1));
       if (ws > 0) this.phase = (this.phase + dt * cyc / ws * Math.max(0.6, (opts.cadence || 1) * (1 - hv * 0.07))) % 1;
-      const fade = this.over ? 1 - this.over.w : 1;
+      const fade = 1 - this._overW;
       for (let i = 0; i < 4; i++) {
         const l = L[i];
         l.a.setEffectiveWeight(k[i] * fade);
@@ -402,38 +494,76 @@
       const a = this.act[name];
       if (!a) return;
       if (this.over && this.over.name === name && !o.restart) { this.over.target = 1; return; }
-      if (this.over && this.over.a !== a) this.over.a.stop();
       a.reset(); a.setLoop(o.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true;
       a.timeScale = o.speed || 1; a.play(); a.setEffectiveWeight(0);
       if (o.at != null) a.time = o.at;
-      this.over = { name, a, w: this.over ? this.over.w : 0, target: 1, fade: o.fade || 0.15 };
+      // the previous override crossfades out instead of stopping dead (a pose pop at every mode change)
+      let w0 = 0;
+      if (this.over) { this.over.target = 0; this.over.fade = Math.min(this.over.fade, o.fade || 0.15); this.overs.push(this.over); }
+      // the same clip may still be fading out (a mode flip A-B-A): take over its weight seamlessly
+      for (let i = this.overs.length - 1; i >= 0; i--) if (this.overs[i].name === name) { w0 = Math.max(w0, this.overs[i].w); this.overs.splice(i, 1); }
+      this.over = { name, a, w: w0, target: 1, fade: o.fade || 0.15 };
     }
     stop(fade) { if (this.over) { this.over.target = 0; if (fade) this.over.fade = fade; } }
     // upper-body layer (arms/torso) over whatever the legs are doing
     layer(name, weight = 1, o = {}) {
       const a = name ? this.act[name + '@upper'] || this.act[name] : null;
-      if (this.upper && this.upper.a !== a) { this.upper.target = 0; this.upper.old = true; }
+      if (this.upper && this.upper.a !== a) { this.upper.target = 0; this.uppers.push(this.upper); this.upper = null; }
       if (!a) return;
-      if (!this.upper || this.upper.a !== a) {
-        if (this.upper) this.upper.a.stop();
-        a.reset(); a.setLoop(o.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true; a.play(); a.setEffectiveWeight(0);
+      if (!this.upper) {
+        // the same clip may still be fading out (a carry/tuck flip): inherit its weight
+        let w0 = 0;
+        for (let i = this.uppers.length - 1; i >= 0; i--) if (this.uppers[i].a === a) { w0 = Math.max(w0, this.uppers[i].w); this.uppers.splice(i, 1); }
+        a.reset(); a.setLoop(o.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true; a.play(); a.setEffectiveWeight(w0);
         a.timeScale = o.speed || 1;
         if (o.at != null) a.time = o.at;
-        this.upper = { a, w: 0, target: weight };
+        this.upper = { a, w: w0, target: weight };
       } else this.upper.target = weight;
     }
     update(dt) {
+      let overW = 0;
       const o = this.over;
       if (o) {
         o.w += clamp(o.target - o.w, -dt / o.fade, dt / o.fade);
         o.a.setEffectiveWeight(o.w);
         if (o.target === 0 && o.w <= 0) { o.a.stop(); this.over = null; }
+        else overW = o.w;
       }
+      for (let i = this.overs.length - 1; i >= 0; i--) {
+        const f = this.overs[i];
+        f.w += clamp(f.target - f.w, -dt / f.fade, dt / f.fade);
+        overW += f.w;
+        if (f.w <= 0) { f.a.stop(); this.overs.splice(i, 1); }
+        else f.a.setEffectiveWeight(f.w);
+      }
+      this._overW = overW = Math.min(1, overW);
+      let upperW = 0;
       const u = this.upper;
       if (u) {
         u.w += clamp(u.target - u.w, -dt / 0.12, dt / 0.12);
-        u.a.setEffectiveWeight(u.w);
         if (u.target === 0 && u.w <= 0) { u.a.stop(); this.upper = null; }
+        else {
+          // a pose layer over a full-body clip (the dive's ball reach) has to win the arms:
+          // the mixer averages by weight, so lean on it
+          u.a.setEffectiveWeight(u.w * (1 + 7 * overW));
+          upperW = u.w;
+        }
+      }
+      for (let i = this.uppers.length - 1; i >= 0; i--) {
+        const f = this.uppers[i];
+        f.w += clamp(-f.w, -dt / 0.12, dt / 0.12);
+        upperW += f.w;
+        if (f.w <= 0) { f.a.stop(); this.uppers.splice(i, 1); }
+        else f.a.setEffectiveWeight(f.w * (1 + 7 * overW));
+      }
+      upperW = Math.min(1, upperW);
+      // the gait's arm swing ducks under the pose layers and the full-body overrides
+      const k = this.smooth || [1, 0, 0, 0];
+      const duck = (1 - overW) * (1 - upperW);
+      for (let i = 0; i < 4; i++) {
+        const l = this.armsA[i];
+        l.a.setEffectiveWeight(k[i] * duck);
+        if (i > 0 && this.smooth) l.a.time = ((this.phase + (l.off || 0)) % 1) * l.dur;
       }
       this.mixer.update(dt);
       // face micro-expression, driven by the running effort alone (speed into locomote):
@@ -446,7 +576,7 @@
         mi[7] = clamp(mi[7] * (1 - 0.85 * e), 0, 1);
       }
       // heavy men roll their shoulders with the stride; the head steadies itself
-      if (!this.over && this.smooth) {
+      if (!this._overW && this.smooth) {
         const mv = this.smooth[1] + this.smooth[2];
         if (mv > 0.05) {
           const hv = this.look ? clamp(this.look.heavy || 0, 0, 1) : 0;
@@ -491,6 +621,7 @@
     const r = new Rig(opts);
     if (!OFFS) { alignGaits(r); OFFS = r.loco.map((l) => l.off || 0); }
     r.loco.forEach((l, i) => (l.off = OFFS[i]));
+    r.armsA.forEach((l, i) => (l.off = OFFS[i]));
     return r;
   }
 

@@ -22,7 +22,7 @@
   const PAL = { ink: '#0A0E1A', navy: '#111A2E', gold: '#E8B64C', goldL: '#F5D58A', crimson: '#E5484D', ivory: '#F4EFE6', cobalt: '#3B6CFF' };
   const GOLD = PAL.gold;
   const PS = 1.22; // player scale (slightly larger than life for readability)
-  const BS = 1.75; // ball scale
+  const BS = 1.1; // ball scale (the lathe profile is real Size-5 proportions; slight oversize for readability)
   // post-processing scripts (vendor/three-post.js) are optional: without them the match renders directly
   const POST = !!(THREE.EffectComposer && THREE.RenderPass && THREE.ShaderPass && THREE.UnrealBloomPass);
 
@@ -1122,9 +1122,10 @@
       white.userData.envK = 0.5;
       const steel = new THREE.MeshStandardMaterial({ color: lin('#7d8492'), roughness: 0.42, metalness: 0.7 });
       steel.userData.envK = 0.9;
-      // sevens proportions: 3 m crossbar, 5.6 m between the uprights, 4.7 m of post above the bar
-      const POST_H = 7.7;
-      const upr = new THREE.CylinderGeometry(0.09, 0.12, POST_H, 12);
+      // 3 m crossbar, 5.6 m between the uprights; stadium-height uprights (12 m) so the posts
+      // read like a real ground from the broadcast camera, not a training-pitch set
+      const POST_H = 12;
+      const upr = new THREE.CylinderGeometry(0.11, 0.15, POST_H, 12);
       const bar = new THREE.CylinderGeometry(0.09, 0.09, 5.6, 12);
       const pad = new THREE.CylinderGeometry(0.42, 0.42, 2.1, 20);
       // gold crossbar pad, worn: grime streaks, scuffed straps, dustier towards the middle
@@ -3932,7 +3933,7 @@
         m.rotation.set(0, kr.heading, 1.25, 'YZX');
         this.ballBlob.visible = true;
         this.ballBlob.position.set(b.x, 0.02, b.y);
-        this.ballBlob.scale.setScalar(0.8);
+        this.ballBlob.scale.setScalar(0.8 * BS / 1.75);   // in step with the ball
         this.ballBlob.material.opacity = 0.45;
         this.updateTrail(g, m.position);
         return;
@@ -3976,7 +3977,7 @@
       }
       const sh = clamp(1 - z / 18, 0.35, 1);
       this.ballBlob.position.set(b.x, 0.02, b.y);
-      this.ballBlob.scale.setScalar(sh * (1 + z * 0.04));
+      this.ballBlob.scale.setScalar(sh * (1 + z * 0.04) * BS / 1.75);
       this.ballBlob.material.opacity = sh;
       this.updateTrail(g, m.position);
     }

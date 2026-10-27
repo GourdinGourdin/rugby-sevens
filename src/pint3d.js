@@ -1609,6 +1609,11 @@
               const t = V[1].set(this.hs * (glass.rim + 0.022), glass.H * gh, 0.0).applyMatrix4(glass.g.matrixWorld);
               if (isFinite(t.x + t.y + t.z) && t.distanceTo(sh) <= arm.reach) return V[2].copy(t);
             }
+            // glass raised but beyond the ladder: stretch toward it as far as the arm allows —
+            // a hand that reaches is always righter than one parked on the barrel
+            const top = V[3].set(this.hs * (glass.rim + 0.022), glass.H, 0.0).applyMatrix4(glass.g.matrixWorld);
+            const dTop = top.distanceTo(sh);
+            if (glass.g.position.y > arm.S.y - 0.05 && dTop > arm.reach) return V[2].copy(top.sub(sh).setLength(arm.reach * 0.97)).add(sh);
             const fb = V[2].copy(tableP).lerp(this.root.position, 0.45);
             fb.y = tableP.y + 0.03;
             return fb;
@@ -1617,7 +1622,7 @@
           // grip point (a fresh round grab, the next shot), it waits nearer the table
           if (this.holdOk) {
             const probe = ladder();
-            const ready = clamp((0.3 - this.holdT.distanceTo(probe)) / 0.18, 0, 1);
+            const ready = clamp((0.26 - this.holdT.distanceTo(probe)) / 0.16, 0, 1);
             if (ready < 1) { pos.lerp(tableP, 1 - ready); glass.g.position.copy(pos); glass.g.updateMatrixWorld(true); }
           }
           const grip = ladder();
@@ -1627,7 +1632,7 @@
           if (!this.holdOk) { this.holdT.copy(rig.bone['hand_' + hold].getWorldPosition(V[4])); this.holdOk = true; }
           else {
             const gap = this.holdT.distanceTo(grip);
-            this.holdT.lerp(grip, gap > 1e-9 ? Math.min(1 - Math.exp(-30 * dt), 3.5 * dt / gap) : 1);
+            this.holdT.lerp(grip, gap > 1e-9 ? Math.min(1 - Math.exp(-60 * dt), 6 * dt / gap) : 1);   // wrist locked to the glass: no trailing hand
           }
           // elbow: down and out; comes forward a little as the glass rises to the mouth
           const hint = V[3].set(this.hs * 0.75, -1, -0.25 + 0.5 * clamp(s.drink, 0, 1)).applyQuaternion(rootQ);
@@ -1689,7 +1694,7 @@
     update(dt, t, excite, chant) {
       for (const c of this.list) {
         c.cheer = Math.max(excite, c.cheer - dt * 0.5);
-        const want = chant || c.cheer > 0.6 ? (c.ph > 3 ? 'Dance_Loop' : 'Jump_Loop') : c.base;
+        const want = chant || c.cheer > 0.6 ? 'Jump_Loop' : c.base;
         if (want !== c.cur) { c.cur = want; c.rig.play(want, { loop: true, fade: 0.35, speed: want === 'Jump_Loop' ? 1.3 : 1 }); }
         c.rig.update(dt);
         if (chant || c.cheer > 0.6) {
@@ -2530,7 +2535,7 @@
         else { v.air = null; v.rumble = 0; }
         if (this.shotAnim[i]) { this.shotAnim[i].t += dt; }
         // celebrate with a dance on the final win
-        this._act(i, ph === 'matchEnd' && isWinner && this.phaseT > 1.2 && (this.phaseT % 7) < 4 ? 'Dance_Loop' : null);
+        this._act(i, ph === 'matchEnd' && isWinner && this.phaseT > 1.2 && (this.phaseT % 7) < 4 ? 'Jump_Loop' : null);
       }
     }
     // which glass each drinker holds; the others sit on the table (or are hidden)

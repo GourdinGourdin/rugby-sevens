@@ -206,15 +206,51 @@
 
   // ---------- pre-match line-up card ----------
   const SLOT_ORDER = [2, 3, 4, 1, 5, 0, 6];
+  // the card's own styling, scoped to #intro: the shared stylesheet only carries the base rules, and
+  // generic class names there (and in other stylesheets) must never leak into the broadcast card.
+  const INTRO_CSS = `<style>
+#intro{animation:lu-fade .4s ease both}
+@keyframes lu-fade{from{opacity:0}}
+#intro .intro-card{max-height:100%;overflow-y:auto}
+#intro .lu-side li .lu-pos{color:var(--muted);font-size:12px;font-weight:800}
+#intro .lu-side li{grid-template-columns:26px minmax(0,1fr) 34px 34px}
+@media (max-width:760px){
+#intro .intro-top{letter-spacing:3px;margin-bottom:10px}
+#intro .intro-sides{gap:10px}
+#intro .lu-side{padding:12px 14px}
+#intro .lu-head{gap:10px;margin-bottom:8px}
+#intro .lu-head .crest{width:36px;height:41px}
+#intro .lu-name{font-size:22px}
+#intro .lu-side li{font-size:12px;padding:4px 0;gap:6px;grid-template-columns:22px minmax(0,1fr) 30px 30px}
+#intro .lu-side li .n{font-size:15px}
+#intro .intro-vs{font-size:34px;margin:2px 0}
+#intro .intro-go{margin-top:12px}
+}
+</style>`;
+  // a team accent that reads on the navy panels: dark primaries (the player's own club is navy) are
+  // lifted toward ivory in steps — same hue, readable on the card
+  const lumHex = (h) => { const n = parseInt(String(h || '#000').replace('#', ''), 16) || 0; return (0.2126 * (n >> 16 & 255) + 0.7152 * (n >> 8 & 255) + 0.0722 * (n & 255)) / 255; };
+  const mixHex = (a, b, t) => {
+    const pa = parseInt(String(a).replace('#', ''), 16) || 0, pb = parseInt(String(b).replace('#', ''), 16) || 0;
+    const mix = (sa) => Math.round((pa >> sa & 255) + t * ((pb >> sa & 255) - (pa >> sa & 255)));
+    return '#' + ((mix(16) << 16) | (mix(8) << 8) | mix(0)).toString(16).padStart(6, '0');
+  };
+  const accentOf = (def) => {
+    const p = (def.colors || {}).primary;
+    if (!p) return '#E8B64C';
+    let hex = p;
+    for (let i = 0; i < 3 && lumHex(hex) < 0.36; i++) hex = mixHex(hex, '#F4EFE6', 0.35);
+    return lumHex(hex) >= 0.32 ? hex : '#E8B64C';
+  };
   function introHTML(g) {
     const side = (t) => {
       const def = g.teamDefs[t], ps = g.players.filter((p) => p.team === t);
       const crest = R.Cards ? R.Cards.crest(def) : '';
-      return `<div class="lu-side" style="--c:${def.colors.primary}">
+      return `<div class="lu-side" style="--c:${accentOf(def)}">
         <div class="lu-head">${crest}<div><div class="lu-name">${esc(def.name)}</div><div class="lu-meta">${t === 0 && !g.autopilot ? 'You' : 'Opponent'} · rating ${def.rating || '—'}</div></div></div>
-        <ol>${SLOT_ORDER.map((i) => { const p = ps[i]; return `<li><span class="n">${p.num}</span><span class="nm">${esc(p.name)}</span><span class="ps">${esc(p.pos)}</span><span class="ov">${p.ovr}</span></li>`; }).join('')}</ol></div>`;
+        <ol>${SLOT_ORDER.map((i) => { const p = ps[i]; return `<li><span class="n">${p.num}</span><span class="nm">${esc(p.name)}</span><span class="lu-pos">${esc(p.pos)}</span><span class="ov">${p.ovr}</span></li>`; }).join('')}</ol></div>`;
     };
-    return `<div class="intro-card"><div class="intro-top">Rugby Sevens · ${g.diffName.toUpperCase()}</div>
+    return `${INTRO_CSS}<div class="intro-card"><div class="intro-top">Rugby Sevens · ${g.diffName.toUpperCase()}</div>
       <div class="intro-sides">${side(0)}<div class="intro-vs">VS</div>${side(1)}</div>
       <div class="intro-go">${root.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Tap to kick off' : 'Press <kbd>SPACE</kbd> or click to kick off'}</div></div>`;
   }

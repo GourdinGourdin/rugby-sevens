@@ -4172,11 +4172,14 @@
         x += 136;
       };
       team(0, k0); team(1, k1);
-      // clock
+      // clock (tenths in the last minute of the half, like a real broadcast)
       const mins = g.gameMinutes(), mm = Math.floor(mins), ss = Math.floor((mins - mm) * 60);
+      const halfLen = g.half <= 2 ? 7 : 5, elapsedHalf = (mins - (Math.ceil(mins / halfLen) - 1) * halfLen) % halfLen || (mm % halfLen === 0 && ss === 0 && g.clock > 0 ? halfLen : 0);
+      const remain = halfLen - elapsedHalf;
+      const clockText = remain < 1 && remain > 0 ? `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}.${Math.floor((mins * 10) % 10)}` : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
       ctx.fillStyle = g.timeUp ? '#E5484D' : g.golden ? GOLD : 'rgba(17,26,46,0.95)'; slant(ctx, x, 0, 92, H, 6); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.font = `400 28px ${DISPLAY}`; ctx.textAlign = 'center';
-      ctx.fillText(`${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, x + 38, H / 2 + 2);
+      ctx.fillStyle = '#ffffff'; ctx.font = `400 ${clockText.length > 5 ? 25 : 28}px ${DISPLAY}`; ctx.textAlign = 'center';
+      ctx.fillText(clockText, x + 44, H / 2 + 2);
       ctx.font = `800 10px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : g.golden ? PAL.ink : GOLD;
       ctx.fillText(g.timeUp ? 'TIME' : g.golden ? 'GP' : g.half === 1 ? '1H' : '2H', x + 76, H / 2 + 1);
       x += 96;
@@ -4224,9 +4227,15 @@
       const X = 18 - (1 - inK) * 60, Y = this.h - (this.touchUI ? 200 : 104), H = 34;
       ctx.fillStyle = 'rgba(10,14,26,0.9)'; slant(ctx, X, Y, tw + 44, H, 8); ctx.fill();
       ctx.fillStyle = c.color; slant(ctx, X, Y, 34, H, 8); ctx.fill();
-      ctx.fillStyle = luminance(c.color) > 0.6 ? '#0A0E1A' : '#fff'; ctx.font = `400 18px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('🎙', X + 17, Y + H / 2 + 1);
-      ctx.fillStyle = '#eef2fb'; ctx.font = `600 ${this.w < 600 ? 13 : 15}px ${BODY}`; ctx.textAlign = 'left';
+      ctx.fillStyle = luminance(c.color) > 0.6 ? '#0A0E1A' : '#fff';
+      // clean drawn mic glyph (no emoji in the broadcast design)
+      const mx = X + 17, my = Y + H / 2;
+      ctx.save(); ctx.translate(mx, my); ctx.lineCap = 'round'; ctx.lineWidth = 1.6; ctx.strokeStyle = ctx.fillStyle;
+      ctx.beginPath(); ctx.arc(0, -1, 3.4, Math.PI, 0); ctx.lineTo(3.4, 2.2); ctx.arc(0, 2.2, 3.4, 0, Math.PI, false); ctx.lineTo(-3.4, -1); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-5.2, 2.2); ctx.lineTo(5.2, 2.2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-1.8, 5.4); ctx.lineTo(1.8, 5.4); ctx.moveTo(0, 2.2); ctx.lineTo(0, 5.4); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#eef2fb'; ctx.font = `600 ${this.w < 600 ? 13 : 15}px ${BODY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(c.text, X + 44, Y + H / 2 + 1, tw - 10);
       ctx.restore();
     }

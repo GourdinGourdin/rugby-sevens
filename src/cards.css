@@ -47,8 +47,9 @@
 .rc-art::before { /* soft studio light behind the player */ content: ''; position: absolute; left: 8%; right: 0; top: 4%; bottom: 0; border-radius: 50%; background: radial-gradient(closest-side, var(--spot, rgba(255,255,255,.55)), transparent); }
 .rc-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; opacity: 0; transition: opacity .35s ease; pointer-events: none;
   filter: drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 1.6) rgba(0,0,0,.32)); }
-.rc.has-photo .rc-photo { opacity: 1; }
-.rc.has-photo .rc-bust { opacity: 0; }
+/* ph-on is added by cards.js once the photo has actually decoded; until then the bust covers the slot */
+.rc.ph-on .rc-photo { opacity: 1; }
+.rc.ph-on .rc-bust { opacity: 0; }
 .rc-icon .rc-photo { filter: grayscale(1) contrast(1.12) brightness(1.04) drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 1.6) rgba(0,0,0,.32)); }
 .rc-bust { position: absolute; inset: 0; transition: opacity .35s; width: 100%; height: 100%; display: block; filter: drop-shadow(0 calc(var(--u) * 1.5) calc(var(--u) * 2) rgba(0,0,0,.3)); }
 
@@ -171,7 +172,7 @@
 .rc-lv i.on { background: var(--ink); }
 .rc-up .rc-ovr { position: relative; }
 
-.rc.shine .rc-front::after { content: ''; position: absolute; inset: 0; clip-path: var(--shape); pointer-events: none; background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.7) 50%, transparent 60%) 0 0 / 300% 100%; animation: rc-shine 1.4s ease-out both; mix-blend-mode: overlay; }
+.rc.shine .rc-front::after { content: ''; position: absolute; inset: 0; clip-path: var(--shape); pointer-events: none; background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.6) 50%, transparent 60%) 0 0 / 300% 100%; animation: rc-shine 1.4s ease-out both; mix-blend-mode: overlay; }
 @keyframes rc-shine { from { background-position: 150% 0; } to { background-position: -60% 0; } }
 @media (prefers-reduced-motion: reduce) { .rc-fx, .rc-sparks i { animation: none !important; } }
 
@@ -306,8 +307,6 @@
 
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes flare { 50% { opacity: .6; transform: scale(1.04); } }
-.rc.shine .rc-front::after { content: ''; position: absolute; inset: 0; clip-path: var(--shape); pointer-events: none; background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,.6) 50%, transparent 60%) 0 0 / 300% 100%; animation: rc-shine 1.4s ease-out both; }
-@keyframes rc-shine { from { background-position: 150% 0; } to { background-position: -60% 0; } }
 
 /* =================== PACK STORE v2 (one pack at a time) =================== */
 #packs .screen-sub { display: none; }

@@ -1458,7 +1458,11 @@
       this.head = rig.bone.head;
       this.mouthAnchor = new THREE.Object3D(); this.head.add(this.mouthAnchor);
       this.blinkT = 2 + Math.random() * 3; this.blink = 0; this.anim = 'Idle_Loop';
-      this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = [0, 1, 2, 3, 4, 5].map(() => new THREE.Vector3());
+      this._q = new THREE.Quaternion();
+      this._sv = Array.from({ length: 24 }, () => new THREE.Vector3());
+      this._sq = [0, 1, 2, 3].map(() => new THREE.Quaternion());
+      this.holdT = new THREE.Vector3(); this.holdOk = false; // damped wrist target: reaches, never snaps
+      this._restArms();
     }
     // who he is: look (Athlete.lookFor fields), kit, shirt name/number
     setIdentity(o) {
@@ -1483,10 +1487,6 @@
       rig.group.updateMatrixWorld(true);
       this.mouthAnchor.position.copy(this.head.worldToLocal(m.applyMatrix4(rig.group.matrixWorld)));
       this.rig.bones.forEach((b, i) => { b.quaternion.copy(saveQ[i]); b.position.copy(saveP[i]); });
-      const b = rig.bone, wp = (o2) => o2.getWorldPosition(new THREE.Vector3());
-      rig.group.updateMatrixWorld(true);
-      this.len = {};
-      for (const k of ['L', 'R']) this.len[k] = [wp(b['upper_arm_' + k]).distanceTo(wp(b['forearm_' + k])), wp(b['forearm_' + k]).distanceTo(wp(b['hand_' + k]))];
     }
     // a full-body clip (celebration, talking) over the idle; null back to idle
     act(name) {
@@ -1494,30 +1494,61 @@
       this.anim = name || 'Idle_Loop';
       this.rig.play(this.anim, { loop: true, fade: 0.3 });
     }
-    // rotate a bone (after the mixer) so that its child moves from `from` to `to` (world points), keeping the joint at its origin
-    aim(bone, from, to) {
-      const o = bone.getWorldPosition(this._v[0]);
-      const d0 = this._v[1].subVectors(from, o).normalize(), d1 = this._v[2].subVectors(to, o).normalize();
-      const q = this._q.setFromUnitVectors(d0, d1);
-      const wq = bone.getWorldQuaternion(this._q2);
-      const pq = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
-      bone.quaternion.copy(pq.multiply(q.multiply(wq)));
-      bone.updateMatrixWorld(true);
+    // rest-pose arm data per side (the two-bone chain in the chest frame), for the analytic IK below
+    _restArms() {
+      const D = Rugby.ATHLETE, lv = (n) => D.rest[D.bones.indexOf(n)];
+      this.restArm = {};
+      for (const k of ['L', 'R']) {
+        const r = this.restArm[k] = {};
+        r.qSh = new THREE.Quaternion().fromArray(lv('shoulder_' + k)[1]);
+        r.qUp = new THREE.Quaternion().fromArray(lv('upper_arm_' + k)[1]);
+        r.qFo = new THREE.Quaternion().fromArray(lv('forearm_' + k)[1]);
+        r.qShI = r.qSh.clone().invert();
+        r.tSh = new THREE.Vector3().fromArray(lv('shoulder_' + k)[0]);
+        r.tUp = new THREE.Vector3().fromArray(lv('upper_arm_' + k)[0]);
+        r.tFo = new THREE.Vector3().fromArray(lv('forearm_' + k)[0]);
+        r.tHa = new THREE.Vector3().fromArray(lv('hand_' + k)[0]);
+        // shoulder joint and the rest segment directions, all in the chest (spine_003) frame
+        r.S = r.tUp.clone().applyQuaternion(r.qSh).add(r.tSh);
+        r.upRest = r.tFo.clone().normalize().applyQuaternion(r.qUp);
+        r.foRest = r.tHa.clone().normalize().applyQuaternion(r.qFo);
+        r.L1 = r.tFo.length(); r.L2 = r.tHa.length();
+        r.reach = (r.L1 + r.L2) * 0.985; // never lock the elbow dead straight
+      }
     }
-    ik(k, T, pole) {
-      const b = this.rig.bone, ua = b['upper_arm_' + k], fa = b['forearm_' + k], ha = b['hand_' + k];
-      const [a, bl] = this.len[k];
-      const S = ua.getWorldPosition(new THREE.Vector3());
-      const d = new THREE.Vector3().subVectors(T, S);
-      let dist = d.length(); const maxR = (a + bl) * 0.995;
-      if (dist > maxR) { d.multiplyScalar(maxR / dist); dist = maxR; }
-      dist = Math.max(dist, Math.abs(a - bl) + 0.01);
-      const n = d.clone().normalize();
-      const cosA = clamp((a * a + dist * dist - bl * bl) / (2 * a * dist), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
-      const p = pole.clone().addScaledVector(n, -pole.dot(n)).normalize();
-      const Ed = S.clone().addScaledVector(n, a * cosA).addScaledVector(p, a * sinA);
-      this.aim(ua, fa.getWorldPosition(new THREE.Vector3()), Ed);
-      this.aim(fa, ha.getWorldPosition(new THREE.Vector3()), S.clone().add(d));
+    setArmRest(k) {
+      const b = this.rig.bone, r = this.restArm[k];
+      b['shoulder_' + k].quaternion.copy(r.qSh);
+      b['upper_arm_' + k].quaternion.copy(r.qUp);
+      b['forearm_' + k].quaternion.copy(r.qFo);
+    }
+    // two-bone IK, the same analytic solve the rig's own arm builder uses (src/athlete3d.js solveArm):
+    // the target and elbow hint are world points, mapped into the live chest frame; the shoulder is
+    // pinned at rest so the clip playing underneath cannot swing the solved arm off its target.
+    solveArm(k, T, hint) {
+      const r = this.restArm[k];
+      if (!isFinite(T.x + T.y + T.z) || !isFinite(hint.x + hint.y + hint.z)) return;
+      const V = this._sv, Q = this._sq, chest = this.rig.bone.spine_003;
+      const inv = Q[0].copy(chest.getWorldQuaternion(Q[1])).invert();
+      const cp = chest.getWorldPosition(V[16]); // solver scratch: V[16..23]; V[16] is reused for the forearm direction once cp is consumed
+      const t = V[17].subVectors(T, cp).applyQuaternion(inv);
+      const h = V[18].subVectors(hint, cp).applyQuaternion(inv);
+      const d = V[19].subVectors(t, r.S);
+      let L = d.length();
+      if (L < 1e-6) { this.setArmRest(k); return; } // degenerate: keep the rest arm
+      if (L > r.reach) { d.multiplyScalar(r.reach / L); L = r.reach; t.copy(r.S).add(d); }
+      const fwd = V[20].copy(d).normalize();
+      const m = V[21].copy(h).addScaledVector(fwd, -h.dot(fwd));
+      if (m.lengthSq() < 1e-8) m.set(0, -1, 0).addScaledVector(fwd, fwd.y);
+      m.normalize();
+      const a = (L * L + r.L1 * r.L1 - r.L2 * r.L2) / (2 * L);
+      const E = V[22].copy(r.S).addScaledVector(fwd, a).addScaledVector(m, Math.sqrt(Math.max(1e-8, r.L1 * r.L1 - a * a)));
+      const qUpN = Q[2].setFromUnitVectors(r.upRest, V[23].subVectors(E, r.S).normalize().applyQuaternion(r.qShI)).multiply(r.qUp);
+      const qFoN = Q[3].setFromUnitVectors(r.foRest, V[16].subVectors(t, E).normalize().applyQuaternion(Q[1].copy(r.qSh).multiply(qUpN).invert())).multiply(r.qFo);
+      const b = this.rig.bone;
+      b['shoulder_' + k].quaternion.copy(r.qSh);
+      b['upper_arm_' + k].quaternion.copy(qUpN);
+      b['forearm_' + k].quaternion.copy(qFoN);
     }
     // s: the visual state (see PintGame3D._updateVis); glass: the one in hand (or null)
     pose(dt, t, s, glass, tableP, tmp) {
@@ -1534,7 +1565,8 @@
       const hb = -(0.08 + 0.34 * (s.tilt || 0) / 1.6) * s.drink;
       rig.turn('neck', X, hb * 0.45 + s.slump * 0.25 - s.arms * 0.2 + s.nod * Math.sin(t * 10) * 0.08);
       rig.turn('head', X, hb * 0.55 + s.slump * 0.35 - s.jolt * 0.3 - s.arms * 0.15 + Math.sin(t * 26) * s.cough * 0.06 - s.glou * 0.25);
-      // look: at the rival (y > 0 turns towards the centre), or at the camera
+      // look: at the rival (y > 0 turns towards the centre), or at the camera; the torso carries part of the turn
+      rig.turn('spine_002', Y, -this.side * 0.10 * s.look * (1 - s.drink));
       rig.turn('head', Y, (-this.side * 0.38 * s.look + this.side * 0.32 * s.cam) * (1 - s.drink) + s.shake * Math.sin(t * 14) * 0.25);
       rig.turn('neck', Y, (-this.side * 0.15 * s.look + this.side * 0.2 * s.cam) * (1 - s.drink));
       // face: blinks, squint, mouth, smile, flushed skin
@@ -1547,9 +1579,13 @@
       this.root.updateMatrixWorld(true);
       const rootQ = this.root.getWorldQuaternion(this._q);
       const hold = this.hs > 0 ? 'L' : 'R', free = hold === 'L' ? 'R' : 'L', fs = free === 'L' ? 1 : -1;
+      const V = this._sv;
+      // live bone anchors: every regular has his own height, so the waypoints ride the rig, not constants
+      const chestP = rig.bone.spine_003.getWorldPosition(V[14]);
+      const headP = this.head.getWorldPosition(V[15]);
       if (glass) {
-        // glass: table -> chest -> mouth
-        const chest = tmp.v1.set(this.hs * 0.12, 1.24 - s.slump * 0.12, 0.3).applyMatrix4(this.root.matrixWorld);
+        // glass: table -> chest -> mouth (chest anchored on the rig's own chest bone)
+        const chest = tmp.v1.copy(chestP).add(tmp.v5.set(this.hs * 0.12, 0.1 - s.slump * 0.12, 0.3).applyQuaternion(rootQ));
         const mouth = this.mouthAnchor.getWorldPosition(tmp.v2);
         const q = tmp.q1.setFromEuler(tmp.e.set(0, this.root.rotation.y, 0));
         const tiltQ = tmp.q2.setFromAxisAngle(tmp.ax.set(1, 0, 0), -s.tilt);
@@ -1557,49 +1593,68 @@
         const drinkP = tmp.v4.copy(mouth).sub(rimLocal).add(tmp.v5.set(0, 0, 0.004).applyQuaternion(q));
         const pos = tmp.v6.copy(tableP).lerp(chest, s.hold).lerp(drinkP, s.drink);
         if (s.slam) pos.y += s.slam;
-        if (s.raise) pos.lerp(tmp.v5.set(this.hs * 0.3, 2.05, 0.15).applyMatrix4(this.root.matrixWorld), s.raise);
+        if (s.raise) pos.lerp(tmp.v5.copy(headP).add(tmp.v3.set(this.hs * 0.3, 0.4, 0.15).applyQuaternion(rootQ)), s.raise);
         glass.g.position.copy(pos);
         glass.g.quaternion.copy(q).multiply(tiltQ);
         glass.g.updateMatrixWorld(true);
-        // the holding hand wraps the glass from the outside; the elbow lifts as the glass rises
+        // the holding hand wraps the glass from the outside
         if (s.grip > 0.5) {
           // when the glass rests out of reach on the table, the hand rides up towards the rim
           // and, failing that, rests on the barrel beside it — never hangs in the air
-          const arm = this.len[hold], maxR = (arm[0] + arm[1]) * 0.97;
-          const sh = rig.bone['upper_arm_' + hold].getWorldPosition(this._v[4]);
-          let grip = null;
-          for (let k = 0; k <= 4; k++) {
-            const gh = k === 0 ? glass.G.grip : Math.min(1, glass.G.grip + (1 - glass.G.grip) * k / 4);
-            const t = this._v[3].set(this.hs * (glass.rim + 0.022), glass.H * gh, 0.0).applyMatrix4(glass.g.matrixWorld);
-            if (t.distanceTo(sh) <= maxR) { grip = tmp.v7.copy(t); break; }
+          const arm = this.restArm[hold];
+          const sh = V[0].copy(arm.S).applyMatrix4(rig.bone.spine_003.matrixWorld);
+          const ladder = () => {
+            for (let k = 0; k <= 4; k++) {
+              const gh = k === 0 ? glass.G.grip : Math.min(1, glass.G.grip + (1 - glass.G.grip) * k / 4);
+              const t = V[1].set(this.hs * (glass.rim + 0.022), glass.H * gh, 0.0).applyMatrix4(glass.g.matrixWorld);
+              if (isFinite(t.x + t.y + t.z) && t.distanceTo(sh) <= arm.reach) return V[2].copy(t);
+            }
+            const fb = V[2].copy(tableP).lerp(this.root.position, 0.45);
+            fb.y = tableP.y + 0.03;
+            return fb;
+          };
+          // the glass never outruns the hand: while the wrist still has ground to cover to the
+          // grip point (a fresh round grab, the next shot), it waits nearer the table
+          if (this.holdOk) {
+            const probe = ladder();
+            const ready = clamp((0.3 - this.holdT.distanceTo(probe)) / 0.18, 0, 1);
+            if (ready < 1) { pos.lerp(tableP, 1 - ready); glass.g.position.copy(pos); glass.g.updateMatrixWorld(true); }
           }
-          if (!grip) {
-            grip = tmp.v7.copy(tableP).lerp(this.root.position, 0.45);
-            grip.y = tableP.y + 0.03;
+          const grip = ladder();
+          // damped wrist target: lifts and set-downs read as reaches, never snaps; the hand tracks
+          // the glass tightly up close, but a teleported target (the next shot) becomes a quick
+          // capped reach instead of a flick.
+          if (!this.holdOk) { this.holdT.copy(rig.bone['hand_' + hold].getWorldPosition(V[4])); this.holdOk = true; }
+          else {
+            const gap = this.holdT.distanceTo(grip);
+            this.holdT.lerp(grip, gap > 1e-9 ? Math.min(1 - Math.exp(-30 * dt), 3.5 * dt / gap) : 1);
           }
-          this.ik(hold, grip, new THREE.Vector3(this.hs * 0.8, -0.7 + 0.32 * s.drink, -0.3 + 0.22 * s.drink).applyQuaternion(rootQ).normalize());
+          // elbow: down and out; comes forward a little as the glass rises to the mouth
+          const hint = V[3].set(this.hs * 0.75, -1, -0.25 + 0.5 * clamp(s.drink, 0, 1)).applyQuaternion(rootQ);
+          this.solveArm(hold, this.holdT, hint);
           // wrist follows the tilt so the fingers stay wrapped on the glass
           this.rig.turn('hand_' + hold, X, -(s.tilt || 0) * 0.26 * (0.25 + 0.75 * s.drink));
-        }
-      }
+        } else this.holdOk = false;
+      } else this.holdOk = false;
       // the free hand: arms up (celebrating), hand on the chest (choking), facepalm (beaten), pointing (taunt), wiping the bar
       const wantsFree = s.arms > 0.02 || s.chest > 0.02 || s.face > 0.02 || s.point > 0.02 || s.pump > 0.02 || s.wipe > 0.02;
       const arms = s.grip > 0.5 && glass ? [[free, fs]] : [['L', 1], ['R', -1]];
       if (wantsFree) {
         for (const [k, sg] of arms) {
-          const S = rig.bone['upper_arm_' + k].getWorldPosition(tmp.v9);
-          const H = rig.bone['hand_' + k].getWorldPosition(new THREE.Vector3());
-          const T = H.clone();
+          const H = rig.bone['hand_' + k].getWorldPosition(V[4]);
+          const T = V[5].copy(H);
           const lerpTo = (p, w) => { if (w > 0.01) T.lerp(p, clamp(w, 0, 1)); };
-          lerpTo(tmp.v8.set(sg * (0.36 + 0.03 * Math.sin(t * 6 + sg)), 2.02 + Math.sin(t * 9 + sg) * 0.05, 0.1).applyMatrix4(this.root.matrixWorld), s.arms);
-          lerpTo(tmp.v8.set(sg * 0.32, 1.72 + Math.max(0, Math.sin(t * 6.4)) * 0.28, 0.25).applyMatrix4(this.root.matrixWorld), s.pump);
-          lerpTo(tmp.v8.set(-sg * 0.02, 1.32, 0.2).applyMatrix4(this.root.matrixWorld), s.chest);
-          const hp = this.head.getWorldPosition(tmp.v10);
-          lerpTo(tmp.v8.copy(hp).add(tmp.v5.set(sg * 0.02, 0.06, 0.12).applyQuaternion(rootQ)), s.face);
-          lerpTo(tmp.v8.set(-this.side * 0.5 * (1 - s.cam) + sg * (0.1 + 0.2 * s.cam), 1.5 - 0.17 * s.cam, 0.55 + s.cam * 0.2).applyMatrix4(this.root.matrixWorld), s.point); // to camera: low and aside, never over the face
+          const off = (bx, dx, dy, dz, w) => { if (w > 0.01) lerpTo(V[6].copy(bx).add(V[7].set(dx, dy, dz).applyQuaternion(rootQ)), w); };
+          off(headP, sg * (0.38 + 0.03 * Math.sin(t * 6 + sg)), 0.34 + Math.sin(t * 9 + sg) * 0.05, 0.1, s.arms);
+          off(chestP, sg * 0.32, 0.45 + Math.max(0, Math.sin(t * 6.4)) * 0.28, 0.25, s.pump);
+          off(chestP, -sg * 0.02, 0.07, 0.2, s.chest);
+          off(headP, sg * 0.02, 0.06, 0.12, s.face);
+          off(chestP, -this.side * 0.5 * (1 - s.cam) + sg * (0.1 + 0.2 * s.cam), 0.25 - 0.17 * s.cam, 0.55 + s.cam * 0.2, s.point); // to camera: low and aside, never over the face
           // wiping the table: a slow oval pass near his own glass
-          lerpTo(tmp.v8.set(this.side * 0.34 + Math.sin(t * 2.3 + this.side) * 0.13, tableP.y + 0.03, tableP.z - 0.22 + Math.cos(t * 1.8 + this.side) * 0.09), s.wipe);
-          this.ik(k, T, new THREE.Vector3(sg * 0.8, -0.4, -0.6).applyQuaternion(rootQ).normalize());
+          lerpTo(V[6].set(this.side * 0.34 + Math.sin(t * 2.3 + this.side) * 0.13, tableP.y + 0.03, tableP.z - 0.22 + Math.cos(t * 1.8 + this.side) * 0.09), s.wipe);
+          // elbows out and low; a raised arm reads with the elbow out to the side
+          const hint = V[8].set(sg * 0.85, -0.9 + 0.65 * clamp(s.arms + s.pump, 0, 1), -0.25).applyQuaternion(rootQ);
+          this.solveArm(k, T, hint);
         }
       }
     }

@@ -128,6 +128,59 @@
     </div><div class="cp-foot">Knockouts cannot end level: more tries wins, then a coin flip decides.</div></div>`;
   }
 
+  // star renders behind each side, lazy like the Season screen: the athlete rig decodes after the screen
+  // can first open, so placeholders go in and a pump fills them the moment the rig is ready.
+  const heroWants = new Map(), heroUrls = new Map(); // key -> render options, key -> rendered data url
+  let heroPumping = false, heroTries = 0, heroHooked = false;
+  function starOf(t) {
+    const lu = (t.lineup && t.lineup.filter(Boolean).length ? t.lineup.filter(Boolean) : R.buildLineup(t.players)).filter(Boolean);
+    return lu.slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0))[0];
+  }
+  function heroOpts(t, flip) {
+    const star = starOf(t); if (!star) return null;
+    const c = t.colors || {};
+    // bust framing so the figure fills the side instead of a murky full-body shrink; yaw turns each man towards the VS
+    return { pose: 'Idle_Loop', t: 0.4, yaw: flip ? -0.35 : 0.35, name: star.name, nat: star.nat, pos: star.pos, w: 360, h: 520, zoom: 1.02, bust: true, num: 9,
+      kit: { main: c.primary, stripe: c.secondary || '#fff', shorts: c.shorts || '#1c1c22', socks: c.socks || c.primary }, team: t };
+  }
+  // contained in the side box: top flush with the box top so it never covers the kicker line above
+  const heroStyle = (flip) => `position:absolute;top:0;height:109%;${flip ? 'left:8px' : 'right:8px'};pointer-events:none;filter:drop-shadow(0 12px 18px rgba(0,0,0,.55))`;
+  function heroImg(t, flip) {
+    const o = heroOpts(t, flip); if (!o) return '';
+    const key = `${o.name}|${flip ? 1 : 0}`;
+    const url = heroUrls.get(key);
+    if (url) return `<img class="cp-hero-img" src="${url}" alt="" style="${heroStyle(flip)}">`;
+    heroWants.set(key, o);
+    return `<img class="cp-hero-img" data-cp-hero="${esc(key)}" alt="" style="${heroStyle(flip)};opacity:0;transition:opacity .5s ease">`;
+  }
+  function pumpHeroes() {
+    if (heroPumping) return;
+    if (!document.querySelector('#cup img[data-cp-hero]:not([src])')) return;
+    if (!R.Portraits || !R.Portraits.hero || !R.Portraits.supported()) return;
+    if (!R.Athlete.isReady()) {
+      // hook the rig promise once (re-arming it per try would spin microtasks on the resolved promise)
+      if (!heroHooked) { heroHooked = true; if (R.Athlete.ready) R.Athlete.ready().then(() => pumpHeroes(), () => {}); }
+      if (heroTries++ < 40) setTimeout(pumpHeroes, 400);
+      return;
+    }
+    heroPumping = true;
+    const next = () => {
+      const img = document.querySelector('#cup img[data-cp-hero]:not([src])');
+      if (!img || $('cup').classList.contains('hidden')) { heroPumping = false; return; }
+      const key = img.dataset.cpHero, o = heroWants.get(key);
+      let url = null;
+      try { url = o ? R.Portraits.hero(o) : null; } catch (e) { url = null; }
+      if (url) heroUrls.set(key, url);
+      for (const im of Array.from(document.querySelectorAll('#cup img[data-cp-hero]'))) {
+        if (im.dataset.cpHero !== key) continue;
+        if (url) { im.onload = () => { im.style.opacity = '1'; }; im.src = url; }
+        else im.removeAttribute('data-cp-hero');
+      }
+      setTimeout(next, 16);
+    };
+    setTimeout(next, 30);
+  }
+
   function hero(st) {
     if (st.stage === 'over') {
       const o = st.outcome, champ = o.place === 'champion';
@@ -140,8 +193,12 @@
     const f = C.nextMatch(st), oppId = f.a === st.team ? f.b : f.a;
     const prize = f.stage === 'pool' ? `Win +${P.poolWin} · draw +${P.poolDraw}` : f.stage === 'sf' ? `Win +${P.semiWin}` : `Win +${P.cupWin} and the trophy`;
     const me = team(st.team), op = team(oppId);
+    const shadow = '0 2px 14px rgba(0,0,0,.75)';
+    // the render sits behind the crest and name: absolutely positioned, so the text needs position to paint above it
+    const side = (t, you) => `<div class="cp-side-t" style="--c1:${t.colors.primary};position:relative;min-height:110px">
+      ${heroImg(t, you)}<span style="position:relative">${R.Cards.crest(t)}</span><b style="position:relative;text-shadow:${shadow}">${esc(t.name)}</b><small style="position:relative;text-shadow:${shadow}">${you ? 'You' : 'Opponent'} · ${t.rating}</small></div>`;
     return `<div class="cp-hero"><div class="cp-kicker">${esc(C.stageLabel(st, f))} · next match</div>
-      <div class="cp-vs"><div class="cp-side-t" style="--c1:${me.colors.primary}">${R.Cards.crest(me)}<b>${esc(me.name)}</b><small>You · ${me.rating}</small></div><div class="cp-vsx">VS</div><div class="cp-side-t" style="--c1:${op.colors.primary}">${R.Cards.crest(op)}<b>${esc(op.name)}</b><small>Opponent · ${op.rating}</small></div></div>
+      <div class="cp-vs">${side(me, false)}<div class="cp-vsx">VS</div>${side(op, true)}</div>
       <div class="cp-hero-foot"><span class="cp-pz"><i class="coin"></i>${prize}</span><span class="dim">${st.settings.difficulty.charAt(0).toUpperCase() + st.settings.difficulty.slice(1)} · ${st.settings.halfLength / 60} min halves</span><button class="btn" id="cupPlay">PLAY MATCH</button></div></div>`;
   }
 
@@ -162,6 +219,7 @@
     const st = C.load(), el = $('cupBody');
     el.innerHTML = st ? dashboard(st) : landing();
     el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+    pumpHeroes();
   }
 
   R.CupUI = { begin, play, onEnd };

@@ -141,13 +141,54 @@
     const lu = (t.lineup && t.lineup.filter(Boolean).length ? t.lineup.filter(Boolean) : R.buildLineup(t.players)).filter(Boolean);
     return lu.slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0))[0];
   }
-  function heroImg(t, flip) {
-    if (!R.Portraits || !R.Portraits.hero) return '';
-    const star = starOf(t); if (!star) return '';
+  // star renders are lazy: the athlete rig decodes after these screens can first open, and a synchronous
+  // Portraits.hero() returns null then — exactly the empty murky sides on a first visit. Placeholders go
+  // in now (absolutely positioned, so no layout jump) and a pump fills them once the rig is ready.
+  const heroWants = new Map(), heroUrls = new Map(); // key -> render options, key -> rendered data url
+  let heroPumping = false, heroTries = 0, heroHooked = false;
+  function heroOpts(t, flip) {
+    const star = starOf(t); if (!star) return null;
     const c = t.colors || {};
-    const url = R.Portraits.hero({ pose: 'Idle_Loop', t: 0.4, yaw: flip ? 0.35 : -0.35, name: star.name, nat: star.nat, pos: star.pos, w: 360, h: 520, zoom: 1.04, num: 9,
-      kit: { main: c.primary, stripe: c.secondary || '#fff', shorts: c.shorts || '#1c1c22', socks: c.socks || c.primary }, team: t });
-    return url ? `<img class="sn-hero-img${flip ? ' flip' : ''}" src="${url}" alt="">` : '';
+    // bust: true frames head to mid-thigh so the figure fills the small side box (a full-body
+    // render shrunk into it reads as murky background); yaw turns each man towards the VS
+    return { pose: 'Idle_Loop', t: 0.4, yaw: flip ? -0.35 : 0.35, name: star.name, nat: star.nat, pos: star.pos, w: 360, h: 520, zoom: 1.02, bust: true, num: 9,
+      kit: { main: c.primary, stripe: c.secondary || '#fff', shorts: c.shorts || '#1c1c22', socks: c.socks || c.primary }, team: t };
+  }
+  function heroImg(t, flip) {
+    const o = heroOpts(t, flip); if (!o) return '';
+    const key = `${o.name}|${flip ? 1 : 0}`;
+    const url = heroUrls.get(key);
+    if (url) return `<img class="sn-hero-img${flip ? ' flip' : ''}" src="${url}" alt="">`;
+    heroWants.set(key, o);
+    return `<img class="sn-hero-img${flip ? ' flip' : ''}" data-sn-hero="${esc(key)}" alt="" style="opacity:0;transition:opacity .5s ease">`;
+  }
+  // fill the placeholders the moment the rig is decoded, one render per frame (pub-screen pattern)
+  function pumpHeroes() {
+    if (heroPumping) return;
+    if (!document.querySelector('#season img[data-sn-hero]:not([src])')) return;
+    if (!R.Portraits || !R.Portraits.hero || !R.Portraits.supported()) return;
+    if (!R.Athlete.isReady()) {
+      // hook the rig promise once (re-arming it per try would spin microtasks on the resolved promise)
+      if (!heroHooked) { heroHooked = true; if (R.Athlete.ready) R.Athlete.ready().then(() => pumpHeroes(), () => {}); }
+      if (heroTries++ < 40) setTimeout(pumpHeroes, 400);
+      return;
+    }
+    heroPumping = true;
+    const next = () => {
+      const img = document.querySelector('#season img[data-sn-hero]:not([src])');
+      if (!img || $('season').classList.contains('hidden')) { heroPumping = false; return; }
+      const key = img.dataset.snHero, o = heroWants.get(key);
+      let url = null;
+      try { url = o ? R.Portraits.hero(o) : null; } catch (e) { url = null; }
+      if (url) heroUrls.set(key, url);
+      for (const im of Array.from(document.querySelectorAll('#season img[data-sn-hero]'))) {
+        if (im.dataset.snHero !== key) continue;
+        if (url) { im.onload = () => { im.style.opacity = '1'; }; im.src = url; }
+        else im.removeAttribute('data-sn-hero'); // render failed: leave the side clean, no endless loop
+      }
+      setTimeout(next, 16);
+    };
+    setTimeout(next, 30);
   }
 
   function hero(st) {
@@ -166,7 +207,7 @@
     const prize = f.stage === 'league' ? `Win +${S.PRIZE.win}` : f.stage === 'sf' ? `Win +${S.PRIZE.semiWin}` : 'Win the Shield';
     const side = (t, r, you, flip) => `<div class="sn-side${flip ? ' r' : ''}" style="--c1:${t.colors.primary}">
         ${heroImg(t, flip)}
-        <div class="sn-side-in">${R.Cards.crest(t)}<div class="sn-side-n"><small>${you ? 'You' : 'Opponent'} · ${r ? ord(r.pos) : ''}</small><b>${esc(t.name)}</b><span class="sn-ovr">${t.rating}<i>OVR</i></span>${formHTML(r ? r.form : [])}</div></div></div>`;
+        <div class="sn-side-in" style="text-shadow:0 2px 14px rgba(0,0,0,.75)">${R.Cards.crest(t)}<div class="sn-side-n"><small>${you ? 'You' : 'Opponent'} · ${r ? ord(r.pos) : ''}</small><b>${esc(t.name)}</b><span class="sn-ovr">${t.rating}<i>OVR</i></span>${formHTML(r ? r.form : [])}</div></div></div>`;
     return `<div class="sn-hero">
       <div class="sn-hero-k"><span class="cp-kicker">${esc(S.stageLabel(st, f))} · next match</span><span class="sn-venue">${home ? 'HOME' : 'AWAY'}</span></div>
       <div class="sn-vs">${side(me, rowOf(st.team), true, false)}<div class="sn-vsx">VS</div>${side(op, rowOf(oppId), false, true)}</div>
@@ -251,6 +292,7 @@
     const st = S.load(), el = $('seasonBody');
     el.innerHTML = st ? dashboard(st) : landing();
     el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+    pumpHeroes();
   }
 
   R.SeasonUI = { begin, play, sim, onEnd, collect };

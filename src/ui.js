@@ -391,7 +391,11 @@
     init(c) {
       ctx = c;
       R.UI.syncSettings = () => { for (const f of syncers) f(); };
-      for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => { ctx.audio.init(); ctx.audio.play('menu'); show(current === 'teams' && pick.mode === 'cup' && b.dataset.go === 'hub' ? 'cup' : b.dataset.go); });
+      for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => { ctx.audio.init(); ctx.audio.play('menu'); hidePlayMenu(); show(current === 'teams' && pick.mode === 'cup' && b.dataset.go === 'hub' ? 'cup' : b.dataset.go); });
+      const playTile = $('playTile'), playMenu = $('playMenu');
+      if (playTile) playTile.onclick = () => { ctx.audio.init(); ctx.audio.play('menu'); playMenu.classList.toggle('hidden'); playTile.setAttribute('aria-expanded', !playMenu.classList.contains('hidden')); };
+      if (playMenu) playMenu.addEventListener('click', (e) => { if (e.target.closest('button')) hidePlayMenu(); });
+      const hidePlayMenu = () => { if (playMenu) { playMenu.classList.add('hidden'); playTile && playTile.setAttribute('aria-expanded', 'false'); } };
       $('teamGrid').addEventListener('click', (e) => { const t = e.target.closest('.team'); if (t) choose(t.dataset.id); });
       $('sideA').onclick = () => { pick.side = 'A'; updateSides(); };
       $('sideB').onclick = () => { pick.side = 'B'; updateSides(); };

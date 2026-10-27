@@ -9,25 +9,22 @@
 .screen { overflow-x: hidden; }
 .coin { flex: none; }
 
-/* ======================= hub: Season tile and the new bento ======================= */
-.hub-grid .tile-season { grid-column: span 5; --tint: rgba(232, 182, 76, .26); --glow: rgba(232, 182, 76, .3); --kick: var(--gold-l);
-  background: radial-gradient(120% 140% at 100% 0%, rgba(59, 108, 255, .22), transparent 55%), linear-gradient(160deg, rgba(20, 28, 52, .9), rgba(10, 14, 26, .94)); }
-/* span 4 across the bottom two rows: cup+club+défis and trophées+training+pint fill all 12 columns (no dead zone) */
-.hub-grid .tile-cup, .hub-grid .tile-club, .hub-grid .tile-train, .hub-grid .tile-pint { grid-column: span 4; }
-.hub-grid .tile-cup .tile-title, .hub-grid .tile-club .tile-title, .hub-grid .tile-train .tile-title { font-size: clamp(20px, 1.9vw, 28px); max-width: 70%; }
-.hub-grid .tile-cup .tile-art { width: 34%; right: 2%; }
-.hub-grid .tile-cup .tile-sub { max-width: 62%; }
-.hub-grid .tile-pint .tile-title { font-size: clamp(16px, 1.55vw, 23px); }
-.ta-bars { display: none; }
-.hub-grid .tile-season .tile-art { width: 40%; right: 2%; }
-.ta-shield { transform-origin: 100px 70px; transition: transform .7s cubic-bezier(.2, 1.4, .3, 1); }
-.tile-season:hover .ta-shield { transform: rotate(-12deg) scale(1.06); }
-.ta-bars rect { transition: transform .5s cubic-bezier(.2, 1.4, .3, 1); transform-box: fill-box; transform-origin: bottom; }
-.tile-season:hover .ta-bars rect { transform: scaleY(1.25); }
-.tile.ready::after { content: ''; position: absolute; top: 14px; right: 14px; width: 10px; height: 10px; border-radius: 50%; background: var(--crimson); box-shadow: 0 0 0 3px rgba(10, 14, 26, .9); animation: gift-pulse 1.6s infinite; }
+/* ======================= hub: phone layout (three entries + tabs, no scroll) ======================= */
 @media (max-width: 900px) {
-  .hub-grid .tile-season { grid-column: span 1; }
-  .hub-grid .tile-cup, .hub-grid .tile-club, .hub-grid .tile-train, .hub-grid .tile-pint { grid-column: span 1; }
+  .hub-grid { gap: 10px; }
+  .hub-grid .tile-play { grid-column: span 12; min-height: min(32vh, 250px); }
+  /* the two secondary games sit side by side so the home still fits one screen */
+  .hub-grid .tile-pint, .hub-grid .tile-packs { grid-column: span 6; min-height: min(23vh, 175px); padding: 14px 16px; }
+  .hub-grid .tile-pint .tile-title { font-size: 15px; }
+  .hub-grid .tile-packs .tile-title { font-size: 17px; }
+  .hub-grid .tile-pint .tile-art, .hub-grid .tile-packs .tile-art { width: 46%; }
+  .hub-grid .tile-play .tile-title { font-size: clamp(30px, 8vw, 44px); }
+  .hub-grid .tile-play .tile-sub { display: none; }
+  .hub-grid .tile-pint .tile-sub, .hub-grid .tile-packs .tile-sub { display: none; }
+  .hub-tabs { margin-top: 10px; }
+  .hub-tab { padding: 8px 13px; font-size: 12px; }
+  .hub-foot { display: none; }
+  .hub-obj { display: none; }
 }
 
 /* ======================= full-time screen ======================= */

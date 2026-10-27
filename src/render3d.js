@@ -3197,6 +3197,12 @@
         const rib = new THREE.Mesh(new THREE.TorusGeometry(1, last ? 0.07 : 0.035, 6, 32, Math.PI).scale(2.5 + (last ? 0.08 : 0.03), 3.5 + (last ? 0.08 : 0.03), 1), gold);
         rib.position.set(60, 0, last ? zt : z); grp.add(rib);
       }
+      // warm spill inside the arch: the players walk out readable, faces lit, against the dark shell
+      for (const [lx, ly, lz, li] of [[60, 3.0, -2.2, 0.95], [60, 2.7, -4.8, 0.6]]) {
+        const tl = new THREE.PointLight(0xffd9a6, li, 15, 2);
+        tl.position.set(lx, ly, lz);
+        grp.add(tl);
+      }
       grp.visible = false;
       S.add(grp);
       this.tunnel = grp;
@@ -3487,9 +3493,9 @@
       ctx.fillStyle = PAL.ivory; ctx.font = `500 ${this.w < 600 ? 11 : 13}px ${BODY}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       ctx.fillText(this.touchUI ? 'Tap to skip' : 'Press any key to skip', w - 22, h - bar / 2);
       ctx.restore();
-      // dip to black on each cut, fade in at the start and out at the end
+      // dip on each cut, fade in at the start and out at the end — into the navy the line-up card sits on, so the handoff reads as one fade
       const dip = Math.max(t < 0.5 ? 1 - t / 0.5 : 0, W.cut > 0 ? 1 - (t - W.cut) / 0.28 : 0, (t - (W.T - 0.45)) / 0.45);
-      if (dip > 0) { ctx.fillStyle = `rgba(0,0,0,${clamp(dip, 0, 1)})`; ctx.fillRect(0, 0, w, h); }
+      if (dip > 0) { ctx.fillStyle = `rgba(5,8,15,${clamp(dip, 0, 1)})`; ctx.fillRect(0, 0, w, h); }
     }
 
     updateStadium(g, dt) {

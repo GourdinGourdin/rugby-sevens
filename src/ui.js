@@ -30,9 +30,10 @@
     if (name === 'teams') { pick.mode = pick.cupNext ? 'cup' : 'match'; pick.cupNext = false; }
     current = name;
     for (const s of SCREENS) $(s).classList.toggle('hidden', s !== name);
-    if (name === 'teams') renderTeams();
+    if (name === 'teams') { renderTeams(); sidesHeroPump(); }
     if (name === 'packs') renderPacks();
     if (name === 'hub' && R.Daily) R.Daily.check();
+    if (name === 'hub' && document.querySelector('img[data-hero]:not(.ready)')) hubHeroes();   // re-arm the hero pump if a render never landed
     if (name === 'club') { slotSel = -1; renderClub(); }
     if (renderers[name]) renderers[name]();
     refresh();
@@ -127,6 +128,18 @@
   }
 
   function syncLeagueTabs() { for (const x of $('leagueTabs').children) x.classList.toggle('on', x.dataset.league === pick.league); }
+
+  // the matchup side heroes render synchronously; if the portrait rig is not ready yet they come up empty — re-dress once it is
+  let sidesIv = 0, sidesTries = 0;
+  function sidesHeroPump() {
+    clearInterval(sidesIv);
+    if (!R.Portraits || !R.Portraits.hero || (R.Athlete && R.Athlete.isReady && R.Athlete.isReady())) return;
+    sidesTries = 0;
+    sidesIv = setInterval(() => {
+      if (current !== 'teams' || document.querySelector('.sd-hero') || ++sidesTries > 40) { clearInterval(sidesIv); return; }
+      if (R.Athlete && R.Athlete.isReady && R.Athlete.isReady()) { clearInterval(sidesIv); updateSides(); }
+    }, 700);
+  }
 
   // ---------- packs ----------
   function renderPacks(idx, dir) {
@@ -298,6 +311,38 @@
   }
 
   // ---------- hub dressing: brand lockup, 3D hero renders, a fan of cards on the packs tile; loading screen ----------
+  // hero renders fill lazily (pintui pump pattern): Portraits.hero() returns null until the rig is ready — retry instead of leaving the tile empty
+  const heroWant = new Map();
+  let heroPumping = false;
+  function hubHeroes() {
+    if (!R.Portraits || !R.Portraits.hero) return;
+    const ask = (sel, o) => { const img = document.querySelector(sel); if (img && !img.classList.contains('ready')) heroWant.set(sel, o); };
+    ask('[data-hero="play"]', { pose: 'Sprint_Loop', t: 0.18, yaw: -0.75, ball: true, name: 'Hero Sprint', nat: 'FIJ', pos: 'WG', style: 'short', w: 640, h: 820, num: 7 });
+    const best = R.Save.owned().map((id) => R.cardById(id)).filter(Boolean).sort((a, b) => b.ovr - a.ovr)[0];
+    const t = best && best.teamId && R.teamById(best.teamId);
+    ask('[data-hero="club"]', { pose: 'Idle_Loop', t: 0.6, yaw: -0.25, name: best ? best.name : 'Club Captain', nat: best ? best.nat : 'FRA', pos: best ? best.pos : 'FL', w: 420, h: 640, zoom: 1.02,
+      kit: t ? { main: t.colors.primary, stripe: t.colors.secondary || '#fff', shorts: t.colors.shorts || '#1c1c22', socks: t.colors.socks || t.colors.primary } : null });
+    if (heroPumping) return;
+    heroPumping = true;
+    let tries = 0;
+    const pump = () => {
+      const first = heroWant.entries().next();
+      if (first.done || tries++ > 80) { heroPumping = false; return; }
+      const [sel, o] = first.value;
+      const img = document.querySelector(sel);
+      if (!img || img.classList.contains('ready')) { heroWant.delete(sel); setTimeout(pump, 16); return; }
+      let url = null;
+      try { url = R.Portraits.hero(o); } catch (e) { url = null; }
+      if (url) {
+        heroWant.delete(sel);
+        img.onload = () => img.classList.add('ready');
+        img.src = url;
+        img.closest('.tile').classList.add('has-hero');
+        setTimeout(pump, 30);
+      } else setTimeout(pump, 700);   // portraits not ready yet — keep the tile on the retry list
+    };
+    pump();
+  }
   function dressHub() {
     const b = document.querySelector('[data-brand]');
     if (b && R.Brand) b.innerHTML = R.Brand.lockup();
@@ -318,26 +363,10 @@
       // welcome gift / daily reward once the hub is on screen
       setTimeout(() => { if (R.Daily && current === 'hub' && !$('hub').classList.contains('hidden')) R.Daily.check(); }, 700);
     };
-    const heroes = () => {
-      if (!R.Portraits || !R.Portraits.hero) return;
-      const set = (sel, o) => {
-        const img = document.querySelector(sel);
-        if (!img || img.classList.contains('ready')) return;
-        const url = R.Portraits.hero(o);
-        if (url) { img.onload = () => img.classList.add('ready'); img.src = url; img.closest('.tile').classList.add('has-hero'); }
-      };
-      set('[data-hero="play"]', { pose: 'Sprint_Loop', t: 0.18, yaw: -0.75, ball: true, name: 'Hero Sprint', nat: 'FIJ', pos: 'WG', style: 'short', w: 640, h: 820, num: 7 });
-      setTimeout(() => {
-        const best = R.Save.owned().map((id) => R.cardById(id)).filter(Boolean).sort((a, b) => b.ovr - a.ovr)[0];
-        const t = best && best.teamId && R.teamById(best.teamId);
-        set('[data-hero="club"]', { pose: 'Idle_Loop', t: 0.6, yaw: -0.25, name: best ? best.name : 'Club Captain', nat: best ? best.nat : 'FRA', pos: best ? best.pos : 'FL', w: 420, h: 640, zoom: 1.02,
-          kit: t ? { main: t.colors.primary, stripe: t.colors.secondary || '#fff', shorts: t.colors.shorts || '#1c1c22', socks: t.colors.socks || t.colors.primary } : null });
-      }, 60);
-    };
     if (R.Athlete && R.Athlete.ready) {
-      R.Athlete.ready().then(() => { requestAnimationFrame(() => { heroes(); setTimeout(finish, 120); }); }, finish);
+      R.Athlete.ready().then(() => { requestAnimationFrame(() => { hubHeroes(); setTimeout(finish, 120); }); }, finish);
       setTimeout(finish, 6000);
-    } else finish();
+    } else { hubHeroes(); finish(); }
   }
 
   // ---------- wiring ----------

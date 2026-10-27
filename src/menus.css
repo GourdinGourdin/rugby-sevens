@@ -12,7 +12,8 @@
 /* ======================= hub: Season tile and the new bento ======================= */
 .hub-grid .tile-season { grid-column: span 5; --tint: rgba(232, 182, 76, .26); --glow: rgba(232, 182, 76, .3); --kick: var(--gold-l);
   background: radial-gradient(120% 140% at 100% 0%, rgba(59, 108, 255, .22), transparent 55%), linear-gradient(160deg, rgba(20, 28, 52, .9), rgba(10, 14, 26, .94)); }
-.hub-grid .tile-cup, .hub-grid .tile-club, .hub-grid .tile-train, .hub-grid .tile-pint { grid-column: span 3; }
+/* span 4 across the bottom two rows: cup+club+défis and trophées+training+pint fill all 12 columns (no dead zone) */
+.hub-grid .tile-cup, .hub-grid .tile-club, .hub-grid .tile-train, .hub-grid .tile-pint { grid-column: span 4; }
 .hub-grid .tile-cup .tile-title, .hub-grid .tile-club .tile-title, .hub-grid .tile-train .tile-title { font-size: clamp(20px, 1.9vw, 28px); max-width: 70%; }
 .hub-grid .tile-cup .tile-art { width: 34%; right: 2%; }
 .hub-grid .tile-cup .tile-sub { max-width: 62%; }
@@ -436,8 +437,8 @@
 .pm-chips { grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); }
 .ft-actions { background: linear-gradient(0deg, rgba(4, 7, 14, .98) 62%, rgba(4, 7, 14, 0)); padding-top: 26px; }
 @media (max-width: 480px) {
-  .tile-play .tile-sub, .hub-grid .tile-play .tile-sub { max-width: 54%; font-size: 13px; }
-  .tile-play .tile-hero { max-width: 52%; }
+  .tile-play .tile-sub, .hub-grid .tile-play .tile-sub { max-width: 48%; font-size: 13px; }
+  .tile-play .tile-hero { max-width: 50%; }
   .pack-fan { width: 40%; right: 2%; }
   .pack-fan .rc { --w: 74px; }
   .hub-grid .tile-packs .tile-sub { max-width: 54%; }

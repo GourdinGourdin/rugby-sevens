@@ -855,11 +855,12 @@
       if (!this._nf) this._nf = 0;
       this._nf -= dt;
       if (this._nf < 0) {
-        const off = Math.random() < 0.12;
+        // a lazy neon buzz: rare, short dips — never a strobe
+        const off = Math.random() < 0.045;
         this.drawNeon(!off);
-        this.neonLight.intensity = off ? 0.3 : 1.6;
-        this.neonGlow.material.opacity = off ? 0.05 : 0.25;
-        this._nf = off ? 0.05 + Math.random() * 0.08 : 1.5 + Math.random() * 4;
+        this.neonLight.intensity = off ? 0.75 : 1.6;
+        this.neonGlow.material.opacity = off ? 0.12 : 0.25;
+        this._nf = off ? 0.04 + Math.random() * 0.06 : 3.5 + Math.random() * 5.5;
       }
       this._tvT = (this._tvT || 0) + dt;
       if (this._tvT > 0.12) { this._tvT = 0; this.drawTV(t); this.tvLight.intensity = 0.4 + Math.random() * 0.2; }
@@ -1401,7 +1402,9 @@
       // grip hand follows the glass
       if (s.grip > 0.5) {
         if (this.grip.parent !== glass.g) glass.g.add(this.grip);
-        this.grip.scale.set(this.hs, 1, 1);
+        // the grip is modelled on the unscaled nonic bulge: match it to this glass's size
+        const gs = glass.s * glass.G.prof[3][0] / GLASS_PROFILE[3][0];
+        this.grip.scale.set(this.hs * gs, gs, gs);
         this.grip.visible = true;
       } else this.grip.visible = false;
       this.grip.updateMatrixWorld(true);
@@ -1560,7 +1563,20 @@
         glass.g.updateMatrixWorld(true);
         // the holding hand wraps the glass from the outside; the elbow lifts as the glass rises
         if (s.grip > 0.5) {
-          const grip = tmp.v7.set(this.hs * (glass.rim + 0.022), glass.H * glass.G.grip, 0.0).applyMatrix4(glass.g.matrixWorld);
+          // when the glass rests out of reach on the table, the hand rides up towards the rim
+          // and, failing that, rests on the barrel beside it — never hangs in the air
+          const arm = this.len[hold], maxR = (arm[0] + arm[1]) * 0.97;
+          const sh = rig.bone['upper_arm_' + hold].getWorldPosition(this._v[4]);
+          let grip = null;
+          for (let k = 0; k <= 4; k++) {
+            const gh = k === 0 ? glass.G.grip : Math.min(1, glass.G.grip + (1 - glass.G.grip) * k / 4);
+            const t = this._v[3].set(this.hs * (glass.rim + 0.022), glass.H * gh, 0.0).applyMatrix4(glass.g.matrixWorld);
+            if (t.distanceTo(sh) <= maxR) { grip = tmp.v7.copy(t); break; }
+          }
+          if (!grip) {
+            grip = tmp.v7.copy(tableP).lerp(this.root.position, 0.45);
+            grip.y = tableP.y + 0.03;
+          }
           this.ik(hold, grip, new THREE.Vector3(this.hs * 0.8, -0.7 + 0.32 * s.drink, -0.3 + 0.22 * s.drink).applyQuaternion(rootQ).normalize());
           // wrist follows the tilt so the fingers stay wrapped on the glass
           this.rig.turn('hand_' + hold, X, -(s.tilt || 0) * 0.26 * (0.25 + 0.75 * s.drink));
@@ -1847,7 +1863,7 @@
     }
     _mkVis() {
       return { hold: 0, drink: 0, tilt: 0, back: 0, slump: 0, jolt: 0, cough: 0, red: 0, mouth: 0, smile: 0, arms: 0, grip: 1, gulp: 0, look: 1, cam: 0, squint: 0, pant: 0,
-        slam: 0, raise: 0, chest: 0, face: 0, point: 0, pump: 0, hop: 0, nod: 0, shake: 0, glou: 0, talk: 0, wipe: 0, foam: 0.6, level: 1, slammed: false, agitate: 0, air: null, rumble: 0,
+        slam: 0, raise: 0, chest: 0, face: 0, point: 0, pump: 0, hop: 0, nod: 0, shake: 0, glou: 0, talk: 0, wipe: 0, foam: 0.6, level: 1, slammed: false, agitate: 0, air: null, rumble: 0, sloshT: 0,
         microT: 1 + Math.random() * 2, microAct: null };
     }
     _buildEnv() {
@@ -2103,7 +2119,7 @@
       const rew = P.rewardFor(r, this.level, first);
       const html = `<div class="pq-kick">${r.boss ? 'Le boss du comptoir' : 'Défi au comptoir'} · ${LEVEL_FR[this.level]}</div>
         <div class="pq-h gold">${esc(r.name.toUpperCase())}</div>
-        <div class="pq-vs"><div class="nk">${esc(r.nick)} · ${esc(r.role)}</div><p class="pq-p" style="margin:4px 0 0">${esc(r.bio)}</p>
+        <div class="pq-vs"><div class="nk">${esc(r.nick)} · ${esc(r.role)}</div>
         ${r.traitName ? `<div><span class="trait">${esc(r.traitName)}</span></div>` : ''}</div>
         <div class="pq-drinks">${this.match.format.map((d, i) => `<div><small>${i === 2 ? 'La belle' : 'Manche ' + (i + 1)}</small><b>${esc(P.DRINKS[d].name)}</b><span>${esc(P.DRINKS[d].vol)}</span></div>`).join('')}</div>
         <div class="pq-foot"><span>Victoire : <b style="color:var(--gold2)">+${rew} crédits</b>${first ? ' (1re fois ×2)' : ''}</span><span class="pq-go">${this.touch ? 'TAPE' : 'ESPACE'} : C'EST PARTI</span></div>`;
@@ -2153,7 +2169,7 @@
       this._banter(this.lastWinner === 1 ? 'up' : 'down', 0.9);
       const w = this.lastWinner, n = this._names(), esc = Rugby.PintHUD.esc, sc = this.match.score, duo = this.duo;
       const title = !duo && w === 0 ? 'MANCHE GAGNÉE !' : (esc(n[w]).toUpperCase() + ' PREND LA MANCHE');
-      const next = this.PINT.DRINKS[this.match.format[this.match.round + 1]];
+      const next = this.PINT.DRINKS[this.match.format[this.match.round + 1]] || this.match.def;
       const st = this.roundStats[this.roundStats.length - 1];
       const t = st.time[w] != null ? st.time[w].toFixed(2) + ' s' : '';
       const html = `<div class="pq-kick">Manche ${this.match.round + 1} · ${esc(this.match.def.name)} · ${t}</div>
@@ -2288,8 +2304,9 @@
           case 'culsec':
             if (!this.culSaid) { this.culSaid = true; this.hud.big('CUL SEC !', 1.1, 'gold'); this._snd('cheer'); }
             v.shakeT = Math.max(v.shakeT || 0, 0.45); // a quick triumphant head shake
+            v.sloshT = 0.5; v.agitate = 1; // the beer churns in the glass at double time
             this.excite = Math.max(this.excite, 0.8);
-            break; break;
+            break;
           default: break;
         }
       }
@@ -2427,6 +2444,7 @@
         } else if (v.microAct) v.microAct = null;
         // timers from events
         if (v.shakeT > 0) { v.shakeT -= dt; T.shake = 1; }
+        if (v.sloshT > 0) v.sloshT -= dt;
         if (v.coughT > 0) { v.coughT -= dt; T.chest = Math.max(T.chest, 1); T.mouth = Math.max(T.mouth, 0.8); }
         if (v.glouT > 0) { v.glouT -= dt; T.glou = 1; }
         if (v.inhale > 0) { v.inhale -= dt * 1.5; T.back = 1; T.mouth = 0.9; }
@@ -2615,14 +2633,16 @@
         const dist = lerp(2.3, portrait ? 1.9 : 1.45, k);
         const closePos = h.clone().addScaledVector(f, dist).addScaledVector(rt, 0.28).add(V(0, 0.02, 0));
         const closeLook = h.clone().addScaledVector(rt, -0.08).add(V(0, -0.2, 0));
-        const widePos = V(portrait ? 0.55 : 0.95, 1.66, portrait ? 2.3 : 2.05), wideLook = V(-0.1, 1.28, -0.45);
+        const widePos = V(portrait ? 0.45 : 0.95, 1.66, portrait ? 2.95 : 2.05), wideLook = V(-0.1, 1.28, -0.45);
         pos = widePos.lerp(closePos, k);
         look = wideLook.lerp(closeLook, k);
+        fov = portrait ? lerp(1.3, 1.15, k) : 1; // on a phone the two-shot needs the wider gate to frame both drinkers
         focus = lerp(0, 0.8, k);
       } else if (ph === 'ready') {
         const k = smooth(this.phaseT / 1.5);
         pos = V(lerp(-0.6, 0, k), lerp(1.75, base.y + 0.1, k), lerp(2.6, base.z, k));
         look = V(0, lerp(1.2, baseLook.y, k), baseLook.z);
+        fov = portrait ? 1.22 : 1;
       } else if (ph === 'countdown') {
         const k = smooth((this.sim.t + CD) / CD);
         pos = V(0, base.y + 0.1 - 0.1 * k, base.z - 0.25 * k); look = baseLook.clone();
@@ -2675,7 +2695,7 @@
       for (let i = 0; i < 2; i++) {
         const v = this.vis[i], d = this.drinkers[i], g = this.held[i];
         d.pose(dt, this.time, v, g, this.sim.drink.kind === 'shots' ? this.shotSlots[i][Math.min(4, this.sim.p[i].shot)] : this.tableP[i], this.tmp);
-        if (g) g.update(dt, this.sim.drink.kind === 'shots' ? (this.shotAnim[i] && this.shotAnim[i].t < this.shotAnim[i].cost ? clamp(1 - this.shotAnim[i].t / (this.shotAnim[i].cost * 0.7), 0, 1) : 1) : v.level, v.foam, v.agitate, v.air, v.rumble + v.jolt * 0.8);
+        if (g) g.update(dt, this.sim.drink.kind === 'shots' ? (this.shotAnim[i] && this.shotAnim[i].t < this.shotAnim[i].cost ? clamp(1 - this.shotAnim[i].t / (this.shotAnim[i].cost * 0.7), 0, 1) : 1) : v.level, v.foam, v.agitate, v.air, v.rumble + v.jolt * 0.8 + (v.sloshT > 0 ? 0.45 : 0));
       }
       if (this.post) {
         const G = this.post.grade.uniforms;

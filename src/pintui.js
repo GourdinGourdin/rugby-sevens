@@ -59,7 +59,8 @@
     const imgs = Array.from(document.querySelectorAll('#pint img[data-pub-pic]:not(.ready)'));
     if (!imgs.length) return;
     if (!R.Portraits || !R.Portraits.hero || !R.Portraits.supported()) return;
-    if (!R.Athlete.isReady()) { if (tries++ < 40) setTimeout(pump, 400); return; }
+    if (!R.Athlete.isReady()) { if (tries++ < 60) setTimeout(pump, 400); return; }
+    tries = 0;
     pumping = true;
     const next = () => {
       const img = document.querySelector('#pint img[data-pub-pic]:not(.ready):not(.busy)');
@@ -181,10 +182,10 @@
 
   function howtoHTML() {
     const steps = [
-      ['tap', 'Bois en rythme', 'Tape <kbd>Espace</kbd> vers 7 fois par seconde : l\'aiguille dans la zone dorée, c\'est PARFAIT. Trop vite : hoquet.'],
-      ['combo', 'Enchaîne', '10, 20, 30 gorgées en rythme : combo, tu bois jusqu\'à 12 % plus vite. Un raté le casse.'],
-      ['breath', 'Respire', 'Lâche un instant pour reprendre ton souffle. Reprends dans la zone dorée : grande inspiration.'],
-      ['cul', 'Cul sec !', 'Dans les 20 derniers %, chaque gorgée en rythme compte double. Les shots, eux, se jouent au timing.'],
+      ['tap', 'Bois en rythme', 'Tape <kbd>Espace</kbd> vers 7 fois/s : l\'aiguille dans la zone dorée, c\'est PARFAIT.'],
+      ['combo', 'Enchaîne', '10, 20, 30 gorgées en rythme : tu bois jusqu\'à 12 % plus vite.'],
+      ['breath', 'Respire', 'Lâche un instant, reprends dans la zone dorée : grande inspiration.'],
+      ['cul', 'Cul sec !', 'Dans les 20 derniers %, chaque gorgée en rythme compte double.'],
     ];
     return `<div class="pub-howto"><div class="pub-sec">Comment on boit ici</div><div class="ph-grid">${steps.map(([k, t, d], i) =>
       `<div class="ph-step"><i class="ph-ico ${k}">${i + 1}</i><div><b>${t}</b><p>${d}</p></div></div>`).join('')}</div></div>`;

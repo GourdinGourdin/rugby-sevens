@@ -142,6 +142,18 @@
 
   // hover tilt + moving glare (fine pointers); click flips cards marked rc-flippable
   if (typeof document !== 'undefined') {
+    // Photo reveal is load-gated: portraits.js sets .has-photo when it assigns a src, but the
+    // bust stays on top until the image has really decoded (.ph-on). A photo that fails to
+    // load hands the art slot back to the bust instead of leaving an empty hole.
+    const photoOk = (img) => { const rc = img.closest('.rc'); if (rc) rc.classList.add('ph-on'); };
+    const photoFail = (img) => { const rc = img.closest('.rc'); if (rc) { rc.classList.remove('has-photo', 'ph-on'); img.removeAttribute('src'); } };
+    const isPhoto = (t) => !!(t && t.tagName === 'IMG' && t.classList.contains('rc-photo'));
+    document.addEventListener('load', (e) => { if (isPhoto(e.target)) photoOk(e.target); }, true);
+    document.addEventListener('error', (e) => { if (isPhoto(e.target)) photoFail(e.target); }, true);
+    // catch images that were already decoded before the listeners went up (cache)
+    const sweepPhotos = () => document.querySelectorAll('img.rc-photo').forEach((img) => { if (img.complete) (img.naturalWidth ? photoOk : photoFail)(img); });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sweepPhotos);
+    else sweepPhotos();
     if (matchMedia('(hover: hover)').matches) {
       document.addEventListener('pointermove', (e) => {
         const card = e.target.closest && e.target.closest('.rc');

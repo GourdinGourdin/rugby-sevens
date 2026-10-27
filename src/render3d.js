@@ -555,7 +555,8 @@
 
     resize() {
       const low = this.quality === 'low';
-      let dpr = Math.min(low ? 1.5 : this.post ? 1.5 : 2, root.devicePixelRatio || 1);
+      // high renders at native pixel ratio on retina; low caps near 0.9 MP (a phone at dpr 3 would otherwise shade 3-4 MP)
+      let dpr = Math.min(low ? 1.5 : 2, root.devicePixelRatio || 1);
       // low: cap the drawing buffer near 0.9 MP (a phone at dpr 3 would otherwise shade 3-4 MP per frame)
       if (low) dpr = Math.max(0.75, Math.min(dpr, Math.sqrt(900000 / Math.max(1, root.innerWidth * root.innerHeight))));
       this.dpr = dpr;
@@ -566,6 +567,10 @@
         this.post.comp.setPixelRatio(dpr);
         this.post.comp.setSize(this.w, this.h);
         this.post.grade.uniforms.uRes.value.set(this.w * dpr, this.h * dpr);
+      }
+      if (this.fxaa) {
+        this.fxaa.enabled = this.quality !== 'low';
+        this.fxaa.uniforms.resolution.value.set(1 / (this.w * dpr), 1 / (this.h * dpr));
       }
       this.hud.width = Math.floor(this.w * dpr); this.hud.height = Math.floor(this.h * dpr);
       this.hud.style.width = this.w + 'px'; this.hud.style.height = this.h + 'px';
@@ -585,7 +590,10 @@
         const gl = this.gl, gl2 = gl.capabilities.isWebGL2;
         const opts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, stencilBuffer: false };
         let rt;
-        if (gl2 && THREE.WebGLMultisampleRenderTarget) { rt = new THREE.WebGLMultisampleRenderTarget(16, 16, opts); rt.samples = 4; }
+        if (gl2 && THREE.WebGLMultisampleRenderTarget) {
+          rt = new THREE.WebGLMultisampleRenderTarget(16, 16, opts);
+          try { const ctx = gl.getContext(); rt.samples = Math.min(8, ctx.getParameter(ctx.MAX_SAMPLES) || 4); } catch (e) { rt.samples = 4; }
+        }
         else rt = new THREE.WebGLRenderTarget(16, 16, opts);
         const comp = new THREE.EffectComposer(gl, rt);
         comp.addPass(new THREE.RenderPass(this.scene, this.camera));
@@ -596,8 +604,10 @@
         comp.addPass(bloom);
         const grade = new THREE.ShaderPass(GRADE);
         comp.addPass(grade);
-        if (!gl2 && THREE.FXAAShader) {
+        if (THREE.FXAAShader) {
+          // final polish: catches shader/texture shimmer MSAA can't (kit canvases, crowd cards); enabled at high quality
           const fx = new THREE.ShaderPass(THREE.FXAAShader);
+          fx.enabled = false;
           comp.addPass(fx);
           this.fxaa = fx;
         }
@@ -4136,12 +4146,13 @@
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       x += 50;
       const team = (t, k) => {
-        // colour chip, name, score
+        // colour chip, short code (broadcast style), score
         ctx.fillStyle = 'rgba(10,14,26,0.92)'; slant(ctx, x, 0, 132, H, 6); ctx.fill();
         ctx.fillStyle = k.main; slant(ctx, x, 0, 12, H, 6); ctx.fill();
         ctx.fillStyle = k.stripe; ctx.fillRect(x + 3, H - 5, 10, 3);
         ctx.fillStyle = '#ffffff'; ctx.font = `400 28px ${DISPLAY}`; ctx.textAlign = 'left';
-        ctx.fillText(g.teams[t].name, x + 22, H / 2 + 2);
+        const d = g.teamDefs[t], nm = (d && (d.short || d.abbr)) || g.teams[t].name;
+        ctx.fillText(nm.toUpperCase(), x + 22, H / 2 + 2);
         // possession pip
         if (poss === t && g.state === 'play') {
           ctx.save(); ctx.translate(x + 76, H / 2); ctx.rotate(-0.5);

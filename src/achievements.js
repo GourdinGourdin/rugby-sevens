@@ -95,9 +95,15 @@
     const groupHTML = groups.map((g) => {
       const u = g.rows.filter((r) => r.done).length;
       total += g.rows.length; got += u;
-      return `<section class="cp-panel ach-group">
-        <h3><span class="ach-gi">${IC[g.icon]}</span>${esc(g.title)}<span class="ach-gn">${u} / ${g.rows.length}</span></h3>
-        <div class="ach-list">${g.rows.map(rowHTML).join('')}</div>
+      const open = OPEN.has(g.title);
+      return `<section class="cp-panel ach-group${open ? ' open' : ''}">
+        <button class="ach-head" type="button" data-ach-group="${esc(g.title)}" aria-expanded="${open}">
+          <span class="ach-gi">${IC[g.icon]}</span>
+          <span class="ach-gt">${esc(g.title)}</span>
+          <span class="ach-gn">${u} / ${g.rows.length}</span>
+          <span class="ach-chev" aria-hidden="true"></span>
+        </button>
+        <div class="ach-list">${open ? g.rows.map(rowHTML).join('') : ''}</div>
       </section>`;
     }).join('');
     const pct = total ? Math.round((got / total) * 100) : 0;
@@ -107,7 +113,7 @@
         <div class="ach-hero-t">
           <div class="ach-kick">Career honours board</div>
           <h2>EARNED <span>HONOURS</span></h2>
-          <p>Every cup, shield, bar duel and career milestone in one place. Match records update live as you play.</p>
+          <p>Every cup, shield, bar duel and career milestone in one place. Open a group to see its details.</p>
           <div class="ach-bar"><i style="width:${pct}%"></i></div>
         </div>
       </section>
@@ -115,6 +121,30 @@
     el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
     const sec = $('achievements');
     if (sec) sec.classList.remove('hidden');
+  }
+
+  // groups are collapsed until the player asks for them: click a header to fold/unfold (kept in
+  // memory for the session, collapsed again on the next visit)
+  const OPEN = new Set();
+  function wire() {
+    const sec = $('achievements');
+    if (!sec || sec.dataset.wired) return;
+    sec.dataset.wired = '1';
+    sec.addEventListener('click', (e) => {
+      const head = e.target.closest('.ach-head');
+      if (!head) return;
+      const name = head.dataset.achGroup;
+      const group = head.closest('.ach-group');
+      if (OPEN.has(name)) { OPEN.delete(name); group.classList.remove('open'); head.setAttribute('aria-expanded', 'false'); }
+      else {
+        OPEN.add(name); group.classList.add('open'); head.setAttribute('aria-expanded', 'true');
+        if (!group.querySelector('.ach-row')) {
+          const d = R.Save && R.Save.data;
+          const g = d && board(d).find((x) => x.title === name);
+          if (g) group.querySelector('.ach-list').innerHTML = g.rows.map(rowHTML).join('');
+        }
+      }
+    });
   }
 
   // the section lives outside ui.js's SCREENS list: keep it in step with the current screen
@@ -143,8 +173,9 @@
   }
 
   if (R && R.UI && R.UI.register) {
-    if (document.body) buildDOM();
-    else document.addEventListener('DOMContentLoaded', buildDOM);
+    const setup = () => { buildDOM(); wire(); };
+    if (document.body) setup();
+    else document.addEventListener('DOMContentLoaded', setup);
     R.UI.register('achievements', { render, refresh });
   }
 })(globalThis);

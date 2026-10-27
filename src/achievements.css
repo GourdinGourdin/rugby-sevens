@@ -26,13 +26,20 @@
 .ach-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #B8862A, #E8B64C, #F5D58A);
   box-shadow: 0 0 14px rgba(232, 182, 76, .6); transition: width .9s cubic-bezier(.2, .9, .3, 1); }
 
-/* ---------- groups ---------- */
-.ach-group h3 { display: flex; align-items: center; gap: 10px; }
+/* ---------- groups: collapsed by default, click the header to unfold ---------- */
+.ach-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-radius: inherit;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ach-head:hover { background: rgba(255, 255, 255, .03); }
+.ach-head:focus-visible { outline: 2px solid var(--gold, #E8B64C); outline-offset: -2px; }
+.ach-gt { font: 900 15px/1 var(--brand, 'Unbounded', sans-serif); letter-spacing: .02em; text-transform: uppercase; color: #eef1f7; }
 .ach-gi { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: rgba(232, 182, 76, .14); color: var(--gold-l, #F5D58A); }
 .ach-gi svg { width: 15px; height: 15px; }
 .ach-gn { margin-left: auto; font: 400 20px/1 'Bebas Neue', var(--display), sans-serif; letter-spacing: .04em; color: var(--gold, #E8B64C); }
-
-.ach-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.ach-chev { flex: none; width: 9px; height: 9px; border-right: 2px solid var(--muted, #9aa3b5); border-bottom: 2px solid var(--muted, #9aa3b5);
+  transform: rotate(45deg) translateY(-1px); transition: transform .25s; }
+.ach-group.open .ach-chev { transform: rotate(-135deg) translateY(-1px); border-color: var(--gold, #E8B64C); }
+.ach-group .ach-list { display: none; }
+.ach-group.open .ach-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; padding: 0 16px 16px; }
 .ach-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-width: 0;
   padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .07); }
 .ach-ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: rgba(255, 255, 255, .05); color: #646d80; }
@@ -57,7 +64,7 @@
 
 /* ---------- phones ---------- */
 @media (max-width: 760px) {
-  .ach-list { grid-template-columns: minmax(0, 1fr); }
+  .ach-group.open .ach-list { grid-template-columns: minmax(0, 1fr); }
   .ach-hero { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px 16px; }
   .ach-num b { font-size: 54px; } .ach-num span { font-size: 22px; }
 }

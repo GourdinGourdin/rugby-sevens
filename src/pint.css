@@ -199,7 +199,7 @@
   .pub-hero::after { font-size: 80px; }
   .pub-lede { font-size: 13.5px; }
   .pub-tabs { align-self: stretch; } .pub-tabs button { flex: 1; padding: 8px 10px; }
-  .pub-ladder { gap: 8px; }
+  .pub-ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .pub-reg { border-radius: 14px; }
   .pr-info { padding: 7px 8px 9px; margin-top: -18px; }
   .pr-name { font-size: 13px; } .pub-reg.boss .pr-name { font-size: 14px; }

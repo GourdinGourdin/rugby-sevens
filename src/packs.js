@@ -138,11 +138,29 @@
   // store: one pack at a time, big, with its odds and the open button
   let storeIdx = 2;
   const ODDS_LABEL = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', icon: 'Icon' };
+  // phone fit (cards.css keeps the desktop layout; this compacts the shelf so the price, buy button
+  // and pack nav are all above the fold at 390x844 — the shelf itself is the only place packs.js can style)
+  const PS_PHONE_CSS = `<style>
+@media (max-width: 860px) {
+  .ps { gap: 12px; }
+  .ps-stage { height: 300px; }
+  .ps-pack { --ps-k: 1.05; }
+  .ps-info { gap: 8px; }
+  .ps-title { font-size: 30px; }
+  .ps-blurb { font-size: 14px; }
+  .ps-odds { margin-top: 2px; padding: 10px 14px; gap: 6px; }
+  .ps-guar { font-size: 12px; }
+  .ps-buy { margin-top: 2px; padding: 14px 18px; font-size: 15px; }
+  .ps-price { font-size: 18px; }
+  .ps-note { font-size: 12px; }
+  .ps-thumb { padding: 6px 12px; font-size: 12px; }
+  .ps-nav { width: 44px; height: 44px; margin-top: -22px; }
+}</style>`;
   function shelfHTML(credits, idx) {
     if (typeof idx === 'number') storeIdx = (idx + R.PACKS.length) % R.PACKS.length;
     const p = R.PACKS[storeIdx], can = credits >= p.price;
     const odds = Object.entries(p.odds).filter(([, v]) => v > 0);
-    return `<div class="ps pk-tone-${p.id}" style="--n:${storeIdx}">
+    return `${PS_PHONE_CSS}<div class="ps pk-tone-${p.id}" style="--n:${storeIdx}">
       <div class="ps-stage">
         <button class="ps-nav prev" data-nav="-1" aria-label="Previous pack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="ps-pack pk-item ${can ? '' : 'locked'}" data-buy="${p.id}" tabindex="0" role="button" aria-label="Open ${esc(p.name)} for ${p.price} credits">${packArt(p)}</div>
@@ -212,6 +230,20 @@
   // a torn edge: jagged line across the pack at y% (top piece keeps above, the pack keeps below)
   const jag = (y, top) => { const pts = []; for (let i = 0; i <= 18; i++) pts.push(`${(i / 18 * 100).toFixed(1)}% ${(y + (i % 2 ? 1.1 : -0.9) + Math.sin(i * 2.3) * 0.6).toFixed(2)}%`); return top ? `polygon(-5% -5%, 105% -5%, ${pts.reverse().join(', ')})` : `polygon(${pts.join(', ')}, 105% 105%, -5% 105%)`; };
   const intensityOf = (c) => INT[R.Cards.tier(c)] || 0;
+  // the 3D athlete's mask texture decodes once per session; make sure that load is in flight and wait (bounded)
+  let heroBoot = null;
+  function heroReady() {
+    if (!heroBoot) heroBoot = new Promise((ok) => {
+      let done = false;
+      const fin = () => { if (!done) { done = true; ok(); } };
+      try {
+        if (R.Athlete && R.Athlete.ready && R.Athlete.available && R.Athlete.available()) R.Athlete.ready().then(fin, fin);
+        else fin();
+      } catch (e) { fin(); }
+      setTimeout(fin, 2500);
+    });
+    return heroBoot;
+  }
   // banner colours for the nationality screen
   const NAT_COL = { FRA: ['#0055A4', '#EF4135'], ENG: ['#ffffff', '#CE1124'], IRL: ['#169B62', '#FF883E'], SCO: ['#005EB8', '#0b2a5b'], WAL: ['#00B140', '#D30731'], RSA: ['#007749', '#FFB81C'],
     NZL: ['#111111', '#3a3a3a'], AUS: ['#012169', '#FFCD00'], ARG: ['#74ACDF', '#1d5a8f'], JPN: ['#BC002D', '#5a0016'], FIJ: ['#68BFE5', '#1d4f7a'], ITA: ['#009246', '#CE2B37'],
@@ -245,12 +277,27 @@
       if (clickWait) { const f = clickWait; clickWait = null; f(); }
     };
     const onKey = (e) => {
-      if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); onClick({ target: o, stopPropagation() {} }); }
-      if (e.code === 'Escape') { openAll = true; if (skipPre) skipPre(); if (clickWait) clickWait(); }
+      if (e.code === 'Escape') { openAll = true; if (skipPre) skipPre(); if (clickWait) clickWait(); return; }
+      if (e.code !== 'Space' && e.code !== 'Enter') return;
+      // keys landing on a focused button inside the overlay (recap actions, skip) are the button's own:
+      // let the native click run instead of hijacking it
+      if (e.target && e.target.closest && e.target.closest('.po button')) return;
+      e.preventDefault();
+      onClick({ target: o, stopPropagation() {} });
     };
     o.addEventListener('click', onClick);
     addEventListener('keydown', onKey, true);
     const close = () => { removeEventListener('keydown', onKey, true); o.classList.add('out'); setTimeout(() => o.remove(), 260); };
+
+    // phone fit for the recap (cards.css keeps the desktop grid): smaller cards, three to a row,
+    // so all cards + actions sit in one 390x844 screen without scrolling
+    o.insertAdjacentHTML('afterbegin', `<style>
+@media (max-width: 760px) {
+  .po-recap { padding: 24px 12px; gap: 12px; }
+  .po-grid { gap: 16px 10px; }
+  .po-grid .rc { --w: 104px; }
+  .po-actions .btn { padding: 10px 16px; font-size: 13px; }
+}</style>`);
 
     (async () => {
       // 1) the pack drops in; click to tear it
@@ -310,17 +357,31 @@
         const t = R.Cards.teamOf(c), icon = c.rarity === 'icon';
         const cols = icon ? ['#b8891d', '#3a2a08'] : t ? [t.colors.primary, t.colors.secondary || '#111'] : ['#1d3fbb', '#0b1a4a'];
         const nat = R.Cards.COUNTRY[c.nat] || c.nat;
-        // the player himself walks out next to his card (3D render in his kit) for gold and better
-        let heroUrl = null;
-        if (it >= 2 && !reduced() && R.Portraits && R.Portraits.hero) {
+        // the player himself walks out next to his card (3D render in his kit) for gold and better.
+        // the athlete's mask texture decodes lazily: build the render in the background while the walkout
+        // banners play, so the hero is there at the reveal even on a cold session (never a blank walkout).
+        let heroUrl = null, heroMounted = false, revealed = false;
+        const wantHero = it >= 2 && !reduced() && R.Portraits && R.Portraits.hero && (!R.Portraits.supported || R.Portraits.supported());
+        const heroP = (async () => {
+          if (!wantHero) return null;
           try {
+            await heroReady();
+            if (!R.Athlete || !R.Athlete.isReady || !R.Athlete.isReady()) return null;
             const k = R.Portraits.kitFor(c);
-            heroUrl = R.Portraits.hero({ pose: icon ? 'Idle_Loop' : 'Idle_Talking_Loop', t: 0.7, yaw: -0.3, name: c.name, nat: c.nat, pos: c.pos, kit: k.kit, pattern: k.pattern, team: k.team,
+            return R.Portraits.hero({ pose: icon ? 'Idle_Loop' : 'Idle_Talking_Loop', t: 0.7, yaw: -0.3, name: c.name, nat: c.nat, pos: c.pos, kit: k.kit, pattern: k.pattern, team: k.team,
               num: ({ PR: 1, HK: 2, LK: 4, FL: 6, N8: 8, SH: 9, FH: 10, CE: 12, WG: 11, FB: 15 })[c.pos] || 7, boot: '#16161a', w: 520, h: 780, zoom: 1.04 });
-          } catch (e) { heroUrl = null; }
-        }
+          } catch (e) { return null; }
+        })();
+        const mountHero = () => {
+          if (heroMounted || !heroUrl || revealed) return;
+          const layer = stage.querySelector('.wo-herolayer');
+          if (!layer || layer.querySelector('.wo-hero')) { heroMounted = true; return; }
+          heroMounted = true;
+          layer.innerHTML = `<img class="wo-hero${icon ? ' icon' : ''}" src="${heroUrl}" alt="">`;
+        };
+        heroP.then((u) => { heroUrl = u || null; mountHero(); });
         stage.classList.remove('has-hero');
-        stage.innerHTML = `${heroUrl ? `<div class="wo-layer wo-herolayer"><img class="wo-hero${icon ? ' icon' : ''}" src="${heroUrl}" alt=""></div>` : ''}<div class="wo-world">${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
+        stage.innerHTML = `<div class="wo-layer wo-herolayer"></div><div class="wo-world">${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
           <div class="wo-layer"><div class="wo-banner b1"><div class="wo-flag" style="--f1:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[0]};--f2:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[1]}"><div class="wo-sheen"></div><div class="wo-kicker">Nationality</div>${R.Cards.flag(c.nat)}<div class="wo-big">${esc(nat)}</div></div></div></div>
           <div class="wo-layer"><div class="wo-banner b2"><div class="wo-flag" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-sheen"></div><div class="wo-kicker">${icon ? 'Legend' : t && t.league === 'intl' ? 'Team' : 'Club'}</div>${icon ? '' : t ? R.Cards.crest(t) : ''}<div class="wo-big">${esc(icon ? (c.era || 'Icon') : t ? t.name : c.team || '')}</div></div></div></div>
           <div class="wo-layer"><div class="wo-post"><div class="wo-kicker">Position</div><div class="wo-big">${esc(R.Cards.POSITION[c.pos] || c.pos)}</div></div></div>
@@ -333,6 +394,10 @@
 
         const reveal = async () => {
           skipPre = null;
+          // bounded wait for the walkout hero (usually already resolved during the build-up)
+          try { await Promise.race([heroP, wait(skipped || openAll ? 900 : 2500)]); } catch (e) { /* ignore */ }
+          mountHero();
+          revealed = true;
           for (const el of stage.querySelectorAll('.wo-banner, .wo-post, .wo-ring, .wo-beat')) el.getAnimations().forEach((a) => a.cancel());
           for (const el of stage.querySelectorAll('.wo-banner, .wo-post')) el.style.opacity = '0';
           if (it >= 1) fire(it >= 3 ? 1 : it === 2 ? 0.7 : 0.35);
@@ -343,7 +408,10 @@
           const hero = stage.querySelector('.wo-hero');
           if (hero) { stage.classList.add('has-hero'); anim(hero, [{ opacity: 0, transform: 'translateX(-70%) scale(.92)', filter: 'brightness(0)' }, { opacity: 1, transform: 'translateX(-108%) scale(1)', filter: 'brightness(1)' }], { duration: 900, easing: 'cubic-bezier(.2,.9,.2,1)' }); }
           if (it >= 2) halo.animate([{ transform: 'scale(1) rotate(40deg)' }, { transform: 'scale(1) rotate(400deg)' }], { duration: 18000, iterations: Infinity, delay: 800 });
-          await anim(cw, [{ opacity: 0, transform: `scale(${it ? 0.5 : 0.8}) translateY(30px) rotateY(${it >= 2 ? 0 : 180}deg)` }, { opacity: 1, transform: 'scale(1) translateY(0) rotateY(0)' }], { duration: it ? 700 : 450, easing: 'cubic-bezier(.34,1.56,.64,1)' });
+          // with the hero standing left of the card, offset the card right (the CSS class rule is
+          // overridden by this animation's fill, so the shift lives in the keyframes; none on phones)
+          const shift = hero && !matchMedia('(max-width: 760px)').matches ? 'translateX(12%) ' : '';
+          await anim(cw, [{ opacity: 0, transform: `${shift}scale(${it ? 0.5 : 0.8}) translateY(30px) rotateY(${it >= 2 ? 0 : 180}deg)` }, { opacity: 1, transform: `${shift}scale(1) translateY(0) rotateY(0)` }], { duration: it ? 700 : 450, easing: 'cubic-bezier(.34,1.56,.64,1)' });
           anim(q('.wo-name'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 400 });
           cw.querySelector('.rc').classList.add('shine');
           if (it >= 3) confetti(icon ? ['#f5d77a', '#fff6d6', '#b8891d', '#ffffff'] : [cols[0], cols[1], '#f5c542', '#ffffff']);

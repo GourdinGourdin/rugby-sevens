@@ -71,15 +71,31 @@
     return g;
   }
 
+  // textures embedded in athlete.js as data URLs (file:// safe): the region/face mask, the skin detail ratio maps
+  // (MakeHuman CC0 skins, see tools/athlete/mh_build.py detail_maps) and the hair/brow/lash atlas (R lum, G alpha)
+  // neutral 1x1 placeholder until the image decodes (ratio 1.0 = sqrt(0.5) = 181; hair alpha 0)
+  const PLACE = (css) => { const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.fillStyle = css; x.fillRect(0, 0, 1, 1); const t = new THREE.Texture(c); t.needsUpdate = true; return t; };
   function masks() {
     if (MASKS) return MASKS;
+    const d = data();
     const img = new Image();
     const near = new THREE.Texture(img), lin = new THREE.Texture(img);
     near.magFilter = near.minFilter = THREE.NearestFilter; near.generateMipmaps = false;
     lin.anisotropy = 4;
-    const ready = new Promise((ok) => { img.onload = () => { near.needsUpdate = true; lin.needsUpdate = true; MASKS.ok = true; ok(); }; });
-    img.src = data().mask;
-    return (MASKS = { near, lin, ready });
+    const load = (src, tex, onDone) => new Promise((ok) => {
+      if (!src) return ok();
+      const im = new Image();
+      im.onload = () => { tex.image = im; tex.needsUpdate = true; if (onDone) onDone(); ok(); };
+      im.onerror = () => ok();
+      im.src = src;
+    });
+    const mk = (css) => { const t = PLACE(css); t.anisotropy = 4; return t; };
+    const detail = mk('rgb(181,181,181)'), detail2 = mk('rgb(128,128,128)'), hair = mk('rgb(128,0,128)');
+    const ready = Promise.all([
+      new Promise((ok) => { img.onload = () => { near.needsUpdate = true; lin.needsUpdate = true; ok(); }; img.src = d.mask; }),
+      load(d.detail, detail), load(d.detail2, detail2), load(d.hair, hair),
+    ]).then(() => { MASKS.ok = true; });
+    return (MASKS = { near, lin, detail, detail2, hair, ready });
   }
 
   function skeleton() {
@@ -234,23 +250,62 @@
     for (const k of ['uSkin', 'uHair', 'uShorts', 'uSocks', 'uTrim', 'uBoot', 'uSole', 'uIris', 'uCap']) cols[k] = { value: new THREE.Color(1, 1, 1) };
     const U = Object.assign(cols, {
       uMaskN: { value: mk.near }, uShirt: { value: shirtTex }, uLook: { value: new THREE.Vector4(1, 0.4, 0, 0) },
+      uDetail: { value: mk.detail }, uDetail2: { value: mk.detail2 }, uHairT: { value: mk.hair },
       uParts: { value: [1, 1, 0, 0, 0, 0] }, uRim: { value: new THREE.Color(0, 0, 0) }, uWet: { value: 0 }, uDirt: { value: 0 }, uEffort: { value: 0 },
     });
     const m = new THREE.MeshStandardMaterial({ map: mk.lin, skinning: true, morphTargets: true, roughness: 0.6, metalness: 0 });
+    // hair, brows and lashes are alpha-textured cards: alpha-to-coverage (MSAA) gives soft, order-independent edges;
+    // everything else writes alpha 1 so it is unaffected
+    m.alphaToCoverage = true;
+    m.extensions = { derivatives: true };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 kituv; attribute vec3 extra;\nuniform float uParts[6];\nvarying vec2 vKitUv; varying float vKind, vAo, vHide, vTY; varying vec3 vObjN;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKitUv = kituv; vKind = extra.y; vAo = extra.z; vObjN = normal; vTY = position.y;\nvHide = 0.0; for (int i = 0; i < 6; i++) { if (i == int(extra.x + 0.5) && uParts[i] < 0.5) vHide = 1.0; }')
+        .replace('#include <common>', '#include <common>\nattribute vec2 kituv; attribute vec3 extra;\nuniform float uParts[6];\nvarying vec2 vKitUv; varying float vKind, vAo, vHide, vTY; varying vec3 vObjN, vObjP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKitUv = kituv; vKind = extra.y; vAo = extra.z; vObjN = normal; vTY = position.y; vObjP = position;\nvHide = 0.0; for (int i = 0; i < 6; i++) { if (i == int(extra.x + 0.5) && uParts[i] < 0.5) vHide = 1.0; }')
         .replace('#include <project_vertex>', '#include <project_vertex>\nif (vHide > 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', [
           '#include <common>',
-          'uniform sampler2D uMaskN, uShirt; uniform vec3 uSkin, uHair, uShorts, uSocks, uTrim, uBoot, uSole, uIris, uCap, uRim; uniform vec4 uLook; uniform float uWet, uDirt, uEffort;',
-          'varying vec2 vKitUv; varying float vKind, vAo, vHide, vTY; varying vec3 vObjN;',
-          'float gSkin = 0.0;',   // set in main() by the skin branch, read by the wrap-SSS RE_Direct wrapper (file scope)
+          'uniform sampler2D uMaskN, uShirt, uDetail, uDetail2, uHairT; uniform vec3 uSkin, uHair, uShorts, uSocks, uTrim, uBoot, uSole, uIris, uCap, uRim; uniform vec4 uLook; uniform float uWet, uDirt, uEffort;',
+          'varying vec2 vKitUv; varying float vKind, vAo, vHide, vTY; varying vec3 vObjN, vObjP;',
+          'float gSkin = 0.0, gCloth = 0.0, gFold = 0.0, gSpecOcc = 1.0;',   // set in main(), read by the lighting wrappers (file scope)
           'float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
           'float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }',
+          // detail fade: 1 while a pattern of coordinate p is well sampled, 0 once its period nears a pixel
+          // (the anti-shimmer rule: nothing finer than ~3 px survives at broadcast distance)
+          '#if defined(GL_OES_standard_derivatives) || __VERSION__ >= 300',
+          '#define HAS_DERIV 1',
+          'float aaFade(vec2 p) { vec2 w = fwidth(p); return 1.0 - smoothstep(0.18, 0.4, max(w.x, w.y)); }',
+          'float aaAlpha(float a, float cut) { return clamp((a - cut) / max(fwidth(a), 1e-4) * 0.7 + 0.5, 0.0, 1.0); }',
+          // hair cards: the texture's soft alpha up close; once the atlas is minified (texels per pixel > 1) the alpha
+          // is sharpened around the cut so mip-averaged fringes keep their coverage instead of thinning out
+          'float hairAlpha(float a, float cut, vec2 uv) { float k = clamp(max(fwidth(uv.x), fwidth(uv.y)) * 1024.0 - 0.6, 0.0, 1.0); return mix(smoothstep(cut * 0.3, cut * 1.6, a), aaAlpha(a, cut), k); }',
+          '#else',
+          'float aaFade(vec2 p) { return 0.0; }',
+          'float aaAlpha(float a, float cut) { return smoothstep(cut - 0.15, cut + 0.15, a); }',
+          'float hairAlpha(float a, float cut, vec2 uv) { return smoothstep(cut * 0.4, cut * 1.4, a); }',
+          '#endif',
+          'float lum3(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }',
+          // skin: the MakeHuman skin as a colour RATIO over the player's tone (redder face/hands, lips, lids, knuckles),
+          // mip-mapped, so it is a smooth tone at broadcast distance and real features in a close-up; then the painted
+          // stubble shadow, scalp-under-the-hair and brow density from the face mask
+          'vec3 skinTone(vec2 uv, vec4 ml, out float occ) {',
+          '  vec3 dt = texture2D(uDetail, uv).rgb; dt = dt * dt * 2.0;',
+          '  float dk = texture2D(uDetail2, uv).r * 2.0;',
+          '  float dark = smoothstep(0.16, 0.035, lum3(uSkin));',
+          '  vec3 chroma = dt / max(lum3(dt), 0.05);',
+          '  vec3 ratio = mix(dt, dk * mix(vec3(1.0), chroma, 0.45), dark);',
+          '  occ = clamp(lum3(ratio) * 1.15, 0.45, 1.0);',
+          '  vec3 col = uSkin * mix(vec3(1.0), ratio, 0.9);',
+          '  float ne = vnoise(uv * 36.0);',
+          // stubble: an even shadow at distance, fine dots up close (was a blotchy noise that read as dirt)
+          '  vec2 sp = uv * 1800.0; float dots = mix(0.55, smoothstep(0.3, 0.75, vnoise(sp)), aaFade(sp));',
+          '  col = mix(col, uHair * 0.5, clamp(ml.b * uLook.y * (0.3 + 0.6 * dots) * (0.85 + 0.15 * ne), 0.0, 0.85));',
+          '  col = mix(col, uHair * 0.85, clamp(ml.a * uLook.z * (0.8 + 0.2 * ne), 0.0, 1.0));',     // scalp under the hair, buzz cut
+          '  col = mix(col, uHair * 0.6, clamp(ml.g * uLook.x * 0.6, 0.0, 0.6));',                    // brow density under the brow cards
+          '  return col;',
+          '}',
         ].join('\n'))
         .replace('#include <map_fragment>', [
           'float kitRough = 0.55; float kitSpec = 1.0;',
@@ -260,35 +315,39 @@
           '  vec3 col = uSkin;',
           '  if (kd == 0) {',
           '    float reg = floor(texture2D(uMaskN, vUv).r * 255.0 / 32.0);',
-          // skin detail is LOW-frequency on purpose: per-pixel UV noise shimmers into pixel
-          // mush at broadcast distance (the look the owner rejected). Broad tone patches read
-          // as real skin variation at any camera distance.
-          '    float nf1 = vnoise(vUv * 24.0), nf2 = vnoise(vUv * 8.0);',
-          '    col *= 0.93 + 0.07 * nf1 + 0.04 * nf2;',
-          '    float ne = vnoise(vUv * 36.0);',   // organic, low-frequency edge for the beard/brow masks
-          '    col = mix(col, uHair * 0.6, clamp(ml.b * uLook.y * (0.35 + 0.65 * ne), 0.0, 1.0));',   // stubble / beard shadow
-          '    col = mix(col, uHair, clamp(ml.a * uLook.z * (0.55 + 0.45 * ne), 0.0, 1.0));',          // buzz cut
-          '    col = mix(col, uHair * 0.8, clamp(ml.g * uLook.x * (0.55 + 0.45 * ne), 0.0, 0.92));',   // eyebrows
-          '    kitRough = 0.46 - 0.10 * uWet - 0.13 * uEffort + 0.04 * (nf1 - 0.5);',
-          '    kitSpec = 1.0 + 0.45 * uEffort;',   // sprint effort reads as sweat: a soft sheen on the skin
+          '    col = skinTone(vUv, ml, gSpecOcc);',
+          '    kitRough = 0.52 - 0.12 * uWet - 0.14 * uEffort;',
+          '    kitSpec = 0.75 + 0.5 * uEffort;',   // sprint effort reads as sweat: a soft sheen on the skin
           '    gSkin = 1.0;',
-          '    if (reg > 6.5) { col = mix(col, uSkin * vec3(0.82, 0.6, 0.58), 0.75); kitRough = 0.38; }',
-          '    else if (reg > 5.5) { col = uTrim; kitRough = 0.7; }',
-          '    else if (reg > 4.5) { col = uSole; kitRough = 0.45; }',
-          '    else if (reg > 3.5) { col = uBoot; kitRough = 0.28; kitSpec = 1.4; }',
+          '    if (reg > 6.5) { col = mix(col, uSkin * vec3(0.78, 0.52, 0.5), 0.35); kitRough = 0.4; }',
+          '    else if (reg > 5.5) { col = uTrim; kitRough = 0.7; gSkin = 0.0; gCloth = 1.0; gSpecOcc = 1.0; }',
+          '    else if (reg > 4.5) { col = uSole; kitRough = 0.45; gSkin = 0.0; gSpecOcc = 1.0; }',
+          '    else if (reg > 3.5) { col = uBoot; kitRough = 0.28; kitSpec = 1.4; gSkin = 0.0; gSpecOcc = 1.0; }',
           '    else if (reg > 2.5) {',
-          '      col = uSocks * (0.9 + 0.1 * step(0.5, fract(vUv.y * 160.0))); kitRough = 0.9;',
+          '      float rib = aaFade(vec2(vUv.y * 160.0));',
+          '      col = uSocks * (0.93 + 0.07 * rib * (0.5 + 0.5 * sin(vUv.y * 1005.3))); kitRough = 0.9;',
           '      float fold = smoothstep(0.150, 0.172, vTY) - smoothstep(0.196, 0.222, vTY);',   // sock crumpled at the ankle
           '      col *= 1.0 - 0.16 * fold;',
+          '      gSkin = 0.0; gCloth = 1.0; gSpecOcc = 1.0;',
           '    }',
-          '    else if (reg > 1.5) { col = uShorts; kitRough = 0.72; }',
+          '    else if (reg > 1.5) {',
+          '      col = uShorts; kitRough = 0.72; gSkin = 0.0; gCloth = 1.0; gSpecOcc = 1.0;',
+          '      gFold = 0.004 * (vnoise(vec2(vObjP.x * 22.0, vObjP.y * 9.0)) - 0.5) * aaFade(vObjP.xy * 22.0);',
+          '    }',
           '    else if (reg > 0.5) {',
           '      col = pow(texture2D(uShirt, vKitUv).rgb, vec3(2.2));',                          // approx sRGB -> linear
           '      col *= 1.0 - 0.22 * smoothstep(0.88, 0.99, vKitUv.y);',                         // shadow the collar throws on the jersey
           '      float plk = (1.0 - smoothstep(0.004, 0.012, abs(vKitUv.x - 0.25))) * smoothstep(0.60, 0.75, vKitUv.y);',
           '      col *= 1.0 - 0.15 * plk;',                                                      // button placket down the front
-          '      float weave = 0.965 + 0.035 * step(0.5, fract(vKitUv.x * 700.0)) * step(0.5, fract(vKitUv.y * 500.0));',
-          '      col *= weave; kitRough = 0.8;',
+          // knit: a fine two-way rib that fades out before it can alias (was a hard step pattern)
+          '      vec2 kp = vec2(vKitUv.x * 700.0, vKitUv.y * 500.0);',
+          '      col *= 1.0 - 0.04 * aaFade(kp) * (0.5 + 0.5 * sin(kp.x * 6.2832) * sin(kp.y * 6.2832));',
+          // drape: soft diagonal tension folds from the shoulders and a few horizontal ones at the waist, as a bump
+          '      vec3 q = vObjP;',
+          '      float fa = sin((q.y * 26.0 + abs(q.x) * 30.0) + 2.0 * vnoise(q.xy * 8.0)) * smoothstep(1.05, 1.3, q.y) * smoothstep(0.08, 0.2, abs(q.x));',
+          '      float fb = sin(q.y * 70.0 + 3.0 * vnoise(q.xz * 10.0)) * (1.0 - smoothstep(0.95, 1.08, q.y));',
+          '      gFold = (0.0016 * fa + 0.0009 * fb) * aaFade(q.yy * 12.0);',
+          '      kitRough = 0.8; gSkin = 0.0; gCloth = 1.0; gSpecOcc = 1.0;',
           '    }',
           '    col = mix(col, col * vec3(0.55, 0.45, 0.32), uDirt * smoothstep(0.35, 0.75, vnoise(vUv * 40.0)) * step(reg, 3.5) * step(0.5, reg));',
           // soaked: cloth darkens and goes satin, skin gets a sheen
@@ -296,19 +355,54 @@
           '    col *= 1.0 - uWet * (0.28 * cloth + 0.06);',
           '    kitRough = mix(kitRough, kitRough * (cloth > 0.5 ? 0.62 : 0.85), uWet); kitSpec *= 1.0 + 0.3 * uWet * cloth;',
           '  } else if (kd == 1) {',
+          // eye: wet sclera with pink corners, a fibrous iris with a dark limbal ring, the upper lid's shadow
           '    vec2 d = vUv - 0.5; float r = length(d) * 2.0;',
           '    float front = smoothstep(0.7, 0.8, vKitUv.x);',
-          '    vec3 sclera = vec3(0.62, 0.57, 0.53);',
+          '    vec3 sclera = mix(vec3(0.50, 0.46, 0.43), vec3(0.50, 0.30, 0.28), smoothstep(0.55, 1.0, abs(d.x) * 2.0) * 0.6);',
           '    float ang = atan(d.y, d.x);',
-          '    vec3 iris = uIris * (0.65 + 0.5 * vnoise(vec2(ang * 9.0, r * 30.0))) * mix(1.0, 0.45, smoothstep(0.32, 0.46, r));',
-          '    col = mix(sclera, iris, front * (1.0 - smoothstep(0.44, 0.48, r)));',
-          '    col = mix(col, vec3(0.01), front * (1.0 - smoothstep(0.15, 0.18, r)));',
-          '    kitRough = 0.08; kitSpec = 1.6;',
+          '    float fib = vnoise(vec2(ang * 14.0, r * 6.0)) * 0.6 + vnoise(vec2(ang * 40.0, r * 3.0)) * 0.4 * aaFade(vec2(ang * 6.0, 0.0));',
+          '    vec3 iris = uIris * (0.55 + 0.75 * fib) * mix(1.25, 0.5, smoothstep(0.22, 0.45, r));',
+          '    iris = mix(iris, uIris * 0.25, smoothstep(0.36, 0.45, r));',                         // limbal ring
+          '    col = mix(sclera, iris, front * (1.0 - smoothstep(0.43, 0.47, r)));',
+          '    col = mix(col, vec3(0.008), front * (1.0 - smoothstep(0.14, 0.17, r)));',
+          '    col *= mix(1.0, 0.45, smoothstep(0.05, 0.6, vObjN.y));',                             // the lid and lashes shade the top
+          '    kitRough = 0.06; kitSpec = 1.5;',
           '  } else if (kd == 2) {',
-          '    float strand = vnoise(vec2(vUv.x * 900.0, vUv.y * 70.0));',
-          '    float clump = vnoise(vec2(vUv.x * 260.0, vUv.y * 40.0));',
-          '    col = uHair * (0.62 + 0.24 * strand + 0.25 * clump) * (1.0 - 0.3 * uWet);',
-          '    kitRough = mix(0.68, 0.32, uWet); kitSpec = 0.7 + 0.8 * uWet;',
+          '    float typ = vKitUv.y; float a = 1.0;',
+          '    if (typ > 0.1 && typ < 0.4) {',
+          // conform shells (short afro, full beard): blend from the skin (with its painted stubble / scalp) into the
+          // hair by coverage, so the edge is a soft hairline, not a hard rim
+          '      float so; vec3 sk = skinTone(vUv, ml, so);',
+          '      float cov = vKitUv.x;',
+          '      if (typ < 0.2) {',
+          '        vec2 c1 = vObjP.xy * 260.0, c2 = vObjP.zy * 260.0;',
+          '        float coil = (vnoise(c1) * 0.5 + vnoise(c2) * 0.5) * aaFade(c1) + 0.5 * (1.0 - aaFade(c1));',
+          '        float tuft = vnoise(vObjP.xz * 70.0 + vObjP.y * 30.0);',
+          '        vec3 hc = uHair * (0.55 + 0.5 * coil) * (0.85 + 0.3 * tuft);',
+          '        float dens = smoothstep(0.12, 0.5, cov);',
+          '        col = mix(sk, hc, dens); kitRough = mix(0.5, 0.9, dens); kitSpec = mix(0.75, 0.2, dens); gSkin = 1.0 - dens;',
+          '      } else {',
+          '        vec2 bp = vec2(vUv.x * 1400.0, vUv.y * 260.0);',
+          '        float strand = vnoise(bp) * aaFade(bp) + 0.5 * (1.0 - aaFade(bp));',
+          '        float clump = vnoise(vUv * 160.0);',
+          '        vec3 hc = uHair * 0.8 * (0.7 + 0.35 * strand + 0.2 * clump);',
+          '        float dens = smoothstep(0.05, 0.8, cov) * (0.8 + 0.2 * clump);',
+          '        col = mix(sk, hc, dens); kitRough = mix(0.5, 0.78, dens); kitSpec = mix(0.75, 0.4, dens); gSkin = 1.0 - dens;',
+          '      }',
+          '    } else {',
+          '      vec4 ht = texture2D(uHairT, vUv);',
+          '      float L = min(ht.r * 2.0, 1.5);',
+          '      if (typ > 0.75) { col = uHair * 0.3 + vec3(0.008); a = hairAlpha(ht.g, 0.3, vUv); kitRough = 0.6; kitSpec = 0.5; }',           // lashes
+          '      else if (typ > 0.4) { col = uHair * 0.9 * mix(1.0, L, 0.6); a = hairAlpha(ht.g, 0.15, vUv) * 0.9; kitRough = 0.7; kitSpec = 0.4; }',  // brows
+          '      else {',
+          '        col = uHair * mix(1.0, L, 0.8);',
+          '        a = hairAlpha(ht.g, 0.4, vUv);',
+          '        kitRough = mix(0.62, 0.35, uWet); kitSpec = 0.35 + 0.8 * uWet; gSpecOcc = 0.55 + 0.45 * uWet;',
+          '      }',
+          '      col *= 1.0 - 0.3 * uWet;',
+          '    }',
+          '    if (a < 0.02) discard;',
+          '    diffuseColor.a = a;',
           '  } else if (kd == 4) {',
           '    float h = vUv.x;',
           '    col = h < 0.075 ? uSole : uBoot;',
@@ -317,37 +411,56 @@
           '    if (h > 0.6) col = uBoot * 0.85;',
           '    kitRough = h < 0.075 ? 0.6 : 0.3; kitSpec = 1.3;',
           '  } else {',
-          '    float pad = step(0.5, fract(vUv.x * 60.0 + vUv.y * 4.0));',
+          '    vec2 pp = vec2(vUv.x * 60.0 + vUv.y * 4.0, 0.0);',
+          '    float pad = 0.5 + 0.5 * sin(pp.x * 6.2832) * aaFade(pp);',
           '    col = mix(uCap, uCap * 0.82, pad); kitRough = 0.6;',
           '  }',
           '  diffuseColor.rgb *= col * mix(0.35, 1.0, vAo);',
           '}',
         ].join('\n'))
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kitRough;')
+        // cloth folds as a screen-space bump of the procedural height gFold (no tangents needed)
+        .replace('#include <normal_fragment_maps>', [
+          '#include <normal_fragment_maps>',
+          '#ifdef HAS_DERIV',
+          'if (gFold != 0.0) {',
+          '  vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);',
+          '  vec3 R1 = cross(sY, normal), R2 = cross(normal, sX);',
+          '  float fDet = dot(sX, R1) * faceDirection;',
+          '  vec3 grad = sign(fDet) * (dFdx(gFold) * R1 + dFdy(gFold) * R2);',
+          '  normal = normalize(abs(fDet) * normal - grad);',
+          '}',
+          '#endif',
+        ].join('\n'))
         // wrap diffuse on skin (GDC 2011 "Approximating Translucency"): soft shadow terminator with
-        // a reddened rim where light grazes — the cheapest cue that reads as living skin
+        // a reddened rim where light grazes — the cheapest cue that reads as living skin.
+        // Cloth gets a soft grazing sheen (fibres catching the light), the cue that it is fabric, not paint.
         .replace('#include <lights_physical_pars_fragment>', [
           '#include <lights_physical_pars_fragment>',
           'void RE_Direct_Wrap(const in IncidentLight directLight, const in GeometricContext geometry, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {',
           '  RE_Direct_Physical(directLight, geometry, material, reflectedLight);',
           '  float ndl = dot(geometry.normal, directLight.direction);',
-          '  float w = 0.3 * gSkin;',
+          '  float w = 0.35 * gSkin;',
           '  float fill = clamp((ndl + w) / (1.0 + w), 0.0, 1.0) - clamp(ndl, 0.0, 1.0);',
           '  float red = clamp(1.0 - abs(ndl) * 2.4, 0.0, 1.0);',
           '  reflectedLight.directDiffuse += fill * directLight.color * material.diffuseColor * mix(vec3(1.0), vec3(1.45, 0.45, 0.35), red * 0.55) * RECIPROCAL_PI;',
+          '  float ndv = clamp(dot(geometry.normal, geometry.viewDir), 0.0, 1.0);',
+          '  reflectedLight.directDiffuse += gCloth * 0.35 * pow(1.0 - ndv, 4.0) * clamp(ndl + 0.3, 0.0, 1.0) * directLight.color * material.diffuseColor;',
           '}',
           '#undef RE_Direct',
           '#define RE_Direct RE_Direct_Wrap',
         ].join('\n'))
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vAo) * kitSpec;')
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vAo) * kitSpec * gSpecOcc;\nreflectedLight.directSpecular *= gSpecOcc;')
         .replace('#include <tonemapping_fragment>', [
           '{ float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);',
           '  gl_FragColor.rgb += uRim * pow(fr, 3.0) * 0.6;',
-          '  if (vKind > 1.5 && vKind < 2.5) gl_FragColor.rgb *= mix(1.0, 0.55, pow(fr, 1.6)); }',
+          '  if (vKind > 1.5 && vKind < 2.5 && vKitUv.y < 0.1) gl_FragColor.rgb *= mix(1.0, 0.7, pow(fr, 1.6));',
+          // corneal catch-light: a small fixed view-space glint keeps the eyes alive under any light rig
+          '  if (vKind > 0.5 && vKind < 1.5) { vec3 hv = normalize(vec3(-0.35, 0.45, 1.0)); gl_FragColor.rgb += vec3(0.55) * pow(max(dot(normalize(normal), hv), 0.0), 260.0) * smoothstep(0.7, 0.8, vKitUv.x); } }',
           '#include <tonemapping_fragment>',
         ].join('\n'));
     };
-    m.customProgramCacheKey = () => 'athlete-v2s3';
+    m.customProgramCacheKey = () => 'athlete-v3';
     m.userData.U = U;
     return m;
   }
@@ -355,13 +468,17 @@
   function depthMaterial(U) {
     const m = new THREE.MeshDepthMaterial({ skinning: true, morphTargets: true, depthPacking: THREE.RGBADepthPacking });
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uParts = U.uParts;
+      sh.uniforms.uParts = U.uParts; sh.uniforms.uHairT = U.uHairT;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 extra; uniform float uParts[6]; varying float vHide;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHide = 0.0; for (int i = 0; i < 6; i++) { if (i == int(extra.x + 0.5) && uParts[i] < 0.5) vHide = 1.0; }')
+        .replace('#include <common>', '#include <common>\nattribute vec3 extra; attribute vec2 kituv; uniform float uParts[6]; varying float vHide, vHair; varying vec2 vHUv;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHUv = uv; vHair = (extra.y > 1.5 && extra.y < 2.5 && (kituv.y < 0.1 || kituv.y > 0.4)) ? 1.0 : 0.0;\nvHide = 0.0; for (int i = 0; i < 6; i++) { if (i == int(extra.x + 0.5) && uParts[i] < 0.5) vHide = 1.0; }')
         .replace('#include <project_vertex>', '#include <project_vertex>\nif (vHide > 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);');
+      // hair cards cast shadows only where they have strands (no rectangular card shadows on the face)
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uHairT; varying float vHair; varying vec2 vHUv;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vHair > 0.5 && texture2D(uHairT, vHUv).g < 0.5) discard;');
     };
-    m.customProgramCacheKey = () => 'athlete-depth-v1';
+    m.customProgramCacheKey = () => 'athlete-depth-v2';
     return m;
   }
 
@@ -455,7 +572,10 @@
       const U = this.U;
       setLin(U.uSkin.value, look.skin); setLin(U.uHair.value, look.hair); setLin(U.uIris.value, look.iris);
       const mi = this.mesh.morphTargetInfluences;
-      mi[0] = look.african; mi[1] = look.asian; mi[2] = look.heavy; mi[3] = look.face * 0.9;
+      // build: look.heavy 0..1 (callers: backs ~0-0.35, forwards 0.5-1). The base mesh is a back-row build, so the
+      // morph runs negative for the lean end (wings, scrum-halves) and positive for props
+      const hv = clamp(look.heavy || 0, 0, 1);
+      mi[0] = look.african; mi[1] = look.asian; mi[2] = hv >= 0.35 ? (hv - 0.35) / 0.65 : -0.45 * (0.35 - hv) / 0.35; mi[3] = look.face * 0.9;
       mi[4] = look.nose || 0; mi[5] = 0; mi[6] = 0; mi[7] = look.smile || 0;
       const parts = U.uParts.value;
       parts[0] = 1;
@@ -464,7 +584,7 @@
       parts[3] = look.style === 'medium' ? 1 : 0;
       parts[4] = look.style === 'cap' ? 1 : 0;
       parts[5] = look.beard === 'full' ? 1 : 0;
-      U.uLook.value.set(look.brow != null ? look.brow : 1, look.beard === 'clean' ? 0.18 : look.beard === 'stubble' ? 0.75 : 0.9, look.style === 'buzz' || look.style === 'short' || look.style === 'medium' ? 1 : look.style === 'cap' ? 0.8 : 0, 0);
+      U.uLook.value.set(look.brow != null ? look.brow : 1, look.beard === 'clean' ? 0.18 : look.beard === 'stubble' ? 0.75 : 0.9, look.style === 'buzz' || look.style === 'short' || look.style === 'medium' || look.style === 'afro' ? 1 : look.style === 'cap' ? 0.8 : 0, 0);
       this.group.scale.setScalar(look.height || 1);
     }
     // facial expression on top of the look: blink 0..1, open (mouth) 0..1, smile 0..1

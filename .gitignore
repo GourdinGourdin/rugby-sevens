@@ -7,3 +7,5 @@ tools/photos/__pycache__/
 node_modules/
 .claude/assets-src/
 .claude/venvs/
+tools/athlete/hair_preview.png
+tools/athlete/detail_preview.png

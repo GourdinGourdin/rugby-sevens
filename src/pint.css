@@ -328,3 +328,10 @@
 .pq-hud .pq-center::after { content: ''; display: block; height: 2px; margin: 6px auto -4px; width: 60%; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
 .pq-hud .pq-score b.s0 { color: #9DB6FF; } .pq-hud .pq-score b.s1 { color: #FF9EA1; }
 .pq-hud .pq-plate { border-color: rgba(232, 182, 76, .18); }
+
+/* 2026-10-28: portraits stand in the club bar (blurred back-bar from an in-game frame), re-renders don't replay entrances */
+#pubBody.pub-calm *, #pubBody.pub-calm .pub-pic { animation: none !important; transition: none !important; }
+.pd-art { isolation: isolate; }
+.pd-art::before { content: ''; position: absolute; inset: -30px; z-index: -1;
+  background: url('../assets/site/pint.jpg') 50% 32% / 260% auto no-repeat; filter: blur(9px) saturate(1.15) brightness(.8); }
+.pd-art .pub-pic { z-index: 0; }

@@ -45,7 +45,7 @@
   const want = new Map(), urls = new Map(); // key -> options, key -> rendered url
   let pumping = false, tries = 0;
   function heroOpts(o) {
-    return { pose: 'Idle_Loop', t: o.t || 0.4, yaw: o.yaw == null ? -0.28 : o.yaw, name: o.name, nat: 'FRA', pos: 'FL', w: 420, h: 700, zoom: 1.0,
+    return { pose: 'Idle_Loop', t: o.t || 0.4, yaw: o.yaw == null ? -0.28 : o.yaw, name: o.name, nat: 'FRA', pos: 'FL', w: 900, h: 1500, zoom: 1.0, bg: false,
       look: Object.assign({ african: 0, asian: 0 }, o.look), smile: o.smile || 0.35, num: o.num, crest: o.crest || 'XV', pattern: o.kit.pattern || 'band',
       kit: { main: o.kit.main, stripe: o.kit.hoop, shorts: '#1b2238', socks: o.kit.main } };
   }
@@ -82,6 +82,7 @@
   // (big portrait, name, nickname, quote, the round's glasses, reward, DÉFIER) and a "Changer" picker overlay
   // that holds the ladder of regulars and the small difficulty toggle (default Normal).
   let picker = false;
+  function onlyOn(btn, sel) { for (const b of document.querySelectorAll('#pint ' + sel)) b.classList.toggle('on', b === btn); }
   function render() {
     loadPrefs();
     const pr = prog();
@@ -89,6 +90,8 @@
     const body = $('pubBody');
     if (!body) return;
     const nBeaten = P.REGULARS.filter((r) => P.isBeaten(pr, r.id)).length;
+    body.classList.toggle('pub-calm', body.dataset.mode === st.mode && !!body.firstChild); // re-render in place: no entrance animation
+    body.dataset.mode = st.mode;
     body.innerHTML = `${DEFS}
       <div class="pub-bar">
         <div class="pub-bar-t">
@@ -196,9 +199,10 @@
     if (t.hasAttribute('data-pub-pick')) { picker = true; render(); return; }
     if (t.dataset.pubReg != null) select(+t.dataset.pubReg);
     else if (t.dataset.pubMode) { st.mode = t.dataset.pubMode; savePrefs(); render(); }
-    else if (t.dataset.pubLevel) { st.level = t.dataset.pubLevel; savePrefs(); render(); }
+    // option toggles flip the highlight in place: a full re-render flashes the portraits like a page reload
+    else if (t.dataset.pubLevel) { st.level = t.dataset.pubLevel; savePrefs(); onlyOn(t, '[data-pub-level]'); }
     else if (t.dataset.pubFmt != null) { st.format = t.dataset.pubFmt; render(); }
-    else if (t.dataset.pubDuo) { st.duoFormat = t.dataset.pubDuo; savePrefs(); render(); }
+    else if (t.dataset.pubDuo) { st.duoFormat = t.dataset.pubDuo; savePrefs(); onlyOn(t, '[data-pub-duo]'); }
     else if (t.hasAttribute('data-pub-go')) go();
   }
   function onKey(e) {

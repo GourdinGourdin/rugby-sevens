@@ -138,8 +138,35 @@ kbd { background: #1a2030; border-color: #2a3346; }
 .boot { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: radial-gradient(900px 600px at 50% 40%, #121826, #05070c 70%); transition: opacity .5s ease, visibility .5s; }
 .boot.done { opacity: 0; visibility: hidden; }
 .boot-in { display: flex; flex-direction: column; align-items: center; gap: 22px; }
-.boot .sv-mark { width: 92px; height: 92px; animation: boot-spin 1.8s cubic-bezier(.6, 0, .2, 1) infinite; }
-@keyframes boot-spin { 0% { transform: rotate(0); } 60%, 100% { transform: rotate(360deg); } }
+/* tackle loop (2.8 s): runner carries, tackler dives in, ball pops loose and settles as the logo */
+.boot-stage { width: 300px; height: 170px; overflow: visible; }
+.boot-stage .bt-run { animation: bt-run 2.8s infinite; }
+.boot-stage .bt-tac { animation: bt-tac 2.8s infinite; }
+.boot-stage .bt-ball { animation: bt-ball 2.8s infinite; filter: drop-shadow(0 4px 10px rgba(232, 182, 76, .3)); }
+.boot-stage .bt-run .bt-fig { animation: bt-bob .28s ease-in-out infinite alternate; }
+@keyframes bt-bob { to { transform: translateY(-2.5px); } }
+@keyframes bt-run {
+  0% { transform: translate(40px, 150px) rotate(0); opacity: 0; animation-timing-function: linear; }
+  6% { opacity: 1; }
+  36% { transform: translate(128px, 150px) rotate(0); animation-timing-function: cubic-bezier(.5, 0, .7, 1); }
+  50% { transform: translate(120px, 150px) rotate(-78deg); opacity: 1; }
+  68%, 100% { transform: translate(120px, 150px) rotate(-78deg); opacity: 0; }
+}
+@keyframes bt-tac {
+  0% { transform: translate(320px, 150px) rotate(0); opacity: 0; animation-timing-function: cubic-bezier(.3, 0, .6, 1); }
+  10% { opacity: 1; }
+  36% { transform: translate(150px, 150px) rotate(0); animation-timing-function: ease-out; }
+  50% { transform: translate(126px, 154px) rotate(10deg); opacity: 1; }
+  68%, 100% { transform: translate(126px, 154px) rotate(10deg); opacity: 0; }
+}
+@keyframes bt-ball {
+  0% { transform: translate(55px, 107px) scale(.15) rotate(0); opacity: 0; animation-timing-function: linear; }
+  6% { opacity: 1; }
+  36% { transform: translate(143px, 107px) scale(.15) rotate(0); animation-timing-function: cubic-bezier(.2, .7, .4, 1); }
+  46% { transform: translate(168px, 40px) scale(.32) rotate(250deg); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
+  60%, 88% { transform: translate(150px, 82px) scale(1.15) rotate(360deg); opacity: 1; }
+  97%, 100% { transform: translate(150px, 82px) scale(1.2) rotate(360deg); opacity: 0; }
+}
 .boot-bar { width: 220px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
 .boot-bar i { display: block; height: 100%; width: 40%; background: var(--accent); border-radius: inherit; box-shadow: 0 0 14px var(--accent); animation: boot-bar 1.2s ease-in-out infinite; }
 @keyframes boot-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }

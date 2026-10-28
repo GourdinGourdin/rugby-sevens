@@ -145,7 +145,7 @@
   function renderPacks(idx, dir) {
     const el = $('packShelf');
     el.innerHTML = R.Packs.shelfHTML(R.Save.credits, idx);
-    if (dir) { const pk = el.querySelector('.ps-pack'); pk.classList.add(dir > 0 ? 'from-right' : 'from-left'); }
+    
   }
   // free = a gift (welcome pack, daily reward): no credits spent
   function buy(id, free) {

@@ -156,28 +156,34 @@
   .ps-thumb { padding: 6px 12px; font-size: 12px; }
   .ps-nav { width: 44px; height: 44px; margin-top: -22px; }
 }</style>`;
-  function shelfHTML(credits, idx) {
-    if (typeof idx === 'number') storeIdx = (idx + R.PACKS.length) % R.PACKS.length;
-    const p = R.PACKS[storeIdx], can = credits >= p.price;
-    const odds = Object.entries(p.odds).filter(([, v]) => v > 0);
-    return `${PS_PHONE_CSS}<div class="ps pk-tone-${p.id}" style="--n:${storeIdx}">
-      <div class="ps-stage">
-        <button class="ps-nav prev" data-nav="-1" aria-label="Previous pack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <div class="ps-pack pk-item ${can ? '' : 'locked'}" data-buy="${p.id}" tabindex="0" role="button" aria-label="Open ${esc(p.name)} for ${p.price} credits">${packArt(p)}</div>
-        <button class="ps-nav next" data-nav="1" aria-label="Next pack"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <div class="ps-floor"></div>
-      </div>
-      <aside class="ps-info">
-        <div class="ps-kicker">Pack ${storeIdx + 1} / ${R.PACKS.length}</div>
-        <h2 class="ps-title">${esc(p.name)}</h2>
-        <p class="ps-blurb">${esc(p.blurb)}</p>
+  // store: all packs side by side on one row, each with its odds and its own open button
+  const ROW_CSS = `<style>
+.psr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; align-items: stretch; width: min(1320px, 100%); margin: 0 auto; }
+.psr-col { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 16px 18px; border-radius: 20px;
+  background: linear-gradient(180deg, rgba(244, 239, 230, .05), rgba(10, 14, 26, .55)); border: 1px solid rgba(244, 239, 230, .1); }
+.psr-col.pk-tone-gold, .psr-col.pk-tone-icon { border-color: rgba(232, 182, 76, .35); }
+.psr-stage { height: 290px; display: grid; place-items: center; position: relative; width: 100%; }
+.psr .ps-pack { --ps-k: .82; cursor: pointer; }
+.psr-col:nth-child(2) .ps-pack { animation-delay: -1s; } .psr-col:nth-child(3) .ps-pack { animation-delay: -2s; } .psr-col:nth-child(4) .ps-pack { animation-delay: -3s; }
+.psr-name { font: 900 21px/1 Unbounded, sans-serif; text-transform: uppercase; letter-spacing: -.02em; color: #F4EFE6; text-align: center; }
+.psr-blurb { font: 500 13px/1.35 Inter, sans-serif; color: rgba(244, 239, 230, .6); text-align: center; min-height: 36px; margin: 0; }
+.psr .ps-odds { width: 100%; margin: 0; padding: 10px 12px; gap: 5px; }
+.psr .ps-guar { font-size: 11.5px; margin: 0; text-align: center; min-height: 15px; }
+.psr .ps-buy { width: 100%; margin-top: auto; padding: 13px 14px; font-size: 15px; justify-content: center; }
+</style>`;
+  function shelfHTML(credits) {
+    const col = (p) => {
+      const can = credits >= p.price, odds = Object.entries(p.odds).filter(([, v]) => v > 0);
+      return `<div class="psr-col pk-tone-${p.id}">
+        <div class="psr-stage"><div class="ps-pack pk-item ${can ? '' : 'locked'}" data-buy="${p.id}" tabindex="0" role="button" aria-label="Open ${esc(p.name)} for ${p.price} credits">${packArt(p)}</div></div>
+        <div class="psr-name">${esc(p.name)}</div>
+        <p class="psr-blurb">${esc(p.blurb)}</p>
         <ul class="ps-odds">${odds.map(([r, v]) => `<li class="o-${r}"><span>${ODDS_LABEL[r]}</span><i><u style="--v:${v}"></u></i><b>${Math.round(v * 100)}%</b></li>`).join('')}${p.guarantee === 'icon' ? `<li class="o-icon"><span>Icon</span><i><u style="--v:1"></u></i><b>×1</b></li>` : ''}</ul>
-        ${p.guarantee ? `<p class="ps-guar">Guaranteed: at least one ${ODDS_LABEL[p.guarantee].toLowerCase()}${p.guarantee === 'icon' ? ' legend' : ''} or better.</p>` : ''}
-        <button class="btn ps-buy" data-buy="${p.id}" ${can ? '' : 'data-poor="1"'}>Open pack <span class="ps-price"><i class="coin"></i>${p.price}</span></button>
-        <p class="ps-note">${can ? 'Duplicates are converted back into credits.' : `You need ${p.price - credits} more credits. Win matches to earn them.`}</p>
-      </aside>
-      <div class="ps-thumbs">${R.PACKS.map((q, i) => `<button class="ps-thumb ${i === storeIdx ? 'on' : ''}" data-idx="${i}" aria-label="${esc(q.name)}"><span class="ps-dot pk-${q.id}"></span>${esc(q.name.replace(' Pack', ''))}</button>`).join('')}</div>
-    </div>`;
+        <p class="ps-guar">${p.guarantee ? `Garanti : au moins un ${ODDS_LABEL[p.guarantee].toLowerCase()}${p.guarantee === 'icon' ? ' (légende)' : ''} ou mieux` : ''}</p>
+        <button class="btn ps-buy" data-buy="${p.id}" ${can ? '' : 'data-poor="1"'}>Ouvrir <span class="ps-price"><i class="coin"></i>${p.price}</span></button>
+      </div>`;
+    };
+    return `${ROW_CSS}<div class="psr">${R.PACKS.map(col).join('')}</div>`;
   }
   // packs lean toward the cursor
   if (typeof document !== 'undefined') {

@@ -27,7 +27,6 @@
     { id: 'nil', t: 'Win without conceding a try', n: 1, c: 200, xp: 120, m: (m) => m.win && m.against === 0 ? 1 : 0 },
     { id: 'margin', t: 'Win by 14 points or more', n: 1, c: 180, xp: 100, m: (m) => m.win && m.margin >= 14 ? 1 : 0 },
     { id: 'club', t: 'Play a match with My Club', n: 1, c: 100, xp: 60, m: (m) => m.club ? 1 : 0 },
-    { id: 'cup', t: 'Play a Sevens Cup match', n: 1, c: 120, xp: 70, m: (m) => m.cup ? 1 : 0 },
     { id: 'season', t: 'Play a Season match', n: 1, c: 120, xp: 70, m: (m) => m.season ? 1 : 0 },
     { id: 'play2', t: 'Play 2 matches', n: 2, c: 100, xp: 60, m: () => 1 },
     { id: 'pack', t: 'Open a pack', n: 1, c: 80, xp: 40, pack: true },
@@ -38,7 +37,6 @@
     { id: 'wins50', t: '50 victories', c: 1500, test: (d) => d.won >= 50 },
     { id: 'cards25', t: 'Sign 25 players', c: 300, test: () => R.Save.owned().length >= 25 },
     { id: 'cards100', t: 'Sign 100 players', c: 1000, test: () => R.Save.owned().length >= 100 },
-    { id: 'trophy', t: 'Win the Sevens Cup', c: 600, test: (d) => (d.trophies || 0) >= 1 },
     { id: 'shield', t: 'Win a Top 14 season', c: 800, test: (d) => (d.shields || 0) >= 1 },
     { id: 'tries50', t: '50 career tries', c: 500, test: (d) => (d.career && d.career.tries || 0) >= 50 },
   ];

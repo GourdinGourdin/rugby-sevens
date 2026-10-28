@@ -108,3 +108,7 @@
   background: linear-gradient(90deg, rgba(10, 14, 26, .88) 0%, rgba(10, 14, 26, .7) 34%, rgba(10, 14, 26, .12) 62%, rgba(10, 14, 26, 0) 100%),
               linear-gradient(0deg, rgba(10, 14, 26, .75) 0%, rgba(10, 14, 26, 0) 28%); }
 #hub > .hs-ground, #hub .hs-art-play { display: none; }
+
+/* owner pass: no filler copy on the hub — titles only */
+#hub .sv-tag, #hub .hs-txt small, #hub .hs-txt em, #hub .hs-modes button > span, #hub .hs-sheet-head span:last-child,
+#hub .hs-bench-l, #hub .hs-foot { display: none !important; }

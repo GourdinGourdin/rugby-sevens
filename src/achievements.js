@@ -37,11 +37,7 @@
   // Silverware and match records are badges evaluated live from existing save fields
   // (trophies, shields, cupHistory, seasonHistory, career, training, daily). No new writes.
   const SILVERWARE = [
-    { id: 'cup-1', icon: 'trophy', name: 'Cup Champion', desc: 'Lift the Sevens Cup', test: (d) => (d.trophies || 0) >= 1 },
-    { id: 'cup-3', icon: 'trophy', name: 'Cup Dynasty', desc: 'Lift the Sevens Cup three times', test: (d) => (d.trophies || 0) >= 3 },
     { id: 'shield-1', icon: 'shield', name: 'Shield Bearer', desc: 'Win the Top 14 season and lift the Shield', test: (d) => (d.shields || 0) >= 1 },
-    { id: 'cup-hard', icon: 'trophy', name: 'Hard to Hold', desc: 'Win the Sevens Cup on Hard', hidden: true, test: (d) => (d.cupHistory || []).some((h) => h.difficulty === 'hard') },
-    { id: 'the-double', icon: 'star', name: 'The Double', desc: 'Win the Cup and the Shield in the same career', hidden: true, test: (d) => (d.trophies || 0) >= 1 && (d.shields || 0) >= 1 },
     { id: 'invincibles', icon: 'shield', name: 'The Invincibles', desc: 'Win the Shield without losing a match', hidden: true, test: (d) => (d.seasonHistory || []).some((h) => h.champion && !h.l) },
   ];
   // Match-record badges: pure honours, no credit reward (nothing new is ever credited here).

@@ -807,7 +807,7 @@
       // under floodlights the bowl only gets spill light: the lit pitch is the brightest thing in the frame
       for (const m of this.standMats || []) m.color.setScalar(night ? 0.5 : dusk ? 0.85 : 1);
       this.floodShadowK = night ? 0.32 : dusk ? 0.1 : 0;
-      if (this.ledMat) this.ledMat.color.setScalar(P.led);
+      if (this.ledMat) this.ledMat.color.setScalar(Math.min(P.led, 1.15));
       if (this.screenMat) this.screenMat.color.setScalar(P.led * 0.9);
       if (this.vipMat) this.vipMat.color.setScalar(tod === 'day' ? 0.6 + w * 0.5 : dusk ? 1.4 : 2.2);
       if (this.pitchU) { this.pitchU.uWet.value = w; this.pitchU.uLampK.value = night ? 1 : dusk ? 0.45 : 0; this.pitchU.uGrass.value.set(...(P.grass || [1, 1, 1])); }
@@ -1463,11 +1463,11 @@
 
       // ---- perimeter LED boards (tilted, emissive); a gap on the far side centred on the players' tunnel ----
       this.drawAds();
-      const ledGeo = (len, u0) => { const g = new THREE.PlaneGeometry(len, 0.9); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * len / 40); return g; };
+      const ledGeo = (len, u0) => { const g = new THREE.PlaneGeometry(len, 0.9); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * len / 28.8); return g; };
       for (const [len, x, z, ry] of [[62, 26, -5.2, 0], [62, 94, -5.2, 0], [138, 60, 75.2, Math.PI], [80, -6, 35, Math.PI / 2], [80, 126, 35, -Math.PI / 2]]) {
         const m = mat4(x, 0.5, z, ry, -0.18);
-        M.add('led', ledGeo(len, x / 40), m);
-        box('metal', len, 0.95, 0.4, m.clone().multiply(mat4(0, 0, -0.22)), '#14171d');
+        M.add('led', ledGeo(len, x / 28.8), m);
+        box('metal', len, 0.94, 0.36, m.clone().multiply(mat4(0, 0, -0.26)), '#14171d');
       }
 
       // ---- pitch-side: TV cameras, a dolly track, dugouts with seats, benches; people come from the athlete model (bakePeople) ----
@@ -1569,7 +1569,7 @@
         ctx.fillStyle = '#c9ccd4'; ctx.fillRect(0, h - 12, w, 12);
       });
       vipTex.wrapS = THREE.RepeatWrapping;
-      this.ledMat = new THREE.MeshBasicMaterial({ map: this.adTex, color: new THREE.Color(1.3, 1.3, 1.3) });
+      this.ledMat = new THREE.MeshBasicMaterial({ map: this.adTex, color: new THREE.Color(1.1, 1.1, 1.1), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
       // LED life: a bright refresh band sweeping faster than the ads plus faint scanlines
       this.ledU = { value: 0 };
       this.ledMat.onBeforeCompile = (sh) => {
@@ -1578,7 +1578,7 @@
           .replace('#include <common>', '#include <common>\nuniform float uLedT;')
           .replace('#include <tonemapping_fragment>', [
             'float band = exp(-pow((fract(vUv.x - uLedT * 0.09) - 0.5) * 5.0, 2.0));',
-            'gl_FragColor.rgb *= 0.92 + 0.06 * step(0.5, fract(vUv.y * 36.0)) + 0.5 * band;',
+            'gl_FragColor.rgb *= 0.95 + 0.18 * band;',
             '#include <tonemapping_fragment>',
           ].join('\n'));
       };
@@ -2117,15 +2117,15 @@
             ctx.save(); ctx.translate(cx, cy); ctx.rotate(-36 * DEG);
             ctx.beginPath(); ctx.ellipse(0, 0, r * 1.35, r * 0.8, 0, 0, Math.PI * 2); ctx.fillStyle = fg; ctx.fill();
             ctx.restore();
-            ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = bg; ctx.font = `900 ${Math.round(h * 0.62)}px ${BR}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('7', 2, 4); ctx.restore();
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(-36 * DEG); ctx.strokeStyle = bg; ctx.lineWidth = h * 0.05; ctx.beginPath(); ctx.ellipse(0, -r * 0.05, r * 1.1, r * 0.42, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); ctx.restore(); // seam (new ball mark)
             tx = x0 + seg * 0.6;
           }
           ctx.fillStyle = fg; ctx.font = `900 ${Math.round(h * 0.46)}px ${BR}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.save(); ctx.translate(tx, h / 2 + 3); ctx.transform(1, 0, -0.14, 1, 0, 0); ctx.fillText(t, 0, 0, seg * (kind ? 0.62 : 0.86)); ctx.restore();
         });
       };
-      if (!this.adTex) { this.adTex = canvasTex(2048, 128, draw); this.adTex.wrapS = THREE.RepeatWrapping; this.adTex.anisotropy = this.maxAniso; }
-      else { const ctx = this.adTex.image.getContext('2d'); draw(ctx, 2048, 128); this.adTex.needsUpdate = true; }
+      if (!this.adTex) { this.adTex = canvasTex(4096, 128, draw); this.adTex.wrapS = THREE.RepeatWrapping; this.adTex.anisotropy = this.maxAniso; }
+      else { const ctx = this.adTex.image.getContext('2d'); draw(ctx, 4096, 128); this.adTex.needsUpdate = true; }
     }
 
     // try celebration on the boards: the scoring team's colours flashing
@@ -2134,18 +2134,18 @@
       if (this.tryAdKey === key) return;
       this.tryAdKey = key;
       const draw = (ctx, w, h) => {
-        const seg = w / 4;
-        for (let i = 0; i < 4; i++) {
+        const seg = w / 8;
+        for (let i = 0; i < 8; i++) {
           ctx.fillStyle = i % 2 ? kit.main : kit.stripe; ctx.fillRect(i * seg, 0, seg, h);
           ctx.fillStyle = i % 2 ? (luminance(kit.main) > 0.62 ? '#10141f' : '#ffffff') : kit.main;
           ctx.font = `400 96px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(i % 2 ? TX('TRY!') : String(name).toUpperCase(), i * seg + seg / 2, h / 2 + 5, seg - 20);
         }
         ctx.fillStyle = 'rgba(0,0,0,0.22)';
-        for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h);
+        
       };
-      if (!this.tryAdTex) { this.tryAdTex = canvasTex(2048, 128, draw); this.tryAdTex.wrapS = THREE.RepeatWrapping; }
-      else { draw(this.tryAdTex.image.getContext('2d'), 2048, 128); this.tryAdTex.needsUpdate = true; }
+      if (!this.tryAdTex) { this.tryAdTex = canvasTex(4096, 128, draw); this.tryAdTex.wrapS = THREE.RepeatWrapping; this.tryAdTex.anisotropy = this.maxAniso; }
+      else { draw(this.tryAdTex.image.getContext('2d'), 4096, 128); this.tryAdTex.needsUpdate = true; }
     }
 
     drawScreen(g) {

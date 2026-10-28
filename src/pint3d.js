@@ -616,6 +616,7 @@
           const kind = f.shapes[(rnd() * f.shapes.length) | 0], s = 0.88 + rnd() * 0.22;
           for (let k = 0; k < run && x < x1; k++) {
             const w = (kind === 'squat' || kind === 'square' || kind === 'magnum' ? 0.11 : kind === 'flask' ? 0.08 : 0.09) * s;
+            if (y < 1 && x + w > -1.45 && x < -1.05) { x += w + 0.02; continue; } // leave room for the rugby ball on the back bar
             addBottle(kind, f, x + w / 2, y + 0.02, z + (rnd() - 0.5) * 0.05 + (k % 2) * 0.015, s, (seg4(kind) ? (rnd() - 0.5) * 0.3 : rnd() * 0.5 - 0.25));
             x += w + 0.012 + rnd() * 0.02;
           }

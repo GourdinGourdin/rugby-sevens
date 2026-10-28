@@ -1,3 +1,5 @@
+> **Owner decision 2026-10-28: PC/Mac only for now. Do NOT spend time on mobile/phone layouts, touch UI or phone LOD.**
+
 > **Baseline 2026-10-28:** `main` is the single reference version (Claude work up to 677a025 + 81 Mistral Vibe commits on 26–27/10, all tests passing).
 > Old branches were deleted; the unfinished athlete rework is kept as tag `archive/athletes-wip-2026-10-26`. Known visual issues seen at the baseline:
 > the tunnel walk-out shows a corner flag inside the tunnel and a player stuck in a crouch.

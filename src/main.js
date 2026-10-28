@@ -22,6 +22,9 @@
 
   // ---------- input ----------
   const down = new Set(), pressed = new Set();
+  // conversion strike: the game time of the meter on screen when the key went down (the engine judges that, not a later sub-step)
+  let convAt = null;
+  const markConv = () => { const cv = game && game.state === 'conversion' && game.conv; if (cv && cv.human && cv.phase === 'aim' && convAt == null) convAt = game.stateT; };
   const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyL', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'ShiftLeft', 'ShiftRight', 'Enter'];
   addEventListener('keydown', (e) => {
     audio.init();
@@ -29,7 +32,7 @@
     if (e.code === 'KeyM' && !e.repeat) toggleMute();
     if (mode !== 'game') return;
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
-    if (!e.repeat) pressed.add(e.code);
+    if (!e.repeat) { pressed.add(e.code); if ((e.code === 'Space' || e.code === 'Enter') && !replaying) markConv(); }
     down.add(e.code);
     if (walkout && !e.repeat) { skipWalkout(); pressed.clear(); return; }
     if (intro && (e.code === 'Space' || e.code === 'Enter') && !e.repeat) { closeIntro(); pressed.clear(); return; }
@@ -37,7 +40,7 @@
     if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) togglePause();
   });
   addEventListener('keyup', (e) => down.delete(e.code));
-  canvas.addEventListener('pointerdown', () => { audio.init(); if (walkout) { skipWalkout(); return; } if (replaying) { stopReplay(); return; } if (mode === 'game') pressed.add('Enter'); });
+  canvas.addEventListener('pointerdown', () => { audio.init(); if (walkout) { skipWalkout(); return; } if (replaying) { stopReplay(); return; } if (mode === 'game') { pressed.add('Enter'); markConv(); } });
   addEventListener('blur', () => down.clear());
   addEventListener('resize', () => renderer.resize());
 
@@ -59,7 +62,7 @@
     stick.addEventListener('touchend', () => { touch.mx = touch.my = 0; knob.style.transform = ''; });
     for (const btn of document.querySelectorAll('#touch button')) {
       const code = btn.dataset.k;
-      btn.addEventListener('touchstart', (e) => { e.preventDefault(); audio.init(); pressed.add(code); down.add(code); btn.classList.add('on'); }, { passive: false });
+      btn.addEventListener('touchstart', (e) => { e.preventDefault(); audio.init(); pressed.add(code); if (code === 'Space') markConv(); down.add(code); btn.classList.add('on'); }, { passive: false });
       btn.addEventListener('touchend', (e) => { e.preventDefault(); down.delete(code); btn.classList.remove('on'); }, { passive: false });
     }
   }
@@ -78,6 +81,7 @@
       kickHeld: k('KeyL'), dive: p('KeyL'), sidestep: p('KeyE'), fend: p('KeyF'), grubber: p('KeyG'), dropHeld: k('KeyH'),
       confirm: p('Space') || p('Enter'),
     };
+    if (!game || game.state !== 'conversion') convAt = null;
     // gamepad: left stick, A pass/switch, LB/RB directional pass, X kick/dive, B sidestep, RT sprint, LT drop goal (hold), Start pause
     // (lineouts: LB front · A middle · RB back)
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -90,7 +94,7 @@
       if (b(14)) inp.mx = -1; if (b(15)) inp.mx = 1; if (b(12)) inp.my = -1; if (b(13)) inp.my = 1;
       inp.sprint = inp.sprint || b(7);
       if (b(6)) inp.dropHeld = true;
-      if (bp(0)) { inp.passSmart = inp.switch = inp.confirm = true; }
+      if (bp(0)) { inp.passSmart = inp.switch = inp.confirm = true; markConv(); }
       if (bp(4)) inp.passUp = true;
       if (bp(5)) inp.passDown = true;
       if (b(2)) inp.kickHeld = true;
@@ -103,6 +107,7 @@
       if (walkout && gp.buttons.some((x, i) => x.pressed && !padPrev[i])) skipWalkout();
       padPrev = gp.buttons.map((x) => x.pressed);
     }
+    if (inp.confirm && convAt != null) inp.convAt = convAt;
     // rotated portrait camera: stick up = attack direction, stick right = across the pitch
     if (renderer.rotated) { const a = renderer.rotated, sx = inp.mx, sy = inp.my; inp.mx = -sy * a; inp.my = sx * a; }
     renderer.aimY = inp.my;
@@ -463,7 +468,7 @@
 
   UI.init({ audio, startMatch, startPint, renderer, toMenu });
   // set-piece / drop-goal HUD (lineout call and read, drop-goal power bar): its buttons press keys like the touch pad
-  if (R.SetHUD) R.SetHUD.init({ press: (code) => { audio.init(); if (mode === 'game') pressed.add(code); } });
+  if (R.SetHUD) R.SetHUD.init({ press: (code) => { audio.init(); if (mode === 'game') { pressed.add(code); if (code === 'Space') markConv(); } } });
   const setHud = () => { if (R.SetHUD) R.SetHUD.update(game, { hidden: mode !== 'game' || paused || !!replaying || intro, pad: renderer.padMode, touch: renderer.touchUI, rotated: !!renderer.rotated }); };
 
   // gamepad rumble, where the browser supports it
@@ -534,7 +539,7 @@
     get game() { return game; }, renderer, audio,
     step(sec, inp = {}) {
       if (walkout) { renderer.draw(game, sec, {}); return; }
-      if (replaying) { replaying.t += sec * replayRate(replaying); if (replaying.t >= replaying.clip.t1) stopReplay(); else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), sec, {}); return; } }
+      if (replaying) { replaying.t += sec * replayRate(replaying); if (replaying.t >= replaying.clip.t1) stopReplay(); else { renderer.replayCam.left = (replaying.clip.t1 - replaying.t) / replayRate(replaying); renderer.draw(replay.proxy(game, replaying.clip, replaying.t), sec, {}); return; } }
       const n = Math.round(sec / STEP);
       for (let i = 0; i < n; i++) { game.update(STEP, i === 0 ? inp : Object.assign({}, inp, ONE_SHOT_OFF)); if (practice) R.Practice.tick(game, STEP); if (i % 2 === 0 && !game.autopilot) replay.record(game); }
       handleEvents();
@@ -559,7 +564,7 @@
       readInput(); pressed.clear();
       replaying.t += dt * replayRate(replaying);
       if (replaying.t >= replaying.clip.t1) stopReplay();
-      else { renderer.draw(replay.proxy(game, replaying.clip, replaying.t), dt, {}); requestAnimationFrame(frame); return; }
+      else { renderer.replayCam.left = (replaying.clip.t1 - replaying.t) / replayRate(replaying); renderer.draw(replay.proxy(game, replaying.clip, replaying.t), dt, {}); requestAnimationFrame(frame); return; }
     }
     if (mode !== 'pint') {
       const inp = mode === 'game' ? readInput() : {};
@@ -576,7 +581,7 @@
           acc -= STEP;
         }
         // one-shot presses survive frames that ran no sub-step (high refresh rates)
-        if (!first) pressed.clear();
+        if (!first) { pressed.clear(); convAt = null; }
         handleEvents();
         if (mode === 'game' && !game.autopilot) {
           replay.record(game);

@@ -18,6 +18,8 @@
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
   // balance knobs (tuned with tests/sim.js and tests/human.js)
   const TUNE = {
+    convGrace: 0.06,   // conversion meter: s of game time back from the key press that still count (display latency)
+    convFlight: 1.25,  // conversion: s from the boot to 4 m past the posts
     mateTackle: 0.75, humanTackle: 0.88, lineStep: 1.5, breakSprint: 0.04,
     contact: 0.5,      // seconds a tackle takes from first contact to the ground (leg drive, offload window)
     offloadWin: 0.32,  // the first part of the contact where the arms are still free
@@ -2376,33 +2378,62 @@
       const cv = this.conv, b = this.ball;
       this.idleTargets(0);
       this.moveAll(dt, {}, true);
+      const d = this.dir(cv.team);
       if (cv.phase === 'aim') {
         cv.marker = Math.sin(this.stateT * 2.7);
         const go = cv.human ? (inp.confirm && this.stateT > 0.4) || this.stateT > 9 : this.stateT > 1.6;
         if (go) {
-          if (cv.human) cv.result = Math.abs(cv.marker) < cv.zone;
-          else {
+          let m = cv.marker;
+          if (cv.human) {
+            // judge the meter the player was looking at when the key went down (inp.convAt = the stateT on screen at the
+            // key event, sampled by main.js), with a short grace window back from it: the best marker inside it counts
+            const at = inp.confirm && inp.convAt != null && inp.convAt <= this.stateT + 1e-6 && inp.convAt > this.stateT - 0.5 ? inp.convAt : this.stateT;
+            m = Math.sin(at * 2.7);
+            for (let i = 1; i <= 8; i++) { const mi = Math.sin((at - TUNE.convGrace * i / 8) * 2.7); if (Math.abs(mi) < Math.abs(m)) m = mi; }
+            cv.marker = m;
+            cv.aimGood = Math.abs(m) < cv.zone;
+          } else {
             const base = cv.team === 1 ? this.diff.conv : 0.7;
-            cv.result = this.rand() < Math.min(0.97, base * (0.5 + (cv.zone / 0.3) * 0.5));
+            cv.aimGood = this.rand() < Math.min(0.97, base * (0.5 + (cv.zone / 0.3) * 0.5));
           }
+          // the flight is aimed from the intended outcome; the result itself is read where the ball crosses the try-line plane
+          const miss = cv.aimGood ? 0 : (cv.human ? Math.sign(m) || 1 : this.rand() < 0.5 ? -1 : 1) * (3.6 + this.rand() * 3);
+          cv.gy = 35 + (cv.aimGood ? (this.rand() - 0.5) * 2 : miss);
+          // off the boot, just in front of the kicker (not from the mark he stands behind)
+          const k = cv.kicker;
+          if (k) { cv.sx = k.x + d * 0.55; cv.sy = k.y; }
+          // a straight line through the aim point on the plane, carried on 4 m beyond it
+          const L = Math.max(1, Math.abs(cv.gx - cv.sx));
+          cv.ex = cv.sx + (cv.gx - cv.sx) * (L + 4) / L;
+          cv.ey = cv.sy + (cv.gy - cv.sy) * (L + 4) / L;
+          cv.result = null; cv.cross = null;
           cv.phase = 'flight';
-          cv.ft = 0;
-          const miss = cv.result ? 0 : (cv.human ? Math.sign(cv.marker) || 1 : this.rand() < 0.5 ? -1 : 1) * (3.6 + this.rand() * 3);
-          cv.gy = 35 + (cv.result ? (this.rand() - 0.5) * 2 : miss);
+          cv.ft = 0; cv.kt = 0;
           b.state = 'anim';
+          b.x = cv.sx; b.y = cv.sy; b.z = 0.3;
           this.ev('kick', { x: cv.x, y: cv.y, team: cv.team, kind: 'conversion', name: cv.kicker && cv.kicker.name });
         }
       } else if (cv.phase === 'flight') {
-        cv.ft += dt;
-        const T = 1.25, u = Math.min(1, cv.ft / T);
-        const d = this.dir(cv.team);
-        b.x = cv.sx + (cv.gx + d * 4 - cv.sx) * u;
-        b.y = cv.sy + (cv.gy - cv.sy) * u;
+        cv.ft += dt; cv.kt += dt;
+        const T = TUNE.convFlight, u = Math.min(1, cv.ft / T);
+        const px = b.x, py = b.y, pz = b.z;
+        b.x = cv.sx + (cv.ex - cv.sx) * u;
+        b.y = cv.sy + (cv.ey - cv.sy) * u;
         b.z = 0.3 + u * 4.2 + Math.sin(u * Math.PI) * 6;
         b.spin += dt * 14;
+        // resolved at the plane, like drop goals: between the posts (5.6 m) and over the bar (3 m)
+        if (cv.result == null && (b.x - cv.gx) * d >= 0) {
+          const f = Math.abs(px - b.x) > 1e-6 ? (cv.gx - px) / (b.x - px) : 1;
+          const cy = py + (b.y - py) * f, cz = pz + (b.z - pz) * f;
+          cv.result = Math.abs(cy - 35) < 2.8 && cz > 3;
+          cv.cross = { y: cy, z: cz };
+        }
         if (u >= 1) {
           cv.phase = 'done';
           cv.ft = 0;
+          if (cv.result == null) cv.result = false;
+          // it carries on falling from the flight's end velocity (no stop in mid-air)
+          b.vx = (cv.ex - cv.sx) / T; b.vy = (cv.ey - cv.sy) / T; b.vz = (4.2 - 6 * Math.PI) / T;
           if (cv.result) {
             this.teams[cv.team].score += 2;
             this.ev('popup', { text: 'CONVERSION GOOD!', team: cv.team });
@@ -2413,8 +2444,13 @@
           }
         }
       } else if (cv.phase === 'done') {
-        cv.ft += dt;
-        b.z = Math.max(0, b.z - dt * 6);
+        cv.ft += dt; cv.kt += dt;
+        if (b.z > 0 || b.vz > 0) {
+          b.x += b.vx * dt; b.y += b.vy * dt;
+          b.vz -= 9.8 * dt; b.z += b.vz * dt;
+          b.spin += dt * 10;
+          if (b.z <= 0) { b.z = 0; b.vz = Math.abs(b.vz) > 2 ? -b.vz * 0.35 : 0; b.vx *= 0.5; b.vy *= 0.5; }
+        }
         if (cv.ft > 1.4) this.afterConversion();
       }
     }

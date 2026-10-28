@@ -482,6 +482,7 @@
       this._v = new THREE.Vector3();
       this._v2 = new THREE.Vector3();
       this._v3 = new THREE.Vector3();
+      this._v3b = new THREE.Vector3();
       this.snap = true;
       this.fontGen = 0;
       this.rimU = { value: new THREE.Color(0.25, 0.25, 0.28) };
@@ -3753,6 +3754,169 @@
     }
 
     // ================= per-frame updates =================
+    // ---------- replay camera ----------
+    // Every shot frames the action: the ball, whoever carries it (or the pass receiver while it is in the air) and, in a try
+    // replay, the scorer once he is near the ball. The framing centre follows a critically damped spring, the FOV is solved
+    // each frame so all those points sit inside the central 60 % of the picture, and a shot that cannot do that (too close,
+    // subject behind the lens, camera outside the bowl) hard-cuts to a safe broadcast follow cam. Cuts are clean (snap).
+    replayPoints(g) {
+      const b = g.ball, base = g.__base || g, pts = this._rpPts || (this._rpPts = []);
+      pts.length = 0;
+      const add = (x, h, y) => pts.push({ x, y: h, z: y }); // three.js axes: field x, height, field y
+      const lead = b.carrier || null;
+      add(b.x, clamp(b.z || 0, 0.3, 30), b.y);
+      if (lead) add(lead.x, 1.0, lead.y);
+      else if (b.target && b.state === 'air') add(b.target.x, 1.0, b.target.y);
+      let sc = null;
+      if ((base.state === 'try' || base.state === 'conversion') && base.tryInfo && base.tryInfo.scorer) {
+        const i = base.players.indexOf(base.tryInfo.scorer);
+        sc = i >= 0 ? g.players[i] : null;
+      }
+      if (sc && sc !== lead && Math.hypot(sc.x - b.x, sc.y - b.y) < 24) add(sc.x, 1.0, sc.y);
+      let cx = 0, cy = 0, cz = 0;
+      for (const p of pts) { cx += p.x; cy += p.y; cz += p.z; }
+      cx /= pts.length; cy /= pts.length; cz /= pts.length;
+      let spread = 0;
+      for (const p of pts) spread = Math.max(spread, Math.hypot(p.x - cx, p.z - cz));
+      return { pts, cx, cy: clamp(cy, 0.8, 4), cz, spread };
+    }
+
+    // the vertical tan(fov/2) that puts every point inside `frac` of the frame from camera `pos` looking at `look`;
+    // Infinity when a point is behind (or too close to) the lens
+    frameTan(pos, look, pts, frac) {
+      const f = this._rf || (this._rf = new THREE.Vector3()), r = this._rr || (this._rr = new THREE.Vector3()), u = this._ru || (this._ru = new THREE.Vector3());
+      f.copy(look).sub(pos).normalize();
+      r.set(-f.z, 0, f.x).normalize(); // f × up
+      u.crossVectors(r, f);
+      const asp = this.camera.aspect || 1.6;
+      let t = 0;
+      for (const p of pts) {
+        const dx = p.x - pos.x, dy = p.y - pos.y, dz = p.z - pos.z;
+        const zv = dx * f.x + dy * f.y + dz * f.z;
+        if (zv < 2) return Infinity;
+        const xv = dx * r.x + dy * r.y + dz * r.z, yv = dx * u.x + dy * u.y + dz * u.z;
+        t = Math.max(t, Math.abs(yv) / zv / frac, Math.abs(xv) / zv / frac / asp);
+      }
+      return t;
+    }
+
+    // true when the goal posts (padded uprights or the crossbar) stand between the lens and any of the points
+    postsBlock(pos, pts) {
+      for (const p of pts) {
+        const dx = p.x - pos.x, dy = p.y - pos.y, dz = p.z - pos.z, l2 = dx * dx + dz * dz;
+        for (const X of [10, 110]) {
+          for (const Z of [32.2, 37.8]) {
+            // closest approach of the sight line to the upright, in plan
+            const t = l2 > 1e-6 ? clamp(((X - pos.x) * dx + (Z - pos.z) * dz) / l2, 0, 1) : 0;
+            if (t <= 0.02 || t >= 0.98) continue;
+            const ex = pos.x + dx * t - X, ez = pos.z + dz * t - Z, y = pos.y + dy * t, d = Math.hypot(ex, ez);
+            if ((y < 2.3 && d < 0.75) || (y < 16 && d < 0.25)) return true;
+          }
+          // the crossbar: where the line crosses the goal plane
+          if (Math.abs(dx) > 1e-6) {
+            const t = (X - pos.x) / dx;
+            if (t > 0.02 && t < 0.98) {
+              const y = pos.y + dy * t, z = pos.z + dz * t;
+              if (Math.abs(y - 3) < 0.35 && z > 32 && z < 38) return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    // camera position for one replay shot around the damped centre C; null when the shot can't be placed
+    replayShotPos(kind, C, spread, ad, sd, out) {
+      if (kind === 'side') {
+        // low touchline tracking, a little behind the runner
+        const dist = clamp(15 + spread * 1.1, 15, 32);
+        let z = C.z + sd * dist;
+        if (z > 75.5 || z < -5) z = C.z - sd * dist;
+        if (z > 75.5 || z < -5) return null;
+        return out.set(clamp(C.x - ad * dist * 0.3, -8, 128), 2.6, z);
+      }
+      if (kind === 'end') {
+        // end-on from behind the dead-ball line: the runner coming at the lens
+        const x = (ad > 0 ? 110 : 10) + ad * 11;
+        if (Math.abs(x - C.x) < 10) return null;
+        return out.set(x, 1.9, clamp(lerp(C.z, 35, 0.35) + sd * 3, 4, 66)); // under the bar
+      }
+      if (kind === 'high') {
+        // spider-cam up behind the play
+        return out.set(clamp(C.x - ad * (9 + spread * 0.5), -8, 128), 10 + spread * 0.25, clamp(C.z + sd * 3, -4, 74));
+      }
+      // 'wide': safe broadcast follow cam from above the near stand
+      const L = 24 + spread * 1.4;
+      return out.set(C.x - ad * 2, C.y + L * 0.47, C.z + L * 0.88);
+    }
+
+    replayCamera(g, dt, pos, look) {
+      const rc = this.replayCam, base = g.__base || g;
+      const ti = base.tryInfo && (base.state === 'try' || base.state === 'conversion') ? base.tryInfo : null;
+      const b = g.ball, own = b.carrier ? b.carrier.team : b.lastTeam != null ? b.lastTeam : ti ? ti.team : 0;
+      const ad = ti ? g.dir(ti.team) : g.dir(own) || 1, sd = rc.side || 1;
+      const S = this.replayPoints(g);
+      const SHOTS = ['side', 'end', 'high'];
+      const MAXT = Math.tan(34 * DEG), MINF = 2.6; // widest lens; tightest framing (half-height in metres at the subject)
+      let cut = false;
+      if (rc.age == null) { rc.age = 0; rc.shotT = 0; rc.i = 0; rc.kind = null; }
+      else { rc.age += dt; rc.shotT += dt; }
+      // the subject's velocity (smoothed) feeds the spring forward, so a fast break isn't trailed by the lens
+      const jump = !rc.C || Math.hypot(S.cx - rc.raw.x, S.cz - rc.raw.z) > 6; // the clip starting / a new clip
+      if (!jump && dt > 0) {
+        const k = 1 - Math.exp(-dt * 5);
+        rc.vel.x += ((S.cx - rc.raw.x) / dt - rc.vel.x) * k;
+        rc.vel.z += ((S.cz - rc.raw.z) / dt - rc.vel.z) * k;
+      }
+      rc.raw = { x: S.cx, z: S.cz };
+      // a new angle every ~2.4 s, never in the last second of the clip
+      if (jump || rc.force || rc.kind == null || (rc.shotT > 2.4 && !(rc.left != null && rc.left < 1.0))) {
+        if (rc.kind != null && !jump) rc.i++;
+        rc.kind = null; rc.shotT = 0; rc.force = false; cut = true;
+      }
+      if (cut) {
+        if (jump) rc.vel = { x: 0, z: 0 };
+        rc.C = { x: S.cx, y: S.cy, z: S.cz }; rc.V = { x: 0, y: 0, z: 0 }; rc.spread = S.spread; rc.tan = 0; rc.bad = 0;
+        // first shot from the cycle that can frame the subject right now, else the safe follow cam
+        for (let k = 0; k < SHOTS.length && rc.kind == null; k++) {
+          const kind = SHOTS[(rc.i + k) % SHOTS.length];
+          const p = this.replayShotPos(kind, rc.C, rc.spread, ad, sd, this._v3);
+          if (p && this.frameTan(p, this._v3b.set(rc.C.x, rc.C.y, rc.C.z), S.pts, 0.6) < MAXT && !this.postsBlock(p, S.pts)) rc.kind = kind;
+        }
+        if (rc.kind == null) rc.kind = 'wide';
+        this.snap = true;
+      } else if (dt > 0) {
+        // critically damped follow of the framing centre (no jerks on passes), spread eased
+        const om = 5, e = Math.exp(-om * dt), sp = Math.hypot(rc.vel.x, rc.vel.z), vk = sp > 12 ? 12 / sp : 1;
+        for (const k of ['x', 'y', 'z']) {
+          const t = k === 'x' ? S.cx + rc.vel.x * vk * 2 / om : k === 'y' ? S.cy : S.cz + rc.vel.z * vk * 2 / om;
+          const x0 = rc.C[k] - t, v0 = rc.V[k];
+          rc.C[k] = t + (x0 + (v0 + om * x0) * dt) * e;
+          rc.V[k] = (v0 - om * (v0 + om * x0) * dt) * e;
+        }
+        rc.spread += (S.spread - rc.spread) * (1 - Math.exp(-dt * 2));
+      }
+      look.set(rc.C.x, rc.C.y, rc.C.z);
+      let p = this.replayShotPos(rc.kind, rc.C, rc.spread, ad, sd, pos);
+      let need = p ? this.frameTan(pos, look, S.pts, 0.6) : Infinity;
+      // validation: a shot that loses the subject (out of frame, or the posts in the way) for more than a beat
+      // cuts to the safe follow cam
+      if (need >= MAXT || (p && rc.kind !== 'wide' && this.postsBlock(pos, S.pts))) rc.bad += dt; else rc.bad = 0;
+      // (the next angle that can frame it takes over at once, else the follow cam: one clean cut, no flicker)
+      if (rc.kind !== 'wide' && rc.bad > 0.1) { rc.force = true; return this.replayCamera(g, 0, pos, look); }
+      if (!p) {
+        rc.kind = 'wide'; rc.bad = 0; rc.tan = 0; this.snap = true;
+        p = this.replayShotPos('wide', rc.C, rc.spread, ad, sd, pos);
+        need = this.frameTan(pos, look, S.pts, 0.6);
+      }
+      const dist = pos.distanceTo(look);
+      need = Math.min(Math.max(need, MINF / dist), MAXT);
+      // widen at once (nothing leaves the frame), tighten gently
+      rc.tan = !rc.tan || need > rc.tan || this.snap ? need : rc.tan + (need - rc.tan) * (1 - Math.exp(-dt * 1.5));
+      rc.shot = rc.kind;
+      return 2 * Math.atan(rc.tan) / DEG;
+    }
+
     updateCamera(g, dt) {
       const b = g.ball;
       let tx = b.x, ty = b.y;
@@ -3798,25 +3962,11 @@
       }
       const live = !this.menuMode && !this.replayCam && !g.autopilot;
       this.cine = false;
+      let direct = false; // the shot is already smooth (springs / analytic paths): no extra position lag
       if (this.replayCam) {
-        // replay: three cameras cut every couple of seconds: low touchline tracking, end-on telephoto, high spider-cam
-        const rc = this.replayCam, ad = g.tryInfo ? g.dir(g.tryInfo.team) : 1, sd = rc.side || 1;
-        if (rc.t0 == null) rc.t0 = this.time;
-        const cut = Math.floor((this.time - rc.t0) / 2.4) % 3;
-        if (cut !== rc.cut) { if (rc.cut != null) this.snap = true; rc.cut = cut; }
-        if (cut === 0) {
-          const a = Math.sin(this.time * 0.35) * 0.4 + sd * 0.5;
-          look.set(this.cam.x, 0.9, this.cam.y);
-          pos.set(this.cam.x + Math.sin(a) * D * 0.8 - ad * 3, Math.sin(el) * D * 0.6, this.cam.y + Math.cos(a) * D * 0.8);
-        } else if (cut === 1) {
-          const line = ad > 0 ? 126 : -6;
-          look.set(this.cam.x, 1.1, this.cam.y);
-          pos.set(line, 5.5, this.cam.y * 0.6 + 35 * 0.4 + sd * 6);
-          fovK = clamp(Math.abs(line - this.cam.x) / 95, 0.28, 0.7);
-        } else {
-          look.set(this.cam.x + ad * 2, 0.4, this.cam.y);
-          pos.set(this.cam.x - ad * 7, 13, this.cam.y + sd * 5);
-        }
+        // replay: low touchline tracking, end-on from behind the dead-ball line, high spider-cam; every shot validated
+        fovK = this.replayCamera(g, dt, pos, look) / this.baseFov;
+        direct = true;
       } else if (live && g.state === 'kickoff' && g.stateT < 1.5) {
         // kick-off: low behind the kicker, the whole field waiting downfield
         const dk = g.dir(g.kickoffTeam);
@@ -3831,38 +3981,42 @@
         look.set(sc.x, 1.0, sc.y);
         pos.set(sc.x + Math.cos(a) * 10 - g.dir(sc.team) * 4, 2.8, sc.y + Math.sin(a) * 6 + 7);
       }
-      // conversion: low camera behind the kicker, looking at the posts
+      // conversion: one continuous move. Low behind the kicker while he lines it up; from the strike the camera rises and
+      // tracks forward towards the posts (an analytic path in the time since the kick), the look locking onto the ball as it
+      // goes, and it simply settles there as the ball drops behind the posts: no cut, no lag, no jump.
       if (g.state === 'conversion' && g.conv && !this.menuMode) {
-        const cv = g.conv, d = g.dir(cv.team);
+        const cv = g.conv, d = g.dir(cv.team), bl = g.ball;
+        if (this.convKey !== cv) { this.convKey = cv; this.snap = true; }
         const side = clamp((cv.y - 35) * 0.25, -6, 6);
-        pos.set(cv.x - d * 8.5, 2.5, cv.y + side * 0.4 + 1.2);
-        look.set(cv.gx, 5.2, 35 + (cv.y - 35) * 0.1);
-        if (cv.phase === 'flight') {
-          // rise with the ball and follow it to the posts
-          const u = clamp(cv.ft / 1.25, 0, 1);
-          pos.y = 2.5 + u * 3.5;
-          look.set(lerp(look.x, g.ball.x, 0.55), lerp(5.2, g.ball.z, 0.55), lerp(look.z, g.ball.y, 0.55));
-        } else if (cv.phase === 'done') {
-          // reverse angle from behind the posts: the kicker's reaction
-          if (!this.convRev) { this.convRev = true; this.snap = true; }
-          pos.set(cv.gx + d * 16, 4.2, 35 + (cv.y > 35 ? -5 : 5));
-          look.set(cv.x, 1.6, cv.y);
+        const p0x = cv.x - d * 8.5, p0y = 2.5, p0z = cv.y + side * 0.4 + 1.2;
+        const l0x = cv.gx, l0y = 5.2, l0z = 35 + (cv.y - 35) * 0.1;
+        pos.set(p0x, p0y, p0z); look.set(l0x, l0y, l0z);
+        let fov = 48;
+        if (cv.phase !== 'aim') {
+          const tau = cv.kt != null ? cv.kt : cv.ft;
+          const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+          const e = sm(tau / 1.9);
+          const p1x = cv.gx - d * 12, p1y = 7, p1z = lerp(cv.y, 35, 0.75) + (cv.y > 35 ? 3 : -3);
+          pos.set(lerp(p0x, p1x, e), lerp(p0y, p1y, e), lerp(p0z, p1z, e));
+          const w = sm(tau / 0.35) * 0.75;
+          look.set(lerp(l0x, bl.x, w), lerp(l0y, Math.max(bl.z, 1), w), lerp(l0z, bl.y, w));
+          fov = lerp(48, 40, e);
         }
-        if (cv.phase !== 'done') this.convRev = false;
-        fovK = clamp((cv.phase === 'done' ? 34 : 48) / this.baseFov, 0.5, 2.2);
-      }
+        fovK = clamp(fov / this.baseFov, 0.5, 2.2);
+        direct = true;
+      } else this.convKey = null;
       // debug: free camera {pos:[x,y,z], look:[x,y,z], fov} in three.js coordinates
       if (this.debugCam) { pos.set(...this.debugCam.pos); look.set(...this.debugCam.look); fovK = (this.debugCam.fov || this.baseFov) / this.baseFov; this.snap = true; }
       // low cameras never end up inside the near stand; the high gantry sits under its roof, which it doesn't draw (layer 3)
       if (!this.debugCam && !this.rotated && pos.y < 8) pos.z = Math.min(pos.z, 75.5);
       // a touch of operator drift so the shot never feels locked off
-      const t = this.time, drift = this.debugCam ? 0 : this.menuMode ? 0.5 : 0.18;
+      const t = this.time, drift = this.debugCam || this.replayCam ? 0 : this.menuMode ? 0.5 : 0.18;
       pos.x += (Math.sin(t * 0.37) + Math.sin(t * 0.91 + 1.3) * 0.4) * drift;
       pos.y += Math.sin(t * 0.53 + 2.1) * drift * 0.6;
       look.x += Math.sin(t * 0.29 + 0.7) * drift * 0.5;
-      this.fovK = lerp(this.fovK || 1, fovK, this.snap ? 1 : 1 - Math.exp(-dt * 3));
+      this.fovK = direct ? fovK : lerp(this.fovK || 1, fovK, this.snap ? 1 : 1 - Math.exp(-dt * 3));
       if (Math.abs(this.camera.fov - this.baseFov * this.fovK) > 0.01) { this.camera.fov = this.baseFov * this.fovK; this.camera.updateProjectionMatrix(); }
-      const kk = this.snap ? 1 : 1 - Math.exp(-dt * (g.state === 'conversion' ? 3 : 6));
+      const kk = this.snap || direct ? 1 : 1 - Math.exp(-dt * 6);
       this.camPos.lerp(pos, kk); this.camLook.lerp(look, kk);
       this.snap = false;
       const c = this.camera;

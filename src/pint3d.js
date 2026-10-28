@@ -732,7 +732,7 @@
       mx.fillStyle = '#fff'; mx.font = `400 40px ${DISPLAY}`; mx.textAlign = 'center'; mx.textBaseline = 'middle'; mx.fillText('XV', 64, 66);
       const matM = new THREE.MeshStandardMaterial({ map: tex(mc), roughness: 0.9, transparent: true });
       for (const s of [-1, 1]) {
-        const mt = new THREE.Mesh(new THREE.CircleGeometry(0.055, 32), matM); mt.rotation.x = -Math.PI / 2; mt.rotation.z = s; mt.position.set(s * 0.17, this.tableY + 0.002, 0.12); mt.receiveShadow = true; g.add(mt);
+        const mt = new THREE.Mesh(new THREE.CircleGeometry(0.055, 32), matM); mt.rotation.x = -Math.PI / 2; mt.rotation.z = s; mt.position.set(s * 0.2, this.tableY + 0.002, -0.1); mt.receiveShadow = true; g.add(mt);
       }
       this.barrel = g;
     }
@@ -1446,7 +1446,174 @@
     }
   }
 
-  // the realistic mocap athlete as a drinker (src/athlete3d.js): idle mocap + IK arms, spine and head on top, expressions by morphs
+  // ------------------------------------------------------------------ athlete hands + arms (the duel drinkers and the bar regulars)
+  // The athlete has no finger bones (src/data/athlete.js skins the fingers to the hand), so grips are a vertex bend in the
+  // skinning shader: past the knuckle line the finger vertices are wrapped onto an arc of radius 1/k towards the palm and
+  // the thumb swings into opposition. Rest hand frame, measured from the mesh: +y runs down the fingers, the palm faces +x
+  // on the left hand and -x on the right, the thumb points +z, the knuckles sit 11.8 cm from the wrist.
+  let HAND_M = null;
+  function handFrames() {
+    if (HAND_M) return HAND_M;
+    const D = Rugby.ATHLETE, W = [];
+    D.bones.forEach((b, i) => {
+      const [t, q, s] = D.rest[i];
+      const L = new THREE.Matrix4().compose(new THREE.Vector3().fromArray(t), new THREE.Quaternion().fromArray(q), new THREE.Vector3().fromArray(s));
+      W[i] = D.parent[i] >= 0 ? W[D.parent[i]].clone().multiply(L) : L;
+    });
+    const iL = D.bones.indexOf('hand_L'), iR = D.bones.indexOf('hand_R');
+    return (HAND_M = { idx: [iL, iR], m: [W[iL], W[iR]], mi: [W[iL].clone().invert(), W[iR].clone().invert()] });
+  }
+  const CURL_GLSL = (iL, iR) => [
+    'uniform vec2 uCurl; uniform mat4 uHandM[2]; uniform mat4 uHandMI[2];',
+    'void curlHand(inout vec3 p, inout vec3 n) {',
+    '#ifdef USE_SKINNING',
+    `  float wl = dot(vec4(equal(skinIndex, vec4(${iL}.0))), skinWeight), wr = dot(vec4(equal(skinIndex, vec4(${iR}.0))), skinWeight);`,
+    '  if (max(wl, wr) < 0.5) return;',
+    '  bool left = wl > wr; float k = left ? uCurl.x : uCurl.y;',
+    '  if (k < 0.05) return;',
+    '  float ps = left ? 1.0 : -1.0;',
+    '  mat4 MI = left ? uHandMI[0] : uHandMI[1]; mat4 M = left ? uHandM[0] : uHandM[1];',
+    '  vec3 q = (MI * vec4(p, 1.0)).xyz, qn = mat3(MI) * n;',
+    '  float nn = ps * q.x, nnN = ps * qn.x;',  // depth towards the palm
+    // the thumb (beside the index, short of the knuckles) swings across the palm about its root
+    '  float th = smoothstep(0.046, 0.064, q.z) * (1.0 - smoothstep(0.122, 0.14, q.y)) * smoothstep(0.04, 0.06, q.y);',
+    '  float ph = th * clamp(k * 0.045, 0.0, 0.95), cp = cos(ph), sp = sin(ph);',
+    '  float dz = q.z - 0.04;',
+    '  q.z = 0.04 + dz * cp - nn * sp; nn = dz * sp + nn * cp;',
+    '  float dzN = qn.z; qn.z = dzN * cp - nnN * sp; nnN = dzN * sp + nnN * cp;',
+    // the four fingers bend round an arc from the knuckle line
+    '  float a = q.y - 0.118, ke = k * (1.0 - th);',
+    '  if (a > 0.0 && ke > 0.05) {',
+    '    float t = ke * a, s = sin(t), c = cos(t);',
+    '    float a2 = s / ke - nn * s; nn = (1.0 - c) / ke + nn * c; q.y = 0.118 + a2;',
+    '    float ny = qn.y; qn.y = ny * c - nnN * s; nnN = ny * s + nnN * c;',
+    '  }',
+    '  q.x = ps * nn; qn.x = ps * nnN;',
+    '  p = (M * vec4(q, 1.0)).xyz; n = normalize(mat3(M) * qn);',
+    '#endif',
+    '}',
+  ].join('\n');
+  // finger curl per hand on a rig's own material: rig.U.uCurl = (left, right) curvature in 1/m
+  // (0 flat, ~8 relaxed, ~13 round a pint, ~30 a fist)
+  function curlHands(rig) {
+    if (rig.U.uCurl) return;
+    const H = handFrames(), m = rig.mat, U = rig.U;
+    U.uCurl = { value: new THREE.Vector2(8, 8) };
+    U.uHandM = { value: H.m }; U.uHandMI = { value: H.mi };
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey;
+    m.onBeforeCompile = function (sh, r) {
+      prev.call(this, sh, r);
+      sh.uniforms.uCurl = U.uCurl; sh.uniforms.uHandM = U.uHandM; sh.uniforms.uHandMI = U.uHandMI;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\n' + CURL_GLSL(H.idx[0], H.idx[1]))
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 cuP = position; curlHand(cuP, objectNormal);')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = cuP;');
+    };
+    m.customProgramCacheKey = function () { return (key ? key.call(this) : 'athlete') + '-curl1'; };
+    m.needsUpdate = true;
+  }
+
+  // Two-bone arm IK on the athlete rig, with an explicit hand orientation:
+  //  - analytic solve in the live chest frame, elbow on the plane of a world-space pole hint (no flips);
+  //  - the hand is turned to a world palm normal + finger direction, its twist about the forearm split half/half
+  //    with the forearm (no candy-wrapper wrist), the remaining wrist swing clamped to what a wrist can do;
+  //  - everything blends over the animated arm by a weight, bone by bone (slerp), so going back to the clip never pops.
+  const IK_AX = { L: new THREE.Vector3(), R: new THREE.Vector3() };
+  class ArmIK {
+    constructor(rig) {
+      this.rig = rig;
+      const D = Rugby.ATHLETE, lv = (n) => D.rest[D.bones.indexOf(n)];
+      this.rest = {};
+      for (const k of ['L', 'R']) {
+        const r = this.rest[k] = { palm: k === 'L' ? 1 : -1 };
+        r.qSh = new THREE.Quaternion().fromArray(lv('shoulder_' + k)[1]);
+        r.qUp = new THREE.Quaternion().fromArray(lv('upper_arm_' + k)[1]);
+        r.qFo = new THREE.Quaternion().fromArray(lv('forearm_' + k)[1]);
+        r.qShI = r.qSh.clone().invert();
+        const tSh = new THREE.Vector3().fromArray(lv('shoulder_' + k)[0]), tUp = new THREE.Vector3().fromArray(lv('upper_arm_' + k)[0]);
+        const tFo = new THREE.Vector3().fromArray(lv('forearm_' + k)[0]), tHa = new THREE.Vector3().fromArray(lv('hand_' + k)[0]);
+        r.S = tUp.clone().applyQuaternion(r.qSh).add(tSh); // shoulder joint in the chest (spine_003) frame
+        r.upRest = tFo.clone().normalize().applyQuaternion(r.qUp);
+        r.foRest = tHa.clone().normalize().applyQuaternion(r.qFo);
+        r.L1 = tFo.length(); r.L2 = tHa.length();
+        r.reach = (r.L1 + r.L2) * 0.985; // never lock the elbow dead straight
+      }
+      this.V = Array.from({ length: 12 }, () => new THREE.Vector3());
+      this.Q = Array.from({ length: 8 }, () => new THREE.Quaternion());
+      this.M = new THREE.Matrix4();
+      this.save = ['shoulder_', 'upper_arm_', 'forearm_', 'hand_'].map(() => new THREE.Quaternion());
+    }
+    // world position of the shoulder joint
+    shoulder(k, out) { return out.copy(this.rest[k].S).applyMatrix4(this.rig.bone.spine_003.matrixWorld); }
+    reach(k) { return this.rest[k].reach * (this.rig.group.scale.x || 1); }
+    // T: world wrist target; hint: world direction the elbow points to; palmN / finger: world unit vectors (or null:
+    // keep the animated hand); w: blend over the animated arm 0..1
+    solve(k, T, hint, palmN, finger, w) {
+      if (w <= 0.001) return;
+      if (!isFinite(T.x + T.y + T.z) || !isFinite(hint.x + hint.y + hint.z)) return;
+      const r = this.rest[k], V = this.V, Q = this.Q, b = this.rig.bone;
+      const names = ['shoulder_' + k, 'upper_arm_' + k, 'forearm_' + k, 'hand_' + k];
+      for (let i = 0; i < 4; i++) this.save[i].copy(b[names[i]].quaternion);
+      const chest = b.spine_003;
+      chest.updateWorldMatrix(true, false);
+      const cq = chest.getWorldQuaternion(Q[0]), inv = Q[1].copy(cq).invert();
+      const sc = this.rig.group.scale.x || 1;
+      const cp = V[0].setFromMatrixPosition(chest.matrixWorld);
+      // into the chest frame, in rest units (the rig group carries the look's height scale)
+      const t = V[1].subVectors(T, cp).applyQuaternion(inv).multiplyScalar(1 / sc);
+      const h = V[2].copy(hint).applyQuaternion(inv);
+      const d = V[3].subVectors(t, r.S);
+      let L = d.length();
+      if (L < 1e-5) return;
+      if (L > r.reach) { d.multiplyScalar(r.reach / L); L = r.reach; t.copy(r.S).add(d); }
+      const fwd = V[4].copy(d).normalize();
+      const m = V[5].copy(h).addScaledVector(fwd, -h.dot(fwd));
+      if (m.lengthSq() < 1e-8) m.set(0, -1, 0).addScaledVector(fwd, fwd.y);
+      m.normalize();
+      const a = (L * L + r.L1 * r.L1 - r.L2 * r.L2) / (2 * L);
+      const E = V[6].copy(r.S).addScaledVector(fwd, a).addScaledVector(m, Math.sqrt(Math.max(1e-8, r.L1 * r.L1 - a * a)));
+      const qUp = Q[2].setFromUnitVectors(r.upRest, V[7].subVectors(E, r.S).normalize().applyQuaternion(r.qShI)).multiply(r.qUp);
+      const upW = Q[3].copy(r.qSh).multiply(qUp); // upper arm in the chest frame
+      const qFo = Q[4].setFromUnitVectors(r.foRest, V[8].subVectors(t, E).normalize().applyQuaternion(Q[5].copy(upW).invert())).multiply(r.qFo);
+      b[names[0]].quaternion.copy(r.qSh);
+      b[names[1]].quaternion.copy(qUp);
+      b[names[2]].quaternion.copy(qFo);
+      if (palmN && finger) {
+        // target hand basis in world: x = palm axis (palm normal on the left hand, minus it on the right), y = fingers
+        const Y = V[9].copy(finger).normalize();
+        const X = V[10].copy(palmN).multiplyScalar(r.palm).addScaledVector(Y, -r.palm * palmN.dot(Y)).normalize();
+        const Z = V[11].crossVectors(X, Y);
+        const hw = Q[5].setFromRotationMatrix(this.M.makeBasis(X, Y, Z));
+        // forearm world = chest * upW * qFo -> hand local = forearm^-1 * hw
+        const foW = Q[6].copy(cq).multiply(upW).multiply(qFo);
+        const hl = Q[7].copy(foW).invert().multiply(hw);
+        // swing-twist about the forearm axis (local y): half the twist goes to the forearm
+        let tw = Q[6].set(0, hl.y, 0, hl.w);
+        if (tw.lengthSq() < 1e-9) tw.identity(); else tw.normalize();
+        const half = Q[5].identity().slerp(tw, 0.5);
+        b[names[2]].quaternion.multiply(half);
+        hl.premultiply(half.invert());
+        // a wrist bends about 70 degrees, not more
+        const ang = 2 * Math.acos(Math.min(1, Math.abs(hl.w)));
+        if (ang > 1.25) hl.slerp(Q[6].identity(), 1 - 1.25 / ang);
+        b[names[3]].quaternion.copy(hl);
+      }
+      if (w < 0.999) for (let i = 0; i < 4; i++) b[names[i]].quaternion.slerp(this.save[i], 1 - w);
+    }
+  }
+  // a hand pose in the body frame, turned to world by the root quaternion: [palm normal, finger direction, curl]
+  const handPose = (q, px, py, pz, fx, fy, fz, out) => { out[0].set(px, py, pz).normalize().applyQuaternion(q); out[1].set(fx, fy, fz).normalize().applyQuaternion(q); return out; };
+  // follows a target point at a capped speed with a soft finish: reaches read as reaches, never snaps
+  const chase = (p, target, rate, maxSpeed, dt) => {
+    const gap = p.distanceTo(target);
+    if (gap < 1e-6) return p;
+    const step = Math.min(gap * (1 - Math.exp(-rate * dt)), maxSpeed * dt);
+    return p.lerp(target, step / gap);
+  };
+
+  // the realistic mocap athlete as a drinker (src/athlete3d.js): idle mocap underneath, IK arms with real grips on top,
+  // spine and head turns, expressions by morphs. The glass is either on the table or in the hand, never in between:
+  // while held, its pose is read back from the solved hand.
   class AthleteDrinker {
     constructor(scene, side, who) {
       this.side = side; this.hs = -side; this.who = who;
@@ -1458,11 +1625,18 @@
       this.head = rig.bone.head;
       this.mouthAnchor = new THREE.Object3D(); this.head.add(this.mouthAnchor);
       this.blinkT = 2 + Math.random() * 3; this.blink = 0; this.anim = 'Idle_Loop';
-      this._q = new THREE.Quaternion();
-      this._sv = Array.from({ length: 24 }, () => new THREE.Vector3());
-      this._sq = [0, 1, 2, 3].map(() => new THREE.Quaternion());
-      this.holdT = new THREE.Vector3(); this.holdOk = false; // damped wrist target: reaches, never snaps
-      this._restArms();
+      this.ik = new ArmIK(rig); curlHands(rig);
+      this.holdK = this.hs > 0 ? 'L' : 'R'; this.freeK = this.holdK === 'L' ? 'R' : 'L';
+      // per arm: damped wrist point, IK weight, curl
+      this.arm = {};
+      for (const k of ['L', 'R']) this.arm[k] = { p: new THREE.Vector3(), w: 0, curl: 8, init: false, pn: new THREE.Vector3(), fd: new THREE.Vector3() };
+      this.held = null; this.attached = false; this.lean = 0;
+      this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._e = new THREE.Euler();
+      this._v = Array.from({ length: 16 }, () => new THREE.Vector3());
+      this._hp = [new THREE.Vector3(), new THREE.Vector3()];
+      // the glass sits in the hand: hand basis = glass basis * GRIP (palm against the glass, fingers round the front, thumb up)
+      this.gripQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
+      this.gripQI = this.gripQ.clone().invert();
     }
     // who he is: look (Athlete.lookFor fields), kit, shirt name/number
     setIdentity(o) {
@@ -1480,94 +1654,47 @@
       this.root.updateMatrixWorld(true); rig.mesh.updateMatrixWorld(true);
       const E = Rugby.ATHLETE.eyes;
       const m = new THREE.Vector3((E[0][0] + E[1][0]) / 2, (E[0][1] + E[1][1]) / 2 - 0.078, (E[0][2] + E[1][2]) / 2 + 0.035);
-      // the rest pose is in rig.group space (scaled by height): bring it to the head bone
-      const saveQ = this.rig.bones.map((b) => b.quaternion.clone()), saveP = this.rig.bones.map((b) => b.position.clone());
+      const saveQ = rig.bones.map((b) => b.quaternion.clone()), saveP = rig.bones.map((b) => b.position.clone());
       const d = Rugby.ATHLETE;
-      this.rig.bones.forEach((b, i) => { b.position.fromArray(d.rest[i][0]); b.quaternion.fromArray(d.rest[i][1]); });
+      rig.bones.forEach((b, i) => { b.position.fromArray(d.rest[i][0]); b.quaternion.fromArray(d.rest[i][1]); });
       rig.group.updateMatrixWorld(true);
       this.mouthAnchor.position.copy(this.head.worldToLocal(m.applyMatrix4(rig.group.matrixWorld)));
-      this.rig.bones.forEach((b, i) => { b.quaternion.copy(saveQ[i]); b.position.copy(saveP[i]); });
+      rig.bones.forEach((b, i) => { b.quaternion.copy(saveQ[i]); b.position.copy(saveP[i]); });
+      for (const k of ['L', 'R']) this.arm[k].init = false;
     }
-    // a full-body clip (celebration, talking) over the idle; null back to idle
+    // a full-body clip (celebration) over the idle; null back to idle
     act(name) {
       if (this.anim === (name || 'Idle_Loop')) return;
       this.anim = name || 'Idle_Loop';
-      this.rig.play(this.anim, { loop: true, fade: 0.3 });
+      this.rig.play(this.anim, { loop: true, fade: 0.35 });
     }
-    // rest-pose arm data per side (the two-bone chain in the chest frame), for the analytic IK below
-    _restArms() {
-      const D = Rugby.ATHLETE, lv = (n) => D.rest[D.bones.indexOf(n)];
-      this.restArm = {};
-      for (const k of ['L', 'R']) {
-        const r = this.restArm[k] = {};
-        r.qSh = new THREE.Quaternion().fromArray(lv('shoulder_' + k)[1]);
-        r.qUp = new THREE.Quaternion().fromArray(lv('upper_arm_' + k)[1]);
-        r.qFo = new THREE.Quaternion().fromArray(lv('forearm_' + k)[1]);
-        r.qHa = new THREE.Quaternion().fromArray(lv('hand_' + k)[1]);
-        r.qShI = r.qSh.clone().invert();
-        r.tSh = new THREE.Vector3().fromArray(lv('shoulder_' + k)[0]);
-        r.tUp = new THREE.Vector3().fromArray(lv('upper_arm_' + k)[0]);
-        r.tFo = new THREE.Vector3().fromArray(lv('forearm_' + k)[0]);
-        r.tHa = new THREE.Vector3().fromArray(lv('hand_' + k)[0]);
-        // shoulder joint and the rest segment directions, all in the chest (spine_003) frame
-        r.S = r.tUp.clone().applyQuaternion(r.qSh).add(r.tSh);
-        r.upRest = r.tFo.clone().normalize().applyQuaternion(r.qUp);
-        r.foRest = r.tHa.clone().normalize().applyQuaternion(r.qFo);
-        r.L1 = r.tFo.length(); r.L2 = r.tHa.length();
-        r.reach = (r.L1 + r.L2) * 0.985; // never lock the elbow dead straight
-      }
+    // glass pose from a hand pose (world): what the hand holds
+    _glassFromHand(glass, hp, hq, outP, outQ) {
+      outQ.copy(hq).multiply(this.gripQI);
+      return outP.copy(hp).sub(this._gripOff(glass, this._v[13]).applyQuaternion(outQ));
     }
-    setArmRest(k) {
-      const b = this.rig.bone, r = this.restArm[k];
-      b['shoulder_' + k].quaternion.copy(r.qSh);
-      b['upper_arm_' + k].quaternion.copy(r.qUp);
-      b['forearm_' + k].quaternion.copy(r.qFo);
-      b['hand_' + k].quaternion.copy(r.qHa);
+    // the wrist in glass space: palm on the side wall at grip height, the wrist behind it towards the drinker
+    _gripOff(glass, out) {
+      const h = glass.H * glass.G.grip, r = (glass.G.rIn(h / glass.s) + glass.G.wall) * glass.s;
+      return out.set(this.hs * (r + 0.017), h, -0.07);
     }
-    // two-bone IK, the same analytic solve the rig's own arm builder uses (src/athlete3d.js solveArm):
-    // the target and elbow hint are world points, mapped into the live chest frame; the shoulder is
-    // pinned at rest so the clip playing underneath cannot swing the solved arm off its target.
-    solveArm(k, T, hint) {
-      const r = this.restArm[k];
-      if (!isFinite(T.x + T.y + T.z) || !isFinite(hint.x + hint.y + hint.z)) return;
-      const V = this._sv, Q = this._sq, chest = this.rig.bone.spine_003;
-      const inv = Q[0].copy(chest.getWorldQuaternion(Q[1])).invert();
-      const cp = chest.getWorldPosition(V[16]); // solver scratch: V[16..23]; V[16] is reused for the forearm direction once cp is consumed
-      const t = V[17].subVectors(T, cp).applyQuaternion(inv);
-      const h = V[18].subVectors(hint, cp).applyQuaternion(inv);
-      const d = V[19].subVectors(t, r.S);
-      let L = d.length();
-      if (L < 1e-6) { this.setArmRest(k); return; } // degenerate: keep the rest arm
-      if (L > r.reach) { d.multiplyScalar(r.reach / L); L = r.reach; t.copy(r.S).add(d); }
-      const fwd = V[20].copy(d).normalize();
-      const m = V[21].copy(h).addScaledVector(fwd, -h.dot(fwd));
-      if (m.lengthSq() < 1e-8) m.set(0, -1, 0).addScaledVector(fwd, fwd.y);
-      m.normalize();
-      const a = (L * L + r.L1 * r.L1 - r.L2 * r.L2) / (2 * L);
-      const E = V[22].copy(r.S).addScaledVector(fwd, a).addScaledVector(m, Math.sqrt(Math.max(1e-8, r.L1 * r.L1 - a * a)));
-      const qUpN = Q[2].setFromUnitVectors(r.upRest, V[23].subVectors(E, r.S).normalize().applyQuaternion(r.qShI)).multiply(r.qUp);
-      const qFoN = Q[3].setFromUnitVectors(r.foRest, V[16].subVectors(t, E).normalize().applyQuaternion(Q[1].copy(r.qSh).multiply(qUpN).invert())).multiply(r.qFo);
-      const b = this.rig.bone;
-      b['shoulder_' + k].quaternion.copy(r.qSh);
-      b['upper_arm_' + k].quaternion.copy(qUpN);
-      b['forearm_' + k].quaternion.copy(qFoN);
-      b['hand_' + k].quaternion.slerp(Q[1].copy(qFoN).invert().multiply(r.qFo).multiply(r.qHa), 0.75);
-    }
-    // s: the visual state (see PintGame3D._updateVis); glass: the one in hand (or null)
-    pose(dt, t, s, glass, tableP, tmp) {
-      const rig = this.rig, X = tmp.axX || (tmp.axX = new THREE.Vector3(1, 0, 0)), Y = tmp.axY || (tmp.axY = new THREE.Vector3(0, 1, 0)), Z = tmp.axZ || (tmp.axZ = new THREE.Vector3(0, 0, 1));
+    // s: the visual state (see PintGame3D._updateVis); glass: the one this drinker should hold (or null);
+    // restP: where that glass rests on the table
+    pose(dt, t, s, glass, restP, tmp) {
+      const rig = this.rig, V = this._v, X = tmp.axX || (tmp.axX = new THREE.Vector3(1, 0, 0)), Y = tmp.axY || (tmp.axY = new THREE.Vector3(0, 1, 0)), Z = tmp.axZ || (tmp.axZ = new THREE.Vector3(0, 0, 1));
       this.root.position.y = s.hop * Math.abs(Math.sin(t * 8.5 + this.side)) * 0.07;
       rig.locomote(0, dt);
       rig.update(dt);
-      // body: lean back to drink, slump when beaten, jolt on a hiccup, cough, breathe hard
+      // body: breathe, lean back to drink, slump when beaten, jolt on a hiccup, cough, pant; lean in to reach the table
+      const breathe = Math.sin(t * 1.7 + this.side) * 0.012;
       const pant = Math.sin(t * 9) * s.pant;
       const back = -(0.04 + 0.13 * (s.tilt || 0) / 1.6) * s.drink - s.back * 0.08;
-      rig.turn('spine_002', X, back * 0.5 + s.slump * 0.3 - s.jolt * 0.08 + pant * 0.02 + s.chest * 0.12);
-      rig.turn('spine_003', X, back * 0.5 + s.slump * 0.22 + s.cough * Math.sin(t * 28) * 0.06 + pant * 0.025);
+      rig.turn('spine_002', X, back * 0.5 + s.slump * 0.3 - s.jolt * 0.1 + pant * 0.02 + s.chest * 0.12 + this.lean * 0.16 + breathe);
+      rig.turn('spine_003', X, back * 0.5 + s.slump * 0.22 + s.cough * Math.sin(t * 28) * 0.06 + pant * 0.025 + this.lean * 0.1 - breathe * 0.6);
       rig.turn('spine_003', Z, Math.sin(t * 0.5 + this.side) * 0.015 + s.arms * Math.sin(t * 7) * 0.05);
       const hb = -(0.08 + 0.34 * (s.tilt || 0) / 1.6) * s.drink;
-      rig.turn('neck', X, hb * 0.45 + s.slump * 0.25 - s.arms * 0.2 + s.nod * Math.sin(t * 10) * 0.08);
-      rig.turn('head', X, hb * 0.55 + s.slump * 0.35 - s.jolt * 0.3 - s.arms * 0.15 + Math.sin(t * 26) * s.cough * 0.06 - s.glou * 0.25);
+      rig.turn('neck', X, hb * 0.45 + s.slump * 0.25 - s.arms * 0.2 + s.nod * Math.sin(t * 10) * 0.08 + this.lean * 0.12);
+      rig.turn('head', X, hb * 0.55 + s.slump * 0.35 - s.jolt * 0.3 - s.arms * 0.15 + Math.sin(t * 26) * s.cough * 0.06 - s.glou * 0.25 + this.lean * 0.15);
       // look: at the rival (y > 0 turns towards the centre), or at the camera; the torso carries part of the turn
       rig.turn('spine_002', Y, -this.side * 0.10 * s.look * (1 - s.drink));
       rig.turn('head', Y, (-this.side * 0.38 * s.look + this.side * 0.32 * s.cam) * (1 - s.drink) + s.shake * Math.sin(t * 14) * 0.25);
@@ -1581,127 +1708,246 @@
       rig.U.uSkin.value.copy(this.baseSkin).lerp(tmp.redCol, s.red * 0.32);
       this.root.updateMatrixWorld(true);
       const rootQ = this.root.getWorldQuaternion(this._q);
-      const hold = this.hs > 0 ? 'L' : 'R', free = hold === 'L' ? 'R' : 'L', fs = free === 'L' ? 1 : -1;
-      const V = this._sv;
-      // live bone anchors: every regular has his own height, so the waypoints ride the rig, not constants
+      const hold = this.holdK, free = this.freeK, fs = free === 'L' ? 1 : -1, ik = this.ik;
       const chestP = rig.bone.spine_003.getWorldPosition(V[14]);
       const headP = this.head.getWorldPosition(V[15]);
+      // the animated hands, before any IK (what the arms go back to)
+      for (const k of ['L', 'R']) {
+        const a = this.arm[k], hp = rig.bone['hand_' + k].getWorldPosition(this._hp[k === 'L' ? 0 : 1]);
+        if (!a.init) { a.p.copy(hp); a.init = true; a.w = 0; }
+      }
+      // ---- the glass
+      if (glass !== this.held) {
+        // a new glass (next round, next shot): the old one is left where the game puts it, the hand reaches for this one
+        this.held = glass; this.attached = false;
+      }
+      const wantHold = !!glass && s.grip > 0.5 && (s.hold > 0.02 || s.drink > 0.02);
+      const yawQ = tmp.q1.setFromEuler(this._e.set(0, this.root.rotation.y, 0));
+      const HA = this.arm[hold];
+      let holdTarget = null, holdPn = null, holdFd = null, holdW = 0, holdCurl = 8;
       if (glass) {
-        // glass: table -> chest -> mouth (chest anchored on the rig's own chest bone)
-        const chest = tmp.v1.copy(chestP).add(tmp.v5.set(this.hs * 0.12, 0.1 - s.slump * 0.12, 0.3).applyQuaternion(rootQ));
-        const mouth = this.mouthAnchor.getWorldPosition(tmp.v2);
-        const q = tmp.q1.setFromEuler(tmp.e.set(0, this.root.rotation.y, 0));
-        const tiltQ = tmp.q2.setFromAxisAngle(tmp.ax.set(1, 0, 0), -s.tilt);
-        const rimLocal = tmp.v3.set(0, glass.H, -glass.rim).applyQuaternion(tmp.q3.copy(q).multiply(tiltQ));
-        const drinkP = tmp.v4.copy(mouth).sub(rimLocal).add(tmp.v5.set(0, 0, 0.004).applyQuaternion(q));
-        const pos = tmp.v6.copy(tableP).lerp(chest, s.hold).lerp(drinkP, s.drink);
-        if (s.slam) pos.y += s.slam;
-        if (s.raise) pos.lerp(tmp.v5.copy(headP).add(tmp.v3.set(this.hs * 0.3, 0.4, 0.15).applyQuaternion(rootQ)), s.raise);
-        glass.g.position.copy(pos);
-        glass.g.quaternion.copy(q).multiply(tiltQ);
-        glass.g.updateMatrixWorld(true);
-        // the holding hand wraps the glass from the outside
-        if (s.grip > 0.5) {
-          // when the glass rests out of reach on the table, the hand rides up towards the rim
-          // and, failing that, rests on the barrel beside it — never hangs in the air
-          const arm = this.restArm[hold];
-          const sh = V[0].copy(arm.S).applyMatrix4(rig.bone.spine_003.matrixWorld);
-          const ladder = () => {
-            for (let k = 0; k <= 4; k++) {
-              const gh = k === 0 ? glass.G.grip : Math.min(1, glass.G.grip + (1 - glass.G.grip) * k / 4);
-              const t = V[1].set(this.hs * (glass.rim + 0.022), glass.H * gh, 0.0).applyMatrix4(glass.g.matrixWorld);
-              if (isFinite(t.x + t.y + t.z) && t.distanceTo(sh) <= arm.reach) return V[2].copy(t);
-            }
-            const fb = V[2].copy(tableP).lerp(this.root.position, 0.45);
-            fb.y = tableP.y + 0.03;
-            return fb;
-          };
-          // the glass waits for the wrist only on a FRESH grab (a new round, the next shot),
-          // while the lift has not started. Gating the whole drink deadlocked it: the probe is
-          // the raised glass's grip — a point the resting wrist can never come near while the
-          // glass waits out of reach at the table — so the glass was yanked back down every
-          // frame for the whole drink: it never left the table, the hand never held it.
-          // Past the grab the rungs stay within reach and the wrist follows at its own damping.
-          if (this.holdOk && s.drink < 0.12 && s.hold < 0.75) {
-            const probe = ladder();
-            const ready = clamp((0.3 - this.holdT.distanceTo(probe)) / 0.18, 0, 1);
-            if (ready < 1) { pos.lerp(tableP, 1 - ready); glass.g.position.copy(pos); glass.g.updateMatrixWorld(true); }
+        const gq = tmp.q3, gp = tmp.v6;
+        if (this.attached) {
+          // where the drink wants the glass: table -> chest -> mouth (the rim on the lower lip, tilted)
+          const tiltQ = tmp.q2.setFromAxisAngle(tmp.ax.set(1, 0, 0), -s.tilt);
+          gq.copy(yawQ).multiply(tiltQ);
+          const chest = tmp.v1.copy(chestP).add(tmp.v5.set(this.hs * 0.12, -0.17 - s.slump * 0.08, 0.32).applyQuaternion(rootQ)); // glass base at the belly: the rim stays under the chin
+          const mouth = this.mouthAnchor.getWorldPosition(tmp.v2);
+          const rimLocal = tmp.v3.set(0, glass.H, -glass.rim).applyQuaternion(gq);
+          const drinkP = tmp.v4.copy(mouth).sub(rimLocal).add(tmp.v5.set(0, -0.004, 0.006).applyQuaternion(yawQ));
+          gp.copy(restP).lerp(chest, clamp(s.hold, 0, 1)).lerp(drinkP, clamp(s.drink, 0, 1));
+          if (s.slam) gp.y += s.slam;
+          if (s.raise) gp.lerp(tmp.v5.copy(headP).add(tmp.v3.set(this.hs * 0.3, 0.4, 0.15).applyQuaternion(rootQ)), s.raise);
+          // never through the table top
+          if (gp.y < restP.y) gp.y = restP.y;
+          if (!wantHold && gp.distanceTo(restP) < 0.03 && HA.p.distanceTo(this._wristFor(glass, restP, yawQ, V[0])) < 0.02) {
+            this.attached = false; // set down: the hand lets go
           }
-          const grip = ladder();
-          // damped wrist target: lifts and set-downs read as reaches, never snaps; the hand tracks
-          // the glass tightly up close, but a teleported target (the next shot) becomes a quick
-          // capped reach instead of a flick.
-          if (!this.holdOk) { this.holdT.copy(rig.bone['hand_' + hold].getWorldPosition(V[4])); this.holdOk = true; }
-          else {
-            const gap = this.holdT.distanceTo(grip);
-            this.holdT.lerp(grip, gap > 1e-9 ? Math.min(1 - Math.exp(-60 * dt), 6 * dt / gap) : 1);   // wrist locked to the glass: no trailing hand
-          }
-          // elbow: down and out; comes forward a little as the glass rises to the mouth
-          const hint = V[3].set(this.hs * 0.75, -1, -0.25 + 0.5 * clamp(s.drink, 0, 1)).applyQuaternion(rootQ);
-          this.solveArm(hold, this.holdT, hint);
-          // wrist follows the tilt so the fingers stay wrapped on the glass
-          this.rig.turn('hand_' + hold, X, -(s.tilt || 0) * 0.26 * (0.25 + 0.75 * s.drink));
-        } else this.holdOk = false;
-      } else this.holdOk = false;
-      // the free hand: arms up (celebrating), hand on the chest (choking), facepalm (beaten), pointing (taunt), wiping the bar
-      const wantsFree = s.arms > 0.02 || s.chest > 0.02 || s.face > 0.02 || s.point > 0.02 || s.pump > 0.02 || s.wipe > 0.02;
-      const arms = s.grip > 0.5 && glass ? [[free, fs]] : [['L', 1], ['R', -1]];
-      if (wantsFree) {
-        for (const [k, sg] of arms) {
-          const H = rig.bone['hand_' + k].getWorldPosition(V[4]);
-          const T = V[5].copy(H);
-          const lerpTo = (p, w) => { if (w > 0.01) T.lerp(p, clamp(w, 0, 1)); };
-          const off = (bx, dx, dy, dz, w) => { if (w > 0.01) lerpTo(V[6].copy(bx).add(V[7].set(dx, dy, dz).applyQuaternion(rootQ)), w); };
-          off(headP, sg * (0.38 + 0.03 * Math.sin(t * 6 + sg)), 0.34 + Math.sin(t * 9 + sg) * 0.05, 0.1, s.arms);
-          off(chestP, sg * 0.32, 0.45 + Math.max(0, Math.sin(t * 6.4)) * 0.28, 0.25, s.pump);
-          off(chestP, -sg * 0.02, 0.07, 0.2, s.chest);
-          off(headP, sg * 0.02, 0.06, 0.12, s.face);
-          off(chestP, -this.side * 0.5 * (1 - s.cam) + sg * (0.1 + 0.2 * s.cam), 0.25 - 0.17 * s.cam, 0.55 + s.cam * 0.2, s.point); // to camera: low and aside, never over the face
-          // wiping the table: a slow oval pass near his own glass
-          lerpTo(V[6].set(this.side * 0.34 + Math.sin(t * 2.3 + this.side) * 0.13, tableP.y + 0.03, tableP.z - 0.22 + Math.cos(t * 1.8 + this.side) * 0.09), s.wipe);
+        } else gq.copy(yawQ);
+        if (this.attached || wantHold) {
+          // wrist target from the wanted glass pose (on the table while the hand is still reaching)
+          const at = this.attached ? gp : restP;
+          if (!this.attached) gq.copy(yawQ);
+          holdTarget = V[1].copy(this._gripOff(glass, V[2])).applyQuaternion(gq).add(at);
+          holdPn = V[3].set(-this.hs, 0, 0).applyQuaternion(gq); holdFd = V[4].set(0, 0, 1).applyQuaternion(gq);
+          holdW = 1; holdCurl = 1 / ((glass.rim * 0.9) + 0.012);
+          if (!this.attached && HA.w > 0.97 && HA.p.distanceTo(holdTarget) < 0.012) this.attached = true; // got it
+        }
+      } else this.attached = false;
+      // lean in while the hand works at the table (picking up, setting down)
+      const low = glass && (wantHold || this.attached) ? clamp((chestP.y - 0.25 - HA.p.y) / 0.2, 0, 1) : 0;
+      this.lean = damp(this.lean, low * 0.9, 6, dt);
+      // ---- gestures (free hand; both hands when no glass is held)
+      const hands = this.attached || holdTarget ? [[free, fs]] : [['L', 1], ['R', -1]];
+      const P = [V[5], V[6]];
+      for (const [k, sg] of hands) {
+        const a = this.arm[k], hp = this._hp[k === 'L' ? 0 : 1];
+        let w = 0, curl = 8;
+        const T = V[7].copy(hp), pn = V[8].set(0, 0, 0), fd = V[9].set(0, 0, 0);
+        const blend = (pos, pose, cv, wt) => {
+          if (wt <= 0.01) return;
+          const f = clamp(wt, 0, 1);
+          if (w <= 0.01) { pn.copy(pose[0]); fd.copy(pose[1]); } else { pn.lerp(pose[0], f).normalize(); fd.lerp(pose[1], f).normalize(); }
+          T.lerp(pos, w <= 0.01 ? 1 : f); curl = lerp(curl, cv, f); w = Math.max(w, f);
+        };
+        const at = (base, dx, dy, dz) => V[10].copy(base).add(V[11].set(dx, dy, dz).applyQuaternion(rootQ));
+        // arms up: fists above the shoulders, punching the air
+        blend(at(headP, sg * (0.36 + 0.03 * Math.sin(t * 6 + sg)), 0.3 + Math.sin(t * 9 + sg) * 0.05, 0.08), handPose(rootQ, -sg * 0.35, 0, 1, 0, 1, 0.15, P), 30, s.arms);
+        // fist pump in front of the shoulder
+        blend(at(chestP, sg * 0.3, 0.38 + Math.max(0, Math.sin(t * 6.4)) * 0.26, 0.22), handPose(rootQ, -sg * 0.4, 0, 1, 0, 1, 0.1, P), 30, s.pump);
+        // hand flat on the chest (choking, coughing)
+        blend(at(chestP, -sg * 0.0, 0.1, 0.16), handPose(rootQ, 0, -0.1, -1, -sg * 0.7, 0.7, 0, P), 5, s.chest);
+        // facepalm: palm over the eyes, fingers up into the hair
+        blend(at(headP, sg * 0.03, -0.02, 0.15), handPose(rootQ, sg * 0.2, 0, -1, -sg * 0.25, 1, 0, P), 9, s.face);
+        // "come on then": an open hand, palm up, held out low beside him (never into the lens)
+        blend(at(chestP, sg * 0.26, -0.12, 0.34), handPose(rootQ, 0, 1, 0.15, sg * 0.25, 0, 1, P), 6, s.point);
+        // wiping the barrel top: flat hand in a slow oval near his own glass
+        blend(V[12].set(this.side * 0.3 + Math.sin(t * 2.3 + this.side) * 0.1, restP.y + 0.035, restP.z - 0.12 + Math.cos(t * 1.8 + this.side) * 0.07), handPose(rootQ, 0, -1, 0, 0, 0, 1, P), 3, s.wipe);
+        a.curl = damp(a.curl, curl, 10, dt);
+        a.w = damp(a.w, w, 9, dt);
+        if (w > 0.01) { a.pn.copy(pn); a.fd.copy(fd); chase(a.p, T, 14, 3.2, dt); } else chase(a.p, hp, 9, 3.2, dt);
+        if (a.w > 0.002) {
           // elbows out and low; a raised arm reads with the elbow out to the side
-          const hint = V[8].set(sg * 0.85, -0.9 + 0.65 * clamp(s.arms + s.pump, 0, 1), -0.25).applyQuaternion(rootQ);
-          this.solveArm(k, T, hint);
+          const hint = V[11].set(sg * 0.85, -0.9 + 0.7 * clamp(s.arms + s.pump, 0, 1), -0.3 + 0.2 * s.chest).applyQuaternion(rootQ);
+          ik.solve(k, a.p, hint, a.pn, a.fd, smooth(a.w));
         }
       }
+      // ---- the holding arm
+      if (holdTarget) {
+        HA.w = damp(HA.w, holdW, 10, dt);
+        HA.pn.copy(holdPn); HA.fd.copy(holdFd);
+        HA.curl = damp(HA.curl, holdCurl, 12, dt);
+        // tight on the glass when holding it, a quick capped reach when going for it
+        if (this.attached) chase(HA.p, holdTarget, 30, 4.5, dt); else chase(HA.p, holdTarget, 16, 2.6, dt);
+        // elbow down and out at the table, up and forward as the glass comes to the mouth
+        const dr = clamp(s.drink, 0, 1);
+        const hint = V[11].set(this.hs * (0.7 + 0.2 * dr), -1 + 0.75 * dr, -0.35 + 0.45 * dr).applyQuaternion(rootQ);
+        ik.solve(hold, HA.p, hint, HA.pn, HA.fd, smooth(HA.w));
+      } else if (!hands.some((h) => h[0] === hold)) {
+        HA.w = damp(HA.w, 0, 9, dt);
+        chase(HA.p, this._hp[hold === 'L' ? 0 : 1], 9, 3.2, dt);
+        HA.curl = damp(HA.curl, 8, 10, dt);
+        if (HA.w > 0.002) ik.solve(hold, HA.p, V[11].set(this.hs * 0.8, -1, -0.3).applyQuaternion(rootQ), HA.pn, HA.fd, smooth(HA.w));
+      }
+      rig.U.uCurl.value.set(this.arm.L.curl, this.arm.R.curl);
+      // ---- the glass follows the hand that holds it, or rests on the table
+      if (glass) {
+        if (this.attached) {
+          const hb = rig.bone['hand_' + hold];
+          hb.updateWorldMatrix(true, false);
+          const hp = V[0].setFromMatrixPosition(hb.matrixWorld), hq = hb.getWorldQuaternion(tmp.q2);
+          this._glassFromHand(glass, hp, hq, glass.g.position, glass.g.quaternion);
+          if (glass.g.position.y < restP.y) glass.g.position.y = restP.y;
+        } else { glass.g.position.copy(restP); glass.g.quaternion.copy(yawQ); }
+        glass.g.updateMatrixWorld(true);
+      }
     }
+    _wristFor(glass, restP, yawQ, out) { return out.copy(this._gripOff(glass, out)).applyQuaternion(yawQ).add(restP); }
   }
 
-  // regulars at the bar: athletes in club tees who chat, react and sing along
+  // regulars at the bar: athletes in club tees with a life of their own — chatting, nursing a pint (and sipping it),
+  // leaning on the bar, the barman polishing the counter. They cheer with a fist (or raise their pint), never with stiff arms.
   class BarCrowd {
     constructor(scene, n) {
       this.list = [];
       const A = Rugby.Athlete;
-      const spots = [[-2.1, -1.0, 0.5, 'Idle_Talking_Loop'], [-2.75, -0.85, 0.9, 'Idle_Loop'], [2.15, -1.05, -0.5, 'Idle_Talking_Loop'], [2.85, -0.8, -0.95, 'Idle_Loop'],
-        [-3.6, 0.2, 1.2, 'Idle_Loop'], [3.55, 0.15, -1.25, 'Idle_Talking_Loop'], [-1.5, -2.55, 0.1, 'Idle_Loop'], [1.4, -2.6, -0.2, 'Idle_Talking_Loop']];
+      // x, z, facing, clip, role
+      const spots = [[-2.05, -0.98, 0.55, 'Idle_Talking_Loop', 'talk'], [-2.8, -1.17, 1.25, 'Idle_Loop', 'lean'], [2.1, -1.0, -0.55, 'Idle_Loop', 'pint'], [2.85, -1.17, -1.25, 'Idle_Loop', 'lean'],
+        [-3.55, 0.15, 1.2, 'Idle_Loop', 'pint'], [3.5, 0.1, -1.25, 'Idle_Talking_Loop', 'talk'], [-1.5, -2.55, 0.1, 'Idle_Loop', 'wipe'], [1.4, -2.6, -0.2, 'Idle_Loop', 'pint']];
       const tees = [['#1b2238', '#E8B64C'], ['#7a1f24', '#F4EFE6'], ['#2b4a3a', '#F4EFE6'], ['#3B6CFF', '#0A0E1A'], ['#5a4a3a', '#E8B64C'], ['#E5484D', '#0A0E1A'], ['#26324a', '#E5484D'], ['#0f3a5a', '#F5D58A']];
       const names = ['Pierrot', 'Momo', 'Nico', 'Fred', 'Loulou', 'Bébert', 'Jojo', 'Toto'];
+      const nats = ['FRA', 'FRA', 'FIJ', 'FRA', 'ARG', 'FRA', 'SAM', 'FRA'];
+      const hairs = ['#1b1410', '#2a1c14', '#3d2a1c', '#5a3c24', '#7a5634'];
       for (let i = 0; i < Math.min(n, spots.length); i++) {
-        const [x, z, ry, clip] = spots[i];
+        const [x, z, ry, clip, role] = spots[i];
         const rig = A.create();
         const c = rig.shirtCanvas.getContext('2d');
         if (Rugby.Kit) Rugby.Kit.drawShirt(c, { main: tees[i][0], stripe: tees[i][1], text: '#fff' }, i % 3 === 0 ? 'hoops' : 'band', { name: names[i], num: 10 + i }, { short: 'XV' });
         rig.shirtTex.needsUpdate = true;
         rig.setKit({ shorts: '#20283c', socks: tees[i][0], stripe: tees[i][1], boot: '#2a1d14', sole: '#cfc8ba' });
-        const look = A.lookFor({ name: names[i] + ' du club', nat: ['FRA', 'FRA', 'FIJ', 'FRA', 'ARG', 'FRA', 'SAM', 'FRA'][i], pos: i % 2 ? 'PR' : 'WG' });
+        const look = A.lookFor({ name: names[i] + ' du club', nat: nats[i], pos: i % 2 ? 'PR' : 'WG' });
+        // natural hair colours only, and no wig-like afro on the regulars
+        look.hair = hairs[(i * 3) % hairs.length]; if ((look.style === 'afro' && nats[i] === 'FRA') || look.style === 'cap') look.style = 'short'; // no scrum caps at the bar
         rig.setLook(look);
         rig.mesh.castShadow = i < 4;
         rig.group.position.set(x, 0, z); rig.group.rotation.y = ry;
         scene.add(rig.group);
         rig.play(clip, { loop: true, fade: 0.0001, at: Math.random() * 3 });
-        this.list.push({ rig, base: clip, cur: clip, ph: Math.random() * 6, cheer: 0, look: ry });
+        curlHands(rig);
+        const m = { rig, role, ik: new ArmIK(rig), ph: Math.random() * 6, cheer: 0, ry, side: i % 2 ? -1 : 1,
+          arm: { L: { p: new THREE.Vector3(), w: 0, curl: 8, init: false }, R: { p: new THREE.Vector3(), w: 0, curl: 8, init: false } },
+          fan: i === 0 || i === 2 || i === 5, sipT: 2 + Math.random() * 6, sip: 0, level: 0.4 + Math.random() * 0.5,
+          tA: new THREE.Vector3(), tB: new THREE.Vector3(), tC: new THREE.Vector3(), yq: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), gqT: new THREE.Quaternion() };
+        // the pint sits in the right hand (the left for the odd ones); a regular holds it at the belly, forearm level
+        if (role === 'pint') { m.glass = new Glass(scene, i === 4 ? 'demi' : 'pinte'); m.hand = m.side > 0 ? 'R' : 'L'; m.glass.glass.castShadow = false; }
+        // leaning: the forearm nearest the bar rests on the counter
+        if (role === 'lean') m.hand = ry > 0 ? 'L' : 'R';
+        this.list.push(m);
       }
+      this._v = Array.from({ length: 12 }, () => new THREE.Vector3());
+      this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion();
+      this._P = [new THREE.Vector3(), new THREE.Vector3()];
+      this.gripQI = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))).invert();
     }
     // excite 0..1 (a big moment), chant: singing along
     update(dt, t, excite, chant) {
+      const V = this._v, X = V[11].set(1, 0, 0);
       for (const c of this.list) {
+        const rig = c.rig;
         c.cheer = Math.max(excite, c.cheer - dt * 0.5);
-        const want = chant || c.cheer > 0.6 ? 'Jump_Loop' : c.base;
-        if (want !== c.cur) { c.cur = want; c.rig.play(want, { loop: true, fade: 0.35, speed: want === 'Jump_Loop' ? 1.3 : 1 }); }
-        c.rig.update(dt);
-        if (chant || c.cheer > 0.6) {
-          const ax = new THREE.Vector3(1, 0, 0);
-          c.rig.turn('head', ax, -0.25);
+        // the loud ones sing along with every chant; the others only rise for the big moments
+        const hype = Math.max(c.cheer > 0.6 && c.role !== 'wipe' ? 1 : 0, chant && c.fan ? 1 : 0);
+        c.hype = damp(c.hype || 0, hype, 4, dt);
+        rig.update(dt);
+        // a bounce on the chant, head up to the room
+        rig.group.position.y = c.hype * Math.max(0, Math.sin(t * Math.PI * 2.2 + c.ph)) * 0.035;
+        rig.turn('spine_002', X, -0.04 * c.hype + Math.sin(t * 1.5 + c.ph) * 0.01);
+        rig.turn('head', X, -0.22 * c.hype);
+        rig.group.updateMatrixWorld(true);
+        const q = rig.group.getWorldQuaternion(this._q);
+        const chestP = rig.bone.spine_003.getWorldPosition(V[0]), headP = rig.bone.head.getWorldPosition(V[1]);
+        // sipping (pint holders)
+        if (c.glass) {
+          c.sipT -= dt;
+          if (c.sipT < 0 && c.hype < 0.2) { c.sip = 1.6; c.sipT = 7 + Math.random() * 7; }
+          c.sip = Math.max(0, c.sip - dt);
+          c.sipK = damp(c.sipK || 0, c.sip > 0.25 ? 1 : 0, 5, dt);
+          if (c.sip > 0) c.level = Math.max(0.05, c.level - dt * 0.012);
+          rig.turn('head', X, -0.25 * c.sipK);
+        }
+        for (const k of ['L', 'R']) {
+          const a = c.arm[k], sg = k === 'L' ? 1 : -1, hp = rig.bone['hand_' + k].getWorldPosition(V[2]);
+          if (!a.init) { a.p.copy(hp); a.init = true; }
+          let T = null, pn = null, fd = null, curl = 8, hint = V[3].set(sg * 0.8, -1, -0.3), lim = 2.4;
+          const body = (dx, dy, dz, base) => V[4].copy(base).add(V[5].set(dx, dy, dz).applyQuaternion(q));
+          if (c.glass && k === c.hand) {
+            // the pint: held at the belly, up to the mouth for a sip, raised high on a cheer
+            const gq = c.gqT.setFromAxisAngle(X, -1.05 * c.sipK).premultiply(c.yq);
+            const rest = c.tA.copy(body(sg * 0.12, -0.3, 0.3, chestP));
+            const mouth = c.tB.copy(body(0, -0.12, 0.09, headP)).sub(V[7].set(0, c.glass.H, -c.glass.rim).applyQuaternion(gq));
+            // on the chant the pint goes up and down with the beat ("santé !"), on a big moment it stays up
+            const beat = chant ? 0.55 + 0.45 * Math.sin(t * Math.PI * 2.2 + c.ph) : 1;
+            const toast = c.tC.copy(body(sg * 0.28, 0.1 + 0.22 * beat, 0.18, headP));
+            const gp = V[8].copy(rest).lerp(mouth, c.sipK).lerp(toast, c.hype * (chant ? 0.85 : 1));
+            const h = c.glass.H * c.glass.G.grip, r = (c.glass.G.rIn(h / c.glass.s) + c.glass.G.wall) * c.glass.s;
+            const off = V[9].set(sg * (r + 0.017), h, -0.07).applyQuaternion(gq);
+            T = V[10].copy(gp).add(off);
+            pn = this._P[0].set(-sg, 0, 0).applyQuaternion(gq); fd = this._P[1].set(0, 0, 1).applyQuaternion(gq);
+            curl = 1 / (c.glass.rim * 0.9 + 0.012); hint.set(sg * 0.8, -1 + 0.6 * c.sipK + 0.4 * c.hype, -0.35 + 0.4 * c.sipK); lim = 4;
+          } else if (c.role === 'lean' && k === c.hand) {
+            // forearm along the counter: the hand flat on the bar top in front of the shoulder
+            const sh = c.ik.shoulder(k, V[6]);
+            T = body(0, 0, 0.27, sh); T.y = 1.15; T.addScaledVector(V[7].set(sg, 0, 0).applyQuaternion(q), 0.03);
+            pn = this._P[0].set(0, -1, 0); fd = this._P[1].set(0, 0, 1).applyQuaternion(q); curl = 7; hint.set(sg * 0.2, -1, -0.15);
+            rig.turn('spine_002', V[7].set(0, 0, 1), -sg * 0.05);
+          } else if (c.role === 'wipe' && k === 'R') {
+            // the barman polishes the counter in slow circles
+            T = body(Math.sin(t * 2.1 + c.ph) * 0.12 - 0.12, 0, 0.42 + Math.cos(t * 2.1 + c.ph) * 0.06, chestP); T.y = 1.13;
+            pn = this._P[0].set(0, -1, 0); fd = this._P[1].set(0.3, 0, 1).normalize().applyQuaternion(q); curl = 4; hint.set(-0.6, -1, -0.2);
+          }
+          // cheering: the free hand goes up in a fist (pumping on the chant)
+          if (c.hype > 0.02 && !T && (c.side > 0 ? k === 'L' : k === 'R')) {
+            const pump = chant ? Math.max(0, Math.sin(t * Math.PI * 2.2 + c.ph)) * 0.16 : 0;
+            T = body(sg * 0.3, 0.12 + pump, 0.12, headP);
+            pn = this._P[0].set(-sg * 0.3, 0, 1).normalize().applyQuaternion(q); fd = this._P[1].set(0, 1, 0.15).normalize().applyQuaternion(q); curl = 30; hint.set(sg * 0.9, -0.2, -0.3);
+            a.cheerW = c.hype;
+          } else a.cheerW = 0;
+          const want = T ? (a.cheerW ? a.cheerW : 1) : 0;
+          a.w = damp(a.w, want, 7, dt);
+          a.curl = damp(a.curl, curl, 8, dt);
+          if (T) chase(a.p, T, 12, lim, dt); else chase(a.p, hp, 8, 2.4, dt);
+          if (a.w > 0.002) c.ik.solve(k, a.p, hint.applyQuaternion(q), pn || a.pn, fd || a.fd, smooth(a.w));
+          if (pn) { a.pn = a.pn || new THREE.Vector3(); a.fd = a.fd || new THREE.Vector3(); a.pn.copy(pn); a.fd.copy(fd); }
+        }
+        rig.U.uCurl.value.set(c.arm.L.curl, c.arm.R.curl);
+        if (c.glass) {
+          const hb = rig.bone['hand_' + c.hand];
+          hb.updateWorldMatrix(true, false);
+          const hq = hb.getWorldQuaternion(this._q2), gq = c.glass.g.quaternion.copy(hq).multiply(this.gripQI);
+          const h = c.glass.H * c.glass.G.grip, r = (c.glass.G.rIn(h / c.glass.s) + c.glass.G.wall) * c.glass.s;
+          const sg = c.hand === 'L' ? 1 : -1;
+          c.glass.g.position.setFromMatrixPosition(hb.matrixWorld).sub(V[9].set(sg * (r + 0.017), h, -0.07).applyQuaternion(gq));
+          c.glass.update(dt, c.level, 0.4, 0, null, 0);
         }
       }
     }
@@ -1829,6 +2075,7 @@
           for (let k = 0; k < n; k++) {
             for (let i = 0; i < 2; i++) { const want = Math.round(pr[i] * (k + 1) / n); while (acc[i] < want) { self._press(i); acc[i]++; } }
             self.step(1 / 60);
+            if (k < n - 1 && !self.ctx) self.render(true); // 3D: pose every frame (the hands chase their targets), draw the last one
           }
           self.render();
           return { phase: self.phase, level: self.sim.p.map((p) => +p.level.toFixed(3)), breath: self.sim.p.map((p) => +p.breath.toFixed(2)), combo: self.sim.p.map((p) => p.combo), score: self.match.score.slice(), round: self.match.round, t: +self.sim.t.toFixed(2) };
@@ -1868,13 +2115,15 @@
         const kits = [0, 1].map((i) => ({ main: this.colors[i], hoop: i ? '#141414' : '#14285a', trim: '#ffffff' }));
         this.drinkers = [new Drinker(scene, LOOKS[0], kits[0], -1), new Drinker(scene, LOOKS[1], kits[1], 1)];
       }
-      const place = [[-0.6, -0.42, 0.55], [0.6, -0.42, -0.55]];
+      const place = [[-0.52, -0.36, 0.55], [0.52, -0.36, -0.55]];
       this.drinkers.forEach((d, i) => { d.root.position.set(place[i][0], 0, place[i][1]); d.root.rotation.y = place[i][2]; });
       this._identities();
       // glassware: one of each per drinker, five shots each
       this.glassSets = [0, 1].map(() => ({ demi: new Glass(scene, 'demi'), pinte: new Glass(scene, 'pinte'), girafe: new Glass(scene, 'girafe'), shots: [0, 1, 2, 3, 4].map(() => new Glass(scene, 'shot')) }));
-      this.tableP = [new THREE.Vector3(-0.17, this.pub.tableY, 0.1), new THREE.Vector3(0.17, this.pub.tableY, 0.1)];
-      this.shotSlots = [0, 1].map((i) => [0, 1, 2, 3, 4].map((k) => { const a = (i ? 0.25 : Math.PI - 0.25) + (i ? 1 : -1) * k * 0.27; return new THREE.Vector3(Math.cos(a) * 0.3, this.pub.tableY, 0.05 + Math.sin(a) * 0.3); }));
+      // each glass rests on the drinker's side of the barrel, within reach of his holding hand (on its mat)
+      this.tableP = [new THREE.Vector3(-0.2, this.pub.tableY, -0.1), new THREE.Vector3(0.2, this.pub.tableY, -0.1)];
+      // the five shots in an arc on his side of the top, first one nearest the camera
+      this.shotSlots = [0, 1].map((i) => [0, 1, 2, 3, 4].map((k) => { const a = (i ? -0.5 : -Math.PI + 0.5) + (i ? -1 : 1) * (k - 2) * 0.24; return new THREE.Vector3(Math.cos(a) * 0.29, this.pub.tableY, Math.sin(a) * 0.29); }));
       this._buildParticles();
       // hex colours were authored in sRGB: convert material colours to linear once (textures are already decoded)
       const seen = new Set();
@@ -2719,22 +2968,26 @@
         look = baseLook.clone().add(V(-this._lead * 0.12, 0.05 * this._cul, 0));
         fov = 1 - 0.06 * this._cul;
         focus = 0.3 * this._cul;
+      } else if (ph === 'matchEnd') {
+        // the final whistle: both drinkers whole in frame (the winner celebrating, the loser in his hands), on the side
+        // away from the result panel; a tighter single would always cut the other one in half at the frame edge
+        const w = this.sim.winner, wx = this.drinkers[w].root.position.x;
+        const panelSide = wideUI ? (w === 0 ? 1 : -1) : 0;
+        const drift = Math.sin(this.phaseT * 0.3) * 0.08;
+        if (portrait) { pos = V(wx * 0.25 + drift, 1.9, 4.4); look = V(wx * 0.25, 0.75, -0.4); }
+        else { pos = V(panelSide * 0.5 + wx * 0.2 + drift, 1.74, 3.25); look = V(panelSide * 0.5 + wx * 0.12, 1.42, -0.4); }
+        fov = 1;
+        focus = 0.35;
       } else {
-        // push in on the winner (slow motion), then a hero shot
-        const w = this.sim.winner, d = this.drinkers[w];
-        // follow the body, not the head (he may dance)
-        const hp = d.root.position.clone().add(V(0, 1.58, 0));
+        // finish / round result: a two-shot that favours the winner (slow push-in on the last gulp), heads in the top
+        // half above the result panel, both drinkers whole in frame
+        const w = this.sim.winner, wx = this.drinkers[w].root.position.x;
         const k = ph === 'finish' ? smooth(this.phaseT / 1.1) : 1;
-        const ry = d.root.rotation.y, f = V(Math.sin(ry), 0, Math.cos(ry)), rt = V(Math.cos(ry), 0, -Math.sin(ry));
-        const fin = ph === 'matchEnd' || ph === 'roundEnd';
-        const orbit = fin ? Math.sin(this.phaseT * 0.3) * 0.25 : 0;
-        // the result panel sits on the other side of the frame
-        const panelSide = ph === 'matchEnd' && wideUI ? (w === 0 ? 1 : -1) : 0;
-        const target = hp.clone().addScaledVector(f, fin ? 2.3 : 2.0).addScaledVector(rt, orbit - panelSide * 0.15).add(V(0, ph === 'roundEnd' ? 0.05 : -0.02, 0));
-        pos = base.clone().lerp(target, k);
-        look = baseLook.clone().lerp(hp.clone().addScaledVector(rt, panelSide * 0.55).add(V(0, ph === 'roundEnd' ? -0.32 : portrait ? -0.62 : -0.12, 0)), k);
-        fov = ph === 'finish' ? 1 - 0.1 * k : fin ? 1 - 0.045 : 1;
-        focus = 0.5 * k;
+        const two = V(wx * 0.2, portrait ? 1.86 : 1.86, portrait ? 3.9 : 3.0), twoLook = V(wx * 0.15, portrait ? 1.42 : 1.47, -0.4);
+        pos = base.clone().lerp(two, k).add(V(Math.sin(this.phaseT * 0.3) * 0.06, 0, 0));
+        look = baseLook.clone().lerp(twoLook, k);
+        fov = portrait ? 1.12 : ph === 'finish' ? 1 - 0.06 * k : 0.98;
+        focus = 0.25 * k;
       }
       if (!this.camInit) { this.camPos.copy(pos); this.camLook.copy(look); this.camInit = true; }
       const rate = ph === 'finish' ? 6 : ph === 'lobby' ? 2.2 : 3;
@@ -2749,16 +3002,18 @@
       cam.lookAt(this.camLook.x + Math.sin(t * 0.5 + 2) * sw * 0.5, this.camLook.y + Math.sin(t * 0.8) * sw * 0.3, this.camLook.z);
       if (this.debugCam) { const c = this.debugCam; cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]); }
     }
-    render() {
+    render(poseOnly) {
       if (this.dead) return;
       this._resize();
       const dt = Math.min(0.05, Math.max(0, this.time - (this._rt || 0))); this._rt = this.time;
       this._placeGlasses(dt);
       for (let i = 0; i < 2; i++) {
         const v = this.vis[i], d = this.drinkers[i], g = this.held[i];
-        d.pose(dt, this.time, v, g, this.sim.drink.kind === 'shots' ? this.shotSlots[i][Math.min(4, this.sim.p[i].shot)] : this.tableP[i], this.tmp);
+        const shotIdx = g && this.sim.drink.kind === 'shots' ? this.glassSets[i].shots.indexOf(g) : -1;
+        d.pose(dt, this.time, v, g, shotIdx >= 0 ? this.shotSlots[i][shotIdx] : this.tableP[i], this.tmp);
         if (g) g.update(dt, this.sim.drink.kind === 'shots' ? (this.shotAnim[i] && this.shotAnim[i].t < this.shotAnim[i].cost ? clamp(1 - this.shotAnim[i].t / (this.shotAnim[i].cost * 0.7), 0, 1) : 1) : v.level, v.foam, v.agitate, v.air, v.rumble + v.jolt * 0.8 + (v.sloshT > 0 ? 0.45 : 0));
       }
+      if (poseOnly) return;
       if (this.post) {
         const G = this.post.grade.uniforms;
         G.uTime.value = this.time; G.uFlash.value = this.flash * 0.25; G.uFocus.value = this.focus || 0;

@@ -40,6 +40,10 @@ MakeHuman + the Python venv (numpy, scipy, PIL, scikit-image, pyfqmr) before run
 - `src/pintui.js` + `src/pint.css` — the `#pint` pub screen (replaced the old buttons in ui.js): ladder of regulars with lazy 3D portraits (`R.Portraits.hero` with `look` override), mode tabs (ladder / duel), selected-challenger panel, formats unlocked by beating a regular. Started through `startPint(mode, level, {opponent, format})` (third arg new).
 - `src/pint3d.js` — three.js pub scene, procedural drinkers and DOM HUD; `Rugby.PintGame` picks 3D or 2D. Debug: `__pint.step(sec, [n0, n1])` (freezes the live loop), `__pint.cam(...)`.
 - `tests/pint.js` — pint balance v easy/normal/hard: `node tests/pint.js [matches]`.
+- Pub characters (2026-10-28): `AthleteDrinker` / `BarCrowd` in pint3d.js use `ArmIK` (two-bone IK + explicit hand basis, forearm twist split,
+  wrist clamp) and `curlHands(rig)` (finger curl in the skinning shader, `rig.U.uCurl` = left/right curvature; the rig has no finger bones).
+  A held glass is never placed on its own: it rests on the table or its pose is read from the solved hand. Visual QA: `node tools/qa/pub.js`
+  (scripted frames → `docs/qa/pub/`, bug list in `docs/qa/pub/BUGS.md`), `tools/qa/sheet.js` contact sheets.
 - `src/audio.js` — procedural music (`music(track)`, `stinger()`) + effects. The user asked for sound OFF during development: the save has `sfxMuted: true`; keep it muted when testing.
 
 ## World conventions

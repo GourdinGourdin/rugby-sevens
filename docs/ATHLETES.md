@@ -49,6 +49,67 @@ Same shape as a studio character pipeline, all offline procedural because there 
 - Motion realism was already deep in this repo: head-ball tracking, lean into turns, brake lean,
   get-up rolls, effort faces, try reactions — verified present; extend there rather than rebuild.
 
+## Wave 3 — the look rebuild (2026-10-28)
+
+Owner brief: closer to recent rugby games, no visual bugs, and it must hold at BOTH broadcast distance
+(players 60–150 px) and in close-ups. What changed, and why it is distance-safe:
+
+| Problem seen | Fix | Where |
+|---|---|---|
+| Hair = glossy "helmet" shells with a stair-stepped hairline | Scalp hair is now MakeHuman's own hair proxies (`short02` = short, `short04` = medium), fitted through their `.mhclo` bindings (3 base verts + scaled offset), so they follow every morph and skin weight. Alpha-textured cards from a 1024 hair atlas (R strand luminance tinted by `uHair`, G alpha), drawn with **alpha-to-coverage** (order-independent, MSAA-smoothed) and an alpha that is soft up close and *sharpened* once the atlas is minified, so fringes keep their coverage at distance instead of thinning to nothing. The shadow pass alpha-tests the cards (no rectangular card shadows on faces). | `mh_build.py proxies()/hair_atlas()`, `athlete3d.js hairAlpha` |
+| Afro mushroom, jagged cap rim | **Conform shells**: every head triangle the coverage field touches, pushed out by `thick*f` and tucked 2.5 mm *under* the skin where `f→0`; the visible rim is the shell/skin intersection (interpolated inside triangles) and the shader blends shell colour into the skin by coverage. The MakeHuman `afro01` proxy was tried and dropped (striped glossy cap). | `mh_build.py shells()/conform()` |
+| Beard = dark block with hard edge | Beard shell carries an edge-coverage value (`uv2.x`); the shader mixes skin (with its stubble) into combed strands by coverage. | `athlete3d.js` kind 2, type 0.25 |
+| Plastic, flat faces | **Skin detail ratio maps** from MakeHuman's CC0 young male skins (same UVs as our mesh): light skin ÷ its face median colour = a ratio the shader multiplies onto any skin tone (redder face/hands, lips, nostrils, lids, knuckles, scalp shade); dark skin luminance ratio in a 512 map (lighter palms/soles). Mip-mapped and pre-softened (no pore-scale content), so at distance it is just a tone. Lash line + upper-lid crease painted from the eyeball geometry. Skin spec occluded by the ratio (cavities), roughness 0.52, wrap SSS kept. | `mh_build.py detail_maps()`, `athlete3d.js skinTone()` |
+| Dull eyes, no lashes, flat brows | MakeHuman `eyelashes01` + `eyebrow001` proxies (cards, always on); eye shader with pinkish sclera corners, fibrous iris, limbal ring, lid shadow on the top, and a fixed view-space corneal catch-light. Painted brow density kept faintly under the brow cards. | |
+| Hard band across faces (stubble zone) | Face masks rebuilt with smooth falloffs and a texture-space blur; stubble is an even shadow at distance and fine dots only when they can be resolved (`aaFade`). | `face_masks()`, `bake()` |
+| Heavy build = cartoon pecs/deltoids; asian morph shrank wings into children | `heavy` re-recipe (mass, barrel chest, belly, thick neck/thighs; pecs *down*, no torso-scale-horiz) and driven **negative** for lean backs (`setLook`: heavy 0 → −0.45, 0.35 → 0, 1 → 1). Ethnic morphs restricted to the head with the rigid head shift removed. | `MORPHS`, `setLook` |
+| Kits look painted on | Knit and sock ribs are smooth patterns faded out before they can alias (were hard `step()` patterns — a shimmer source); low-frequency fold bump on jersey/shorts via screen-space derivatives (faded by footprint); a soft grazing sheen on cloth. | `athlete3d.js` |
+
+Distance rule used everywhere: every procedural pattern goes through `aaFade(p)` (1 while the period
+spans >~3 px, 0 near a pixel), textures are mip-mapped, nothing finer than the 1024 atlas texel is
+ever generated. Gate after the change: studio HF 5.0 → 4.15, outliers 1650 → 1462, match band 0.79 %
+(thresholds tightened to 2000 / 6.0).
+
+**QA set** (`tools/athlete/look_qa.js`, real GPU, deterministic match seed): `docs/qa/look/before-*.jpg`,
+`after-*.jpg`, `compare.jpg` (heads, bodies, wide/broadcast size, match broadcast, match close-up,
+card portraits + hub hero, pub), plus `after-close-low.jpg` (phone LOD).
+
+Budget: `athlete.js` 2.07 → 2.84 MB (hair atlas JPEG 272 KB, detail 122 + 43 KB, +5k verts of cards),
+26 258 verts / 40 600 tris; LOD 7 600 tris (keeps short hair, brows, lashes, cap). Vertex attributes
+unchanged (part/kind/ao still packed in `extra`; hair reuses `uv`/`kituv`).
+
+### Rebuild
+
+```sh
+# env (gitignored): .claude/assets-src/{makehuman,gltf-universal-animation-library,mh-assets}, venv numpy scipy pillow scikit-image pyfqmr
+B=http://download.tuxfamily.org/makehuman/assets/1.1/base   # MakeHuman 1.1 system assets, CC0
+#   skins/textures/young_{light,dark}skinned_male_diffuse.png, hair/short02/*, hair/short04/*,
+#   eyebrows/eyebrow001/*, eyelashes/eyelashes01/*  -> .claude/assets-src/mh-assets/<same path>
+python tools/athlete/mh_build.py <makehuman/data> <UAL .gltf> [mh-assets dir]
+python tools/athlete/lod_build.py
+python3 -m http.server 8791 & node tools/athlete/look_qa.js --tag after && node tools/athlete/look_qa.js --sheet
+VC_BASE=http://127.0.0.1:8791/ node tools/athlete/visual_check.js
+```
+
+A no-change rebuild was verified to reproduce the committed mesh before this wave (body, eyes, shells,
+mask bit-identical; only the pyfqmr-simplified boots differ at sub-millimetre level).
+
+### Licences
+
+- MakeHuman hm08 base mesh, targets, skins, hair/eyebrow/eyelash proxies: **CC0 1.0** — MakeHuman's
+  `LICENSE.md` §C ("assets ... released under CC0", covering MHCLO-based assets, skins and proxies;
+  the skin textures carry a "PUBLICDOMAIN MAKEHUMAN.ORG" stamp). Some legacy `.mhclo/.mhmat` headers
+  still contain the old AGPL boilerplate; only geometry and textures are used (re-processed), no
+  MakeHuman file is shipped verbatim.
+- Quaternius Universal Animation Library: CC0.
+
+### Known remaining issues
+
+- Scrum-cap rim on the forehead is still a polyline at close range (cap field follows hm08 vertices).
+- `short04` (medium) reads slicked-back; a third MakeHuman short cut (short01/03) could add variety.
+- Hair has no anisotropic (Kajiya-Kay) highlight; spec is just damped.
+- Hair cards rely on MSAA for soft edges; without MSAA (WebGL1) they fall back to a smoothstep cutout.
+
 ## Roadmap (in risk order, each behind the gate)
 
 1. **Kit fabric**: two-tone pique texture on the jersey in kituv space, sleeve cuff and collar

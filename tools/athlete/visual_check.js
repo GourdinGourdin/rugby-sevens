@@ -25,8 +25,8 @@ const THRESHOLDS = {
   // ~1650 px summed and HF ~5.0 (remaining HF is real mesh edges, not shader noise); match
   // close-up band outliers ~1.3%. Fail levels hold ~1.4x headroom — tighten further as the
   // art improves, loosen only after eyeballing the saved frames.
-  studioOutliers: 2200,     // isolated hue-outlier pixels summed over the 3-look scene
-  studioHF: 6.5,             // mean |Laplacian| luma over the character band (noise trend)
+  studioOutliers: 2000,     // isolated hue-outlier pixels summed over the 3-look scene
+  studioHF: 6.0,             // mean |Laplacian| luma over the character band (noise trend)
   matchOutliersPct: 1.9,    // isolated hue-outlier fraction of the close-up player band, %
 };;
 
@@ -126,7 +126,7 @@ async function run() {
   const saveDir = saveDirIdx > 0 ? process.argv[argvSave(saveDirIdx)] : null;
   function argvSave(i) { return i + 1; }
   const url = (() => {
-    try { return new URL('tools/lab/athlete.html?n=1', 'http://localhost:8765/').href; }
+    try { return new URL('tools/lab/athlete.html?n=1', process.env.VC_BASE || 'http://localhost:8765/').href; }
     catch (e) { return 'http://localhost:8765/tools/lab/athlete.html?n=1'; }
   })();
   const browser = await chromium.launch(swift

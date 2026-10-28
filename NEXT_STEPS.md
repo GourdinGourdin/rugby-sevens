@@ -1,3 +1,7 @@
+> **Baseline 2026-10-28:** `main` is the single reference version (Claude work up to 677a025 + 81 Mistral Vibe commits on 26–27/10, all tests passing).
+> Old branches were deleted; the unfinished athlete rework is kept as tag `archive/athletes-wip-2026-10-26`. Known visual issues seen at the baseline:
+> the tunnel walk-out shows a corner flag inside the tunnel and a player stuck in a crouch.
+
 # Next steps — handoff for the next session (updated 2026-10-26, fourth session)
 
 Read `CLAUDE.md` first (architecture, rules, balance targets), then this file. Everything below is on `main` at GourdinGourdin/rugby-sevens.

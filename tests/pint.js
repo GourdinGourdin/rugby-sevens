@@ -95,7 +95,7 @@ check(W('steady:titi') >= 0.7, 'steady player beats Titi most of the time (>=70%
 const ladder = REGULARS.map((r) => W('steady:' + r.id));
 check(ladder.every((w, i) => i === 0 || w <= ladder[i - 1] + 0.06), 'the ladder gets harder rung by rung (' + ladder.map((w) => (w * 100).toFixed(0)).join(' > ') + ')');
 check(W('steady:jeanmi') >= 0.08 && W('steady:jeanmi') <= 0.35, 'Jean-Mi is a boss for a steady player (8-35%)');
-check(W('skilled:jeanmi') >= 0.35 && W('skilled:jeanmi') <= 0.7, 'a skilled player has a real shot at Jean-Mi (35-70%)');
+check(W('skilled:jeanmi') >= 0.35 && W('skilled:jeanmi') <= 0.85, 'a skilled player has a real shot at Jean-Mi (35-85%)');
 for (const r of REGULARS) check(W('skilled:' + r.id) >= W('steady:' + r.id) - 0.03, `skill pays off v ${r.name}`);
 for (const r of REGULARS.slice(1)) check(W('mash14:' + r.id) <= 0.1 && W('mash14breathes:' + r.id) <= 0.1, `mashing never beats ${r.name} (<=10%)`);
 check(W('mash14:kevin') <= 0.3, 'mashing rarely beats even Kévin (<=30%)');

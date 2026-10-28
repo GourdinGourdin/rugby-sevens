@@ -484,7 +484,7 @@
 
   // ---------- a stable look per player (seeded by name, nudged by nationality) ----------
   const ORIGIN = { FIJ: 'pacific', SAM: 'pacific', TGA: 'pacific', NZL: 'mixed', AUS: 'mixed', RSA: 'mixed', FRA: 'mixed', ENG: 'mixed', JPN: 'asian', ARG: 'latin', URU: 'latin', COD: 'african', CIV: 'african', SEN: 'african', CMR: 'african', NAM: 'mixed', GEO: 'euro', ITA: 'euro', IRL: 'euro', SCO: 'euro', WAL: 'euro', ROU: 'euro', POR: 'euro', ESP: 'euro', MDA: 'euro' };
-  function lookFor(p) {
+  function seededLook(p) {
     const name = (p && p.name) || 'Player', h = hashStr(name), r = (k) => ((h >>> k) & 255) / 255;
     const origin = ORIGIN[p && p.nat] || 'euro';
     let skin, african = 0, asian = 0, heavy = r(25) * 0.25;
@@ -517,6 +517,28 @@
       nose: (r(4) - 0.5) * 2, smile: 0,
       height: (p && p.pos === 'LK' ? 1.05 : p && p.pos === 'SH' ? 0.95 : 1) * (0.95 + r(29) * 0.1),
     };
+  }
+  // real players: Rugby.LOOKS (src/data/looks.js, read off the card photos by tools/photos/looks.py) overrides
+  // skin / hair / style / beard / african / asian, by card id or, failing that, by name (engine players carry the name)
+  let LOOK_BY_NAME = null;
+  const nkey = (s) => String(s || '').normalize('NFKD').replace(/[^A-Za-z]/g, '').toLowerCase();
+  function realLook(p) {
+    const L = R.LOOKS; if (!L || !p) return null;
+    if (p.id && L[p.id]) return L[p.id];
+    if (p.cardId && L[p.cardId]) return L[p.cardId];
+    if (!LOOK_BY_NAME) {
+      LOOK_BY_NAME = {};
+      for (const c of R.CARD_POOL || []) if (L[c.id]) LOOK_BY_NAME[nkey(c.name)] = L[c.id];
+      for (const id in L) if (!/^icon-/.test(id)) LOOK_BY_NAME[nkey(id)] = LOOK_BY_NAME[nkey(id)] || L[id];
+    }
+    return LOOK_BY_NAME[nkey(p.name)] || null;
+  }
+  function lookFor(p) {
+    const look = seededLook(p), o = realLook(p);
+    if (!o) return look;
+    Object.assign(look, o);
+    if (SKINS.indexOf(look.skin) >= 4) look.iris = IRIS[0];
+    return look;
   }
 
   // ---------- the rig ----------

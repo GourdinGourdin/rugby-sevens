@@ -110,7 +110,7 @@
     R.Kit.drawShirt(sc, kit, pat, { name: card.name, num: ({ PR: 1, HK: 2, LK: 4, FL: 6, N8: 8, SH: 9, FH: 10, CE: 12, WG: 11, FB: 15 })[card.pos] || 7 }, team || {});
     rig.shirtTex.needsUpdate = true;
     rig.setKit({ shorts: kit.shorts, socks: kit.socks, stripe: kit.stripe, boot: '#16161a', sole: '#eeeeee' });
-    const look = R.Athlete.lookFor({ name: card.name, nat: card.nat, pos: card.pos });
+    const look = R.Athlete.lookFor({ id: card.id, name: card.name, nat: card.nat, pos: card.pos });
     look.height = 1;
     look.smile = ((h0(card.name) >>> 3) % 5) * 0.12;
     if (icon && look.style === 'cap') look.style = 'short';
@@ -172,7 +172,7 @@
     R.Kit.drawShirt(sc, Object.assign({ text: '#fff' }, kit), o.pattern || 'band', { name: o.name || 'Sevens', num: o.num || 7 }, o.team || { short: o.crest || '7S' });
     rig.shirtTex.needsUpdate = true;
     rig.setKit({ shorts: kit.shorts, socks: kit.socks, stripe: kit.stripe, boot: o.boot || '#E8B64C', sole: '#0A0D14' });
-    const look = R.Athlete.lookFor({ name: o.name || 'Sevens Hero', nat: o.nat || 'FRA', pos: o.pos || 'CE' });
+    const look = R.Athlete.lookFor({ id: o.id, name: o.name || 'Sevens Hero', nat: o.nat || 'FRA', pos: o.pos || 'CE' });
     look.height = 1; if (o.style) look.style = o.style; if (o.beard) look.beard = o.beard; look.smile = o.smile || 0;
     if (o.look) Object.assign(look, o.look); // full look override (pub regulars)
     rig.setLook(look);

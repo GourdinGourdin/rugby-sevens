@@ -7,7 +7,7 @@ for d in ('src', 'vendor', 'assets/icons'):
         for n in sorted(names):
             if n.endswith(('.js', '.css', '.png', '.webp', '.json')):
                 files.append(os.path.relpath(os.path.join(base, n), ROOT).replace(os.sep, '/'))
-files += sorted('assets/players/' + n for n in os.listdir(os.path.join(ROOT, 'assets', 'players'))) if os.path.isdir(os.path.join(ROOT, 'assets', 'players')) else []
+# assets/players/* (~9 MB of card photos) is not precached: the fetch handler caches each photo the first time a card shows it
 h = hashlib.sha1()
 for f in files[1:]:
     p = os.path.join(ROOT, f)

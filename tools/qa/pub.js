@@ -28,6 +28,9 @@ fs.mkdirSync(OUT, { recursive: true });
     await p.goto(url || BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await p.waitForFunction(() => window.Rugby && Rugby.Athlete && window.__rugby, null, { timeout: 120000 });
     await p.evaluate(() => Rugby.Athlete.ready && Rugby.Athlete.ready().catch(() => 0));
+    // skip the boot intro (a click skips it), then wait for it to clear
+    await p.evaluate(() => { const b = document.getElementById('boot'); if (b) b.dispatchEvent(new Event('pointerdown')); });
+    await p.waitForFunction(() => { const b = document.getElementById('boot'); return !b || b.classList.contains('done'); }, null, { timeout: 20000 }).catch(() => console.log('boot intro still up'));
     await p.waitForTimeout(1500);
     return p;
   };

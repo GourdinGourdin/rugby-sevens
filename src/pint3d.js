@@ -1720,6 +1720,9 @@
     }
     // world position of the shoulder joint
     shoulder(k, out) { return out.copy(this.rest[k].S).applyMatrix4(this.rig.bone.spine_003.matrixWorld); }
+    // keep / put back an arm's bone rotations (re-solving from the same animated pose)
+    snap(k) { const b = this.rig.bone; return (this.snaps || (this.snaps = {}))[k] = ['shoulder_', 'upper_arm_', 'forearm_', 'hand_'].map((n) => b[n + k].quaternion.clone()); }
+    restore(k) { const s = this.snaps && this.snaps[k], b = this.rig.bone; if (s) ['shoulder_', 'upper_arm_', 'forearm_', 'hand_'].forEach((n, i) => b[n + k].quaternion.copy(s[i])); }
     reach(k) { return this.rest[k].reach * (this.rig.group.scale.x || 1); }
     // T: world wrist target; hint: world direction the elbow points to; palmN / finger: world unit vectors (or null:
     // keep the animated hand); w: blend over the animated arm 0..1
@@ -1799,6 +1802,7 @@
       rig.locomote(0, 0.016); rig.update(0.016);
       this.head = rig.bone.head;
       this.mouthAnchor = new THREE.Object3D(); this.head.add(this.mouthAnchor);
+      this.lipAnchor = new THREE.Object3D(); this.head.add(this.lipAnchor);
       this.blinkT = 2 + Math.random() * 3; this.blink = 0; this.anim = 'Idle_Loop';
       this.ik = new ArmIK(rig); curlHands(rig);
       this.holdK = this.hs > 0 ? 'L' : 'R'; this.freeK = this.holdK === 'L' ? 'R' : 'L';
@@ -1807,7 +1811,7 @@
       for (const k of ['L', 'R']) this.arm[k] = { p: new THREE.Vector3(), w: 0, curl: 8, init: false, pn: new THREE.Vector3(), fd: new THREE.Vector3() };
       this.held = null; this.attached = false; this.lean = 0;
       this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._e = new THREE.Euler();
-      this._v = Array.from({ length: 16 }, () => new THREE.Vector3());
+      this._v = Array.from({ length: 22 }, () => new THREE.Vector3());
       this._hp = [new THREE.Vector3(), new THREE.Vector3()];
       // the glass sits in the hand: hand basis = glass basis * GRIP (palm against the glass, fingers round the front, thumb up)
       this.gripQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)));
@@ -1833,7 +1837,10 @@
       const d = Rugby.ATHLETE;
       rig.bones.forEach((b, i) => { b.position.fromArray(d.rest[i][0]); b.quaternion.fromArray(d.rest[i][1]); });
       rig.group.updateMatrixWorld(true);
+      // the lower lip: just under and in front of the mouth centre (where the near rim of the glass rests)
+      const lip = m.clone().add(new THREE.Vector3(0, -0.012, 0.009));
       this.mouthAnchor.position.copy(this.head.worldToLocal(m.applyMatrix4(rig.group.matrixWorld)));
+      this.lipAnchor.position.copy(this.head.worldToLocal(lip.applyMatrix4(rig.group.matrixWorld)));
       rig.bones.forEach((b, i) => { b.quaternion.copy(saveQ[i]); b.position.copy(saveP[i]); });
       for (const k of ['L', 'R']) this.arm[k].init = false;
     }
@@ -1848,10 +1855,22 @@
       outQ.copy(hq).multiply(this.gripQI);
       return outP.copy(hp).sub(this._gripOff(glass, this._v[13]).applyQuaternion(outQ));
     }
-    // the wrist in glass space: palm on the side wall at grip height, the wrist behind it towards the drinker
-    _gripOff(glass, out) {
-      const h = glass.H * glass.G.grip, r = (glass.G.rIn(h / glass.s) + glass.G.wall) * glass.s;
-      return out.set(this.hs * (r + 0.017), h, -0.04); // palm on the side wall, wrist just behind: keeps the hand off the face at the mouth
+    // outer radius of a glass at height h (world metres)
+    _glassR(glass, h) { return (glass.G.rIn(h / glass.s) + glass.G.wall) * glass.s; }
+    // the wrist in glass space for a hand on the side `sd` (+1/-1, default the holding side) at height fraction hf.
+    // Hand geometry (rest units, see curlHands): the knuckle line is 11.8 cm down the hand from the wrist, the palm skin
+    // ~1.6 cm off the bone axis. The palm lies on the side wall just short of the knuckles and the fingers wrap the front
+    // wall (curl = 1/(r + finger depth), see _gripCurl): the glass axis sits 10.4 cm down the hand, r + 1.6 cm in from it.
+    // The wrist is therefore 10.4 cm behind the glass axis (towards the drinker) — the same offset drives the IK target
+    // (glass -> wrist) and _glassFromHand (hand -> glass).
+    _gripOff(glass, out, sd, hf) {
+      const sc = this.rig.group.scale.x || 1, h = glass.H * (hf == null ? glass.G.grip : hf), r = this._glassR(glass, h);
+      return out.set((sd || this.hs) * (r + 0.016 * sc), h, -0.104 * sc);
+    }
+    // finger curvature (1/m, rest units) that wraps a glass of radius r at the grip height
+    _gripCurl(glass, hf) {
+      const sc = this.rig.group.scale.x || 1, r = this._glassR(glass, glass.H * (hf == null ? glass.G.grip : hf));
+      return 1 / (r / sc + 0.011);
     }
     // s: the visual state (see PintGame3D._updateVis); glass: the one this drinker should hold (or null);
     // restP: where that glass rests on the table
@@ -1863,11 +1882,14 @@
       // body: breathe, lean back to drink, slump when beaten, jolt on a hiccup, cough, pant; lean in to reach the table
       const breathe = Math.sin(t * 1.7 + this.side) * 0.012;
       const pant = Math.sin(t * 9) * s.pant;
-      const back = -(0.04 + 0.13 * (s.tilt || 0) / 1.6) * s.drink - s.back * 0.08;
+      // one drink progress for the glass and the head: the glass comes up to the lip first (gk leads), the head tips back
+      // as it arrives (hk lags) and the glass tilts with the head, so the mouth never waits open in front of an empty space
+      const dr = clamp(s.drink, 0, 1), gk = 1 - (1 - dr) * (1 - dr), hk = dr * dr;
+      const back = -(0.04 + 0.13 * (s.tilt || 0) / 1.6) * hk - s.back * 0.08;
       rig.turn('spine_002', X, back * 0.5 + s.slump * 0.3 - s.jolt * 0.1 + pant * 0.02 + s.chest * 0.12 + this.lean * 0.16 + breathe);
       rig.turn('spine_003', X, back * 0.5 + s.slump * 0.22 + s.cough * Math.sin(t * 28) * 0.06 + pant * 0.025 + this.lean * 0.1 - breathe * 0.6);
       rig.turn('spine_003', Z, Math.sin(t * 0.5 + this.side) * 0.015 + s.arms * Math.sin(t * 7) * 0.05);
-      const hb = -(0.08 + 0.34 * (s.tilt || 0) / 1.6) * s.drink;
+      const hb = -(0.08 + 0.34 * (s.tilt || 0) / 1.6) * hk;
       rig.turn('neck', X, hb * 0.45 + s.slump * 0.25 - s.arms * 0.2 + s.nod * Math.sin(t * 10) * 0.08 + this.lean * 0.12);
       rig.turn('head', X, hb * 0.55 + s.slump * 0.35 - s.jolt * 0.3 - s.arms * 0.15 + Math.sin(t * 26) * s.cough * 0.06 - s.glou * 0.25 + this.lean * 0.15);
       // look: at the rival (y > 0 turns towards the centre), or at the camera; the torso carries part of the turn
@@ -1886,6 +1908,7 @@
       const hold = this.holdK, free = this.freeK, fs = free === 'L' ? 1 : -1, ik = this.ik;
       const chestP = rig.bone.spine_003.getWorldPosition(V[14]);
       const headP = this.head.getWorldPosition(V[15]);
+      const hipsP = rig.bone.hips.getWorldPosition(V[16]);
       // the animated hands, before any IK (what the arms go back to)
       for (const k of ['L', 'R']) {
         const a = this.arm[k], hp = rig.bone['hand_' + k].getWorldPosition(this._hp[k === 'L' ? 0 : 1]);
@@ -1912,14 +1935,15 @@
       if (glass) {
         const gq = tmp.q3, gp = tmp.v6;
         if (this.attached) {
-          // where the drink wants the glass: table -> chest -> mouth (the rim on the lower lip, tilted)
-          const tiltQ = tmp.q2.setFromAxisAngle(tmp.ax.set(1, 0, 0), -s.tilt);
+          // where the drink wants the glass: table -> chest -> mouth (the near rim on the lower lip, tilted with the head)
+          const tiltQ = tmp.q2.setFromAxisAngle(tmp.ax.set(1, 0, 0), -(s.tilt || 0) * dr);
           gq.copy(yawQ).multiply(tiltQ);
           const chest = tmp.v1.copy(chestP).add(tmp.v5.set(this.hs * 0.12, -0.17 - s.slump * 0.08, 0.32).applyQuaternion(rootQ)); // glass base at the belly: the rim stays under the chin
-          const mouth = this.mouthAnchor.getWorldPosition(tmp.v2);
+          // the lip is read after the spine / neck / head turns above (root.updateMatrixWorld)
+          const lip = this.lipAnchor.getWorldPosition(tmp.v2);
           const rimLocal = tmp.v3.set(0, glass.H, -glass.rim).applyQuaternion(gq);
-          const drinkP = tmp.v4.copy(mouth).sub(rimLocal).add(tmp.v5.set(0, -0.004, 0.006).applyQuaternion(yawQ));
-          gp.copy(restP).lerp(chest, clamp(s.hold, 0, 1)).lerp(drinkP, clamp(s.drink, 0, 1));
+          const drinkP = tmp.v4.copy(lip).sub(rimLocal);
+          gp.copy(restP).lerp(chest, clamp(s.hold, 0, 1)).lerp(drinkP, gk);
           if (s.slam) gp.y += s.slam;
           if (s.raise) gp.lerp(tmp.v5.copy(headP).add(tmp.v3.set(this.hs * 0.3, 0.4, 0.15).applyQuaternion(rootQ)), s.raise);
           // never through the table top
@@ -1934,7 +1958,7 @@
           if (!this.attached) gq.copy(yawQ);
           holdTarget = V[1].copy(this._gripOff(glass, V[2])).applyQuaternion(gq).add(at);
           holdPn = V[3].set(-this.hs, 0, 0).applyQuaternion(gq); holdFd = V[4].set(0, 0, 1).applyQuaternion(gq);
-          holdW = 1; holdCurl = 1 / ((glass.rim * 0.8) + 0.007); // fingers wrap the wall, not splayed beside it
+          holdW = 1; holdCurl = this._gripCurl(glass); // fingers wrap the front wall, not splayed beside it
           if (!this.attached && HA.w > 0.97 && HA.p.distanceTo(holdTarget) < 0.012) this.attached = true; // got it
         }
       } else this.attached = false;
@@ -1955,6 +1979,9 @@
           T.lerp(pos, w <= 0.01 ? 1 : f); curl = lerp(curl, cv, f); w = Math.max(w, f);
         };
         const at = (base, dx, dy, dz) => V[10].copy(base).add(V[11].set(dx, dy, dz).applyQuaternion(rootQ));
+        // free hand while the other one has the glass: on the hip (palm on the hip bone, fingers forward and down, elbow
+        // out) instead of hanging open by the glass; any gesture below blends over it
+        if (k === free && glass && (this.attached || holdTarget)) blend(at(hipsP, sg * 0.175, 0.1, 0.0), handPose(rootQ, -sg, 0.05, -0.1, -sg * 0.15, -0.8, 0.55, P), 11, 1);
         // arms up: fists above the shoulders, punching the air
         blend(at(headP, sg * (0.36 + 0.03 * Math.sin(t * 6 + sg)), 0.3 + Math.sin(t * 9 + sg) * 0.05, 0.08), handPose(rootQ, -sg * 0.35, 0, 1, 0, 1, 0.15, P), 30, s.arms);
         // fist pump in front of the shoulder
@@ -1984,8 +2011,8 @@
         // tight on the glass when holding it, a quick capped reach when going for it
         if (this.attached) chase(HA.p, holdTarget, 30, 4.5, dt); else chase(HA.p, holdTarget, 16, 2.6, dt);
         // elbow down and out at the table, up and forward as the glass comes to the mouth
-        const dr = clamp(s.drink, 0, 1);
-        const hint = V[11].set(this.hs * (0.7 + 0.2 * dr), -1 + 0.75 * dr, -0.35 + 0.45 * dr).applyQuaternion(rootQ);
+        const hint = V[21].set(this.hs * (0.7 + 0.2 * dr), -1 + 0.75 * dr, -0.35 + 0.45 * dr).applyQuaternion(rootQ);
+        ik.snap(hold);
         ik.solve(hold, HA.p, hint, HA.pn, HA.fd, smooth(HA.w));
       } else if (!hands.some((h) => h[0] === hold)) {
         HA.w = damp(HA.w, 0, 9, dt);
@@ -1993,18 +2020,68 @@
         HA.curl = damp(HA.curl, 8, 10, dt);
         if (HA.w > 0.002) ik.solve(hold, HA.p, V[11].set(this.hs * 0.8, -1, -0.3).applyQuaternion(rootQ), HA.pn, HA.fd, smooth(HA.w));
       }
-      rig.U.uCurl.value.set(this.arm.L.curl, this.arm.R.curl);
       // ---- the glass follows the hand that holds it, or rests on the table
+      let support = 0;
       if (glass) {
         if (this.attached) {
           const hb = rig.bone['hand_' + hold];
-          hb.updateWorldMatrix(true, false);
-          const hp = V[0].setFromMatrixPosition(hb.matrixWorld), hq = hb.getWorldQuaternion(tmp.q2);
-          this._glassFromHand(glass, hp, hq, glass.g.position, glass.g.quaternion);
+          const place = () => {
+            hb.updateWorldMatrix(true, false);
+            const hp = V[0].setFromMatrixPosition(hb.matrixWorld), hq = hb.getWorldQuaternion(tmp.q2);
+            this._glassFromHand(glass, hp, hq, glass.g.position, glass.g.quaternion);
+          };
+          place();
+          const rimL = V[17].set(0, glass.H, -glass.rim);
+          const rimAt = (out) => out.copy(rimL).applyQuaternion(glass.g.quaternion).add(glass.g.position);
+          if (holdTarget && HA.w > 0.3) {
+            // close the loop: the glass the wrist target asks for (wrist HA.p, wanted tilt) v the glass the solved hand
+            // holds. A clamped wrist or a short arm moves the rim; nudge the wrist target by the miss and re-solve.
+            const want = V[18].copy(rimL).sub(this._gripOff(glass, V[19])).applyQuaternion(tmp.q3).add(HA.p);
+            const T = V[19].copy(HA.p);
+            for (let it = 0; it < 3; it++) {
+              const miss = rimAt(V[20]).sub(want);
+              if (miss.lengthSq() < 4e-6) break;
+              T.sub(miss);
+              ik.restore(hold); ik.solve(hold, T, V[21], HA.pn, HA.fd, smooth(HA.w)); place();
+            }
+          }
+          // at the lip: whatever is left of the gap (arm at full stretch, lag) is closed by the head coming to the glass
+          const pull = smooth(clamp((gk - 0.55) / 0.4, 0, 1));
+          if (pull > 0.01) {
+            this.head.updateWorldMatrix(true, true);
+            const neck = rig.bone.neck, np = neck.getWorldPosition(V[18]);
+            const a = this.lipAnchor.getWorldPosition(V[19]).sub(np), b = rimAt(V[20]).sub(np);
+            if (a.lengthSq() > 1e-6 && b.lengthSq() > 1e-6) {
+              const q = tmp.qPull || (tmp.qPull = new THREE.Quaternion()), pq = tmp.qPar || (tmp.qPar = new THREE.Quaternion());
+              q.setFromUnitVectors(a.normalize(), b.normalize());
+              const ang = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+              const lim = ang > 0.3 ? 0.3 / ang : 1;
+              q.slerp(this._q2.identity(), 1 - lim * pull);
+              neck.parent.getWorldQuaternion(pq);
+              const pqi = tmp.qParI || (tmp.qParI = new THREE.Quaternion());
+              neck.quaternion.premultiply(q.premultiply(pqi.copy(pq).invert()).multiply(pq));
+              neck.updateMatrixWorld(true);
+            }
+          }
           if (glass.g.position.y < restP.y) glass.g.position.y = restP.y;
+          // the girafe is long and heavy: the free hand steadies its base once it is off the table
+          if (glass.type === 'girafe') support = clamp((glass.g.position.y - restP.y) / 0.06, 0, 1) * (1 - clamp(s.chest + s.face + s.point + s.arms + s.pump, 0, 1));
         } else { glass.g.position.copy(restP); glass.g.quaternion.copy(yawQ); }
         glass.g.updateMatrixWorld(true);
       }
+      const FA = this.arm[free];
+      this.supW = glass ? damp(this.supW || 0, support, 8, dt) : 0;
+      let freeCurl = FA.curl;
+      if (this.supW > 0.002) {
+        // palm on the far side wall just above the base, fingers round the front: the mirror of the holding grip
+        const gq = glass.g.quaternion, hf = 0.1;
+        const T = V[17].copy(this._gripOff(glass, V[18], -this.hs, hf)).applyQuaternion(gq).add(glass.g.position);
+        const pn = V[18].set(this.hs, 0, 0).applyQuaternion(gq), fd = V[19].set(0, 0, 1).applyQuaternion(gq);
+        const hint = V[20].set(fs * 0.7, -1, -0.2).applyQuaternion(rootQ);
+        ik.solve(free, T, hint, pn, fd, smooth(this.supW));
+        freeCurl = lerp(FA.curl, this._gripCurl(glass, hf), this.supW);
+      }
+      rig.U.uCurl.value.set(free === 'L' ? freeCurl : this.arm.L.curl, free === 'R' ? freeCurl : this.arm.R.curl);
     }
     _wristFor(glass, restP, yawQ, out) { return out.copy(this._gripOff(glass, out)).applyQuaternion(yawQ).add(restP); }
   }

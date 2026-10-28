@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8"><title>Clip lab</title>
+<body style="margin:0;background:#2a3140;overflow:hidden">
+<script src="../../vendor/three.min.js"></script>
+<script src="../../src/data/athlete.js"></script>
+<script src="../../src/athlete3d.js"></script>
+<script src="../../src/data/athlete_clips2.js"></script>
+<script>
+// Dev bench for the extra match clips (src/data/athlete_clips2.js): contact sheets of any clip, side or front view.
+//   __clab.sheet(['M_Run', 'Kick_Punt'], 6, 'side') -> jpeg data URL, one row per clip, n frames spread over the clip
+//   ?clips=A,B&n=6&cam=side|front|top  shows the sheet in the page
+const W = 320, H = 300;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.setPixelRatio(1); document.body.appendChild(r.domElement);
+r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x2a3140);
+s.add(new THREE.HemisphereLight(0xcfe0ff, 0x3a3020, 0.9));
+const key = new THREE.DirectionalLight(0xfff0dc, 2.0); key.position.set(2.5, 4, 3.5); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
+Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -2, near: 0.5, far: 15 }); s.add(key);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x3b6d34, roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
+// a metre grid so travel and foot plants read
+const grid = new THREE.GridHelper(30, 30, 0x88aa88, 0x5a7a5a); grid.position.y = 0.002; s.add(grid);
+const rig = Rugby.Athlete.create();
+Rugby.ATHLETE_CLIPS2.equip(rig);
+{ const c = rig.shirtCanvas.getContext('2d'); c.fillStyle = '#c8102e'; c.fillRect(0, 0, 512, 512); c.fillStyle = '#fff'; c.font = '160px Impact'; c.textAlign = 'center'; c.fillText('9', 384, 300); rig.shirtTex.needsUpdate = true; }
+rig.setKit({ shorts: '#111111', socks: '#c8102e', stripe: '#ffffff' });
+rig.setLook(Rugby.Athlete.lookFor({ name: 'Antoine Dupont', nat: 'FRA', pos: 'SH' }));
+s.add(rig.group);
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12).scale(1, 0.62, 0.62), new THREE.MeshStandardMaterial({ color: 0xf4efe6 }));
+ball.visible = false; s.add(ball);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 100);
+function aim(view) {
+  if (view === 'front') { cam.position.set(0, 1.0, 5.6); cam.lookAt(0, 0.8, 0); }
+  else if (view === 'top') { cam.position.set(3.2, 4.2, 3.2); cam.lookAt(0, 0.4, 0.3); }
+  else if (view === 'back') { cam.position.set(1.6, 1.4, -5.2); cam.lookAt(0, 0.8, 0.3); }
+  else { cam.position.set(5.6, 1.0, 0.6); cam.lookAt(0, 0.8, 0.6); }
+}
+// pose the rig at time u (0..1) of a clip, through the real Rig API (play + update)
+function pose(name, u) {
+  const C = Rugby.Athlete.clips(), clip = C[name];
+  rig.play(name, { loop: true, fade: 0.0001, restart: true });
+  rig.locomote(0, 1); for (let k = 0; k < 4; k++) rig.update(0.05);
+  rig.over.a.time = u * clip.duration; rig.overs.length = 0; rig.over.w = 1; rig.over.a.setEffectiveWeight(1);
+  rig.mixer.update(0);
+}
+window.__clab = {
+  rig, pose,
+  sheet(names, n = 6, view = 'side') {
+    const c = document.createElement('canvas'); c.width = W * n; c.height = H * names.length;
+    const x = c.getContext('2d');
+    aim(view);
+    names.forEach((name, row) => {
+      for (let k = 0; k < n; k++) {
+        const u = n > 1 ? k / (n - 1) : 0;
+        pose(name, u * 0.999);
+        r.render(s, cam);
+        x.drawImage(r.domElement, k * W, row * H);
+        x.fillStyle = '#fff'; x.font = '12px sans-serif'; x.fillText(`${name} ${(u * Rugby.Athlete.clips()[name].duration).toFixed(2)}s`, k * W + 4, row * H + 14);
+      }
+    });
+    return c.toDataURL('image/jpeg', 0.8);
+  },
+};
+const q = new URLSearchParams(location.search);
+if (q.get('clips')) { const img = new Image(); img.src = __clab.sheet(q.get('clips').split(','), +(q.get('n') || 6), q.get('cam') || 'side'); document.body.innerHTML = ''; document.body.appendChild(img); }
+window.done = true;
+</script>

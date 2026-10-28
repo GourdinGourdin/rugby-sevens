@@ -1195,6 +1195,7 @@
         for (const [cx, cz] of [[F.TRY_LO, 0], [F.TRY_LO, F.W], [F.TRY_HI, 0], [F.TRY_HI, F.W], [0, 0], [0, F.W], [F.L, 0], [F.L, F.W]]) makeFlag(cx, cz);
         for (const x of [F.TRY_LO + 22, F.MID, F.TRY_HI - 22]) {
           makeFlag(x, -2, { h: 1.0, fw: 0.24, fh: 0.15, k: 0.7 });
+          if (x === F.MID) this.tunnelFlag = this.cornerFlags[this.cornerFlags.length - 1].grp; // stands in the walk-out tunnel
           makeFlag(x, F.W + 2, { h: 1.0, fw: 0.24, fh: 0.15, k: 0.7 });
         }
       }
@@ -1520,7 +1521,7 @@
         }
       }
       // photographers kneeling along the far touchline (the camera side sees them all match)
-      for (let x = 12; x < 116; x += 8 + rand() * 5) if (rand() < 0.8 && Math.abs(x - 60) > 3) this.staff.push(['photo', x + rand() * 2, -3.35, -Math.PI / 2]);
+      for (let x = 12; x < 116; x += 8 + rand() * 5) { const px = x + rand() * 2; if (rand() < 0.8 && Math.abs(px - 60) > 5.5) this.staff.push(['photo', px, -3.35, -Math.PI / 2]); } // never in the tunnel mouth (walk-out)
       // medics in crimson, waiting at the far touchline with a kit bag (off the tunnel line, which the walk-out uses)
       for (const x of [30, 54, 90]) this.staff.push(['medic', x, -3.4, -Math.PI / 2]);
       for (const [x, z, ry] of this.tvCams.slice(0, 3)) this.staff.push(['tv', x - 0.75, z, ry]);
@@ -2330,14 +2331,32 @@
       tag.renderOrder = 21; tag.visible = false;
       this.scene.add(tag);
       return {
-        ath: a, root: rootG, tilt, inner, U: a.U, shirtCanvas: a.shirtCanvas, shirtTex: a.shirtTex, num, tag,
+        ath: a, k2: this.equipAthlete(a), root: rootG, tilt, inner, U: a.U, shirtCanvas: a.shirtCanvas, shirtTex: a.shirtTex, num, tag,
         heading: 0, fall: 0, lean: 0, twist: 0, look: 0, kick: 0, vis: 0, lastX: undefined, lastZ: undefined, mode: '', upperMode: '', numKey: '', tagKey: '', shirtKey: '',
       };
     }
 
+    // mocap + key-framed clips (src/data/athlete_clips2.js): swap the stylised Quaternius gaits for CMU walk/jog/run
+    // cycles with their measured ground speeds, so the stride rate matches the ground speed (no skating feet)
+    equipAthlete(a) {
+      const X = R.ATHLETE_CLIPS2;
+      if (!X) return false;
+      X.equip(a);
+      ['M_Walk', 'M_Jog', 'M_Run'].forEach((n, k) => {
+        const c = X.clips[n], i = k + 1;
+        if (!c || !c.speed || !a.act[n + '@legs']) return;
+        a.loco[i].a.stop(); a.armsA[i].a.stop();
+        const la = a.act[n + '@legs'], aa = a.act[n + '@arms'];
+        la.play(); la.setEffectiveWeight(0); aa.play(); aa.setEffectiveWeight(0);
+        a.loco[i] = { a: la, speed: c.speed, dur: c.d, w: 0, off: 0 };
+        a.armsA[i] = { a: aa, dur: c.d, off: 0 };
+      });
+      return true;
+    }
+
     // mocap-driven animation: locomotion blend by visible ground speed, full-body states, upper-body layers, procedural touches
     animateAthlete(g, p, r, dt) {
-      const a = r.ath, b = g.ball;
+      const a = r.ath, b = g.ball, K = !!r.k2;
       const X = this._axX || (this._axX = new THREE.Vector3(1, 0, 0)), Y = this._axY || (this._axY = new THREE.Vector3(0, 1, 0));
       // visible speed from the rendered position (works in slow motion and replays), in model metres
       const px = r.root.position.x, pz = r.root.position.z;
@@ -2349,94 +2368,158 @@
       r.lastX = px; r.lastZ = pz;
       const scale = PS * ((a.look && a.look.height) || 1);
       const speed = r.vis / scale;
+      const st = g.state, over = st === 'fulltime' || st === 'halftime';
+      // the engine stops the clock with men still on the turf at the final whistle: they get up
+      const down = p.down > 0 && !over;
       // full-body state
       const ct = g.contact;
-      const inRuck = g.state === 'ruck' && g.ruck && p.down <= 0 && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
-      const scrum = p.bind === 'scrum' && g.state === 'restart', lineout = p.bind === 'lineout' && g.state === 'restart';
-      const celebrate = g.state === 'try' && g.tryInfo && p.team === g.tryInfo.team && p.down <= 0 && Math.hypot(p.x - g.tryInfo.scorer.x, p.y - g.tryInfo.scorer.y) < 5;
-      const tr = g.state === 'try' ? g.tryInfo : null;
-      const jackal = g.state === 'ruck' && g.ruck && g.ruck.def === 'jackal' && g.ruck.jackal === p && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 1.8;
+      const inRuck = st === 'ruck' && g.ruck && !down && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
+      const scrum = p.bind === 'scrum' && st === 'restart', lineout = p.bind === 'lineout' && st === 'restart';
+      const tr = st === 'try' ? g.tryInfo : null;
+      const celebrate = tr && p.team === tr.team && !down && Math.hypot(p.x - tr.scorer.x, p.y - tr.scorer.y) < 5;
+      const jackal = st === 'ruck' && g.ruck && g.ruck.def === 'jackal' && g.ruck.jackal === p && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 1.8;
       const carrying = b.carrier === p;
-      // a dive that has just become a tackle reads as a dive tackle: latch it briefly after the feet leave
-      if (p.dive > 0) r.diveLatch = 0.55; else if (r.diveLatch > 0) r.diveLatch -= dt;
-      // the lineout jumper is whoever the throw is to; the men either side of him lift
+      if (p.dive > 0) { r.diveLatch = 0.55; r.diveBall = carrying; } else if (r.diveLatch > 0) r.diveLatch -= dt;
       const loThrow = lineout && b.state === 'air' && !b.kicked && b.target && b.target.team === p.team;
+      const lo = st === 'restart' && g.restart ? g.restart.lo : null, thrower = !!lo && g.restart.thrower === p;
+      // kicks: the strike plays as a one-shot full-body clip (approach step, plant, swing, follow-through)
+      const convK = st === 'conversion' && g.conv && p === g.conv.kicker;
+      const kickOn = (p.kickAnim > 0.3 && !(r.kickPrev > 0.3)) || (convK && g.conv.phase === 'flight' && g.conv.ft < 0.1 && !(r.kickT > 0))
+        || (K && st === 'play' && b.kickType === 'kickoff' && g.stateT < 0.08 && b.state === 'air' && r.kickoffK && !(r.kickT > 0));
+      r.kickPrev = p.kickAnim;
+      if (kickOn && K && !down && !p.held) r.kickT = 0.62;
+      else if (r.kickT > 0) r.kickT -= dt;
+      // the kick-off taker: the kicking side's man closest to the ball on the halfway line
+      if (st === 'kickoff') {
+        let best = null, bd = 9;
+        for (const o of g.players) if (o.team === g.kickoffTeam) { const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < bd) { bd = d; best = o; } }
+        r.kickoffK = best === p;
+      } else if (st !== 'play') r.kickoffK = false;
+      // final whistle: the winners celebrate, the losers stand hands on hips
+      let result = '';
+      if (over && st === 'fulltime' && g.stateT > 1.2 && speed < 0.8 && !down) {
+        const me = g.teams[p.team].score, them = g.teams[1 - p.team].score;
+        result = me > them ? 'cheer' : me < them ? 'dejected' : '';
+      }
       let mode = '';
-      if (p.held) {
+      if (p.held && !over) {
         if (ct && ct.c === p) mode = 'drive';                                    // the carrier grinding in the tackle
-        else if (ct && r.diveLatch > 0 && ct.tk[0] === p) mode = 'dwrap';        // dove in: wrapping at leg height
+        else if (ct && (r.diveLatch > 0 || r.mode === 'dwrap') && ct.tk[0] === p) mode = 'dwrap';        // dove in: wrapping at leg height (sticks until released)
         else mode = 'wrap';
       }
-      else if (p.down > 0) {
+      else if (down) {
         // fell with the momentum (forward) or was shoved / planted on the back
         const shove = b.carrier && b.carrier !== p && b.carrier.fend > 0 && Math.hypot(b.carrier.x - p.x, b.carrier.y - p.y) < 2.6;
         mode = p.fallFwd === false ? (shove ? 'stumble' : 'down') : 'fallF';
       }
       else if (p.dive > 0) mode = 'dive';
+      else if (r.kickT > 0 && K) mode = 'kick';
       else if (jackal) mode = 'jackal';
       else if (inRuck) mode = Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 1.7 ? 'pushLow' : 'push';
       else if (scrum) mode = 'pushLow';
+      else if (thrower && K) mode = lo && (lo.phase === 'throw' || lo.phase === 'done') ? 'loThrow' : 'loAim';
       else if (lineout) mode = loThrow && b.target === p ? 'loJump' : (loThrow && Math.hypot(p.x - b.target.x, p.y - b.target.y) < 2.35 ? 'loLift' : 'loReady');
-      else if (celebrate) mode = p === g.tryInfo.scorer ? 'score' : 'cheer';
+      else if (celebrate) mode = p === tr.scorer ? 'score' : 'cheer';
+      else if (result) mode = result;
+      else if (K && tr && p.team !== tr.team && speed < 0.6 && p.id !== this.dejCap) mode = 'dejected';
       if (mode !== r.mode) {
-        if (mode === 'down') a.play('Death01', { fade: 0.14, speed: 1.8 });
-        else if (mode === 'stumble') { r.stagger = Math.max(r.stagger || 0, 0.9); a.play('Death01', { fade: 0.09, speed: 2.3 }); }
-        // forward fall: blend from the run into the prone pose, so the body pitches forward over the legs;
-        // the Swim clip holds the body ~0.8 model units up (it is a swimming clip) — the prone offset drops it to the turf
-        else if (mode === 'fallF') a.play('Swim_Fwd_Loop', { fade: r.mode === 'dive' ? 0.08 : 0.22, loop: true, at: 0.2, speed: 0.12 });
-        else if (mode === 'dive') a.play('Swim_Fwd_Loop', { fade: 0.12, loop: true, at: 0.2, speed: 0.5 });
-        else if (mode === 'drive') {
-          // a dominant hit knocks the carrier back a beat before the wrestle
-          if (ct && ct.dominant) r.stagger = Math.max(r.stagger || 0, 1.15);
-          a.play('Push_Loop', { fade: 0.08, loop: true, at: (p.id * 0.29) % 1.5, speed: ct && ct.dominant ? 0.8 : 1.5 });
+        const prev = r.mode;
+        if (K) {
+          if (mode === 'down') a.play('Death01', { fade: 0.14, speed: 1.8 });
+          else if (mode === 'stumble') { r.stagger = Math.max(r.stagger || 0, 0.9); a.play('Death01', { fade: 0.09, speed: 2.3 }); }
+          // forward fall: the knees go, the body pitches over the ball onto the chest; the ball is placed back.
+          // A man already flat (after a dive) stays in his landing; a tackler goes down still holding the legs
+          else if (mode === 'fallF') {
+            if (prev === 'dive' || prev === 'dwrap') { /* keep the dive's landing */ }
+            else if (tr && p === tr.scorer) a.play('K_Dive', { fade: 0.1, at: 0.2, speed: 1.1 }); // the scorer goes over and grounds it at full stretch
+            else if (prev === 'wrap' || r.tackler) a.play('K_TackleGround', { fade: 0.2 });
+            else a.play('K_FallFwd', { fade: 0.14, speed: 1.15 });
+          }
+          else if (mode === 'dive') a.play(r.diveBall ? 'K_Dive' : 'K_DiveTackle', { fade: 0.08, at: 0.06 });
+          else if (mode === 'dwrap') { if (prev !== 'dive') a.play('K_DiveTackle', { fade: 0.1, at: 0.4 }); }
+          else if (mode === 'drive') {
+            if (ct && ct.dominant) r.stagger = Math.max(r.stagger || 0, 1.15);
+            a.play('K_Drive', { fade: 0.12, loop: true, at: (p.id * 0.13) % 0.6, speed: ct && ct.dominant ? 0.7 : 1.1 });
+          }
+          else if (mode === 'wrap') a.play('K_TackleWrap', { fade: 0.1, loop: true, at: (p.id * 0.17) % 0.7, speed: ct && ct.gang ? 1.2 : 1 });
+          else if (mode === 'kick') a.play('M_Kick', { fade: 0.08, at: 0.24, speed: 1.15 });
+          else if (mode === 'jackal') a.play('K_Jackal', { fade: 0.22, loop: true });
+          else if (mode === 'pushLow' && scrum) a.play('K_Scrum', { fade: 0.3, loop: true, at: (p.id * 0.23) % 0.8 });
+          else if (mode === 'pushLow' || mode === 'push') a.play('K_Ruck', { fade: 0.25, loop: true, at: (p.id * 0.29) % 0.9, speed: mode === 'push' ? 1.2 : 1 });
+          else if (mode === 'loAim') a.play('K_LoThrow', { fade: 0.25, loop: true, at: 0.2, speed: 0.0001 });
+          else if (mode === 'loThrow') a.play('K_LoThrow', { fade: 0.06, at: 0.5 });
+          else if (mode === 'loReady') a.stop(0.3);
+          else if (mode === 'loJump') a.play('K_LoJump', { fade: 0.14, loop: true });
+          else if (mode === 'loLift') a.play('K_LoLift', { fade: 0.16, loop: true });
+          else if (mode === 'score' || mode === 'cheer') a.play('K_Cheer', { fade: 0.3, loop: true, at: (p.id * 0.11) % 0.7, speed: 0.8 + (p.id % 3) * 0.12 });
+          else if (mode === 'dejected') a.play('K_Dejected', { fade: 0.45, loop: true, at: (p.id * 0.37) % 2.4 });
+          else {
+            a.stop(prev === 'down' ? 0.45 : prev === 'push' || prev === 'pushLow' || prev === 'jackal' ? 0.35 : 0.25);
+            // getting up: from the back, roll over onto the front; from the front, push up off the turf (CMU pop-up)
+            if (prev === 'down' || prev === 'stumble') { a.play('Roll', { fade: 0.12, loop: true, at: 0.5, speed: 1.35 }); r.getup = 0.55; }
+            else if (prev === 'fallF' || prev === 'dwrap' || prev === 'dive') { a.play('M_GetUp', { fade: 0.12, at: 0.3, speed: 1.5 }); r.getup = 0.42; }
+          }
+        } else {
+          if (mode === 'down') a.play('Death01', { fade: 0.14, speed: 1.8 });
+          else if (mode === 'stumble') { r.stagger = Math.max(r.stagger || 0, 0.9); a.play('Death01', { fade: 0.09, speed: 2.3 }); }
+          else if (mode === 'fallF') a.play('Swim_Fwd_Loop', { fade: prev === 'dive' ? 0.08 : 0.22, loop: true, at: 0.2, speed: 0.12 });
+          else if (mode === 'dive') a.play('Swim_Fwd_Loop', { fade: 0.12, loop: true, at: 0.2, speed: 0.5 });
+          else if (mode === 'drive') a.play('Push_Loop', { fade: 0.08, loop: true, at: (p.id * 0.29) % 1.5, speed: 1.5 });
+          else if (mode === 'wrap') a.play('Push_Loop', { fade: 0.1, loop: true, at: (p.id * 0.37) % 2 });
+          else if (mode === 'dwrap') a.play('Swim_Fwd_Loop', { fade: 0.1, loop: true, at: 0.25, speed: 0.4 });
+          else if (mode === 'jackal') a.play('Fixing_Kneeling', { fade: 0.25, loop: true, at: 0.85, speed: 0.55 });
+          else if (mode === 'pushLow') a.play('Crouch_Fwd_Loop', { fade: 0.25, loop: true, at: (p.id * 0.41) % 2, speed: 0.85 });
+          else if (mode === 'push') a.play('Push_Loop', { fade: 0.25, loop: true, at: (p.id * 0.37) % 2 });
+          else if (mode === 'loReady') a.play('Crouch_Idle_Loop', { fade: 0.3, loop: true, at: (p.id * 0.31) % 2.9 });
+          else if (mode === 'loJump') a.play('Jump_Loop', { fade: 0.16, loop: true });
+          else if (mode === 'loLift') a.play('Jump_Start', { fade: 0.2, loop: true, at: 0.32, speed: 0.0001 });
+          else if (mode === 'score') a.play('Jump_Loop', { fade: 0.25, loop: true });
+          else if (mode === 'cheer') a.play('Dance_Loop', { fade: 0.3, loop: true, at: p.id * 0.13 });
+          else {
+            a.stop(prev === 'down' ? 0.45 : 0.25);
+            if (prev === 'down' || prev === 'stumble') { a.play('Roll', { fade: 0.12, loop: true, at: 0.5, speed: 1.35 }); r.getup = 0.55; }
+            else if (prev === 'fallF' || prev === 'dwrap') { a.play('Crouch_Idle_Loop', { fade: 0.14, loop: true, at: 0.4, speed: 1.3 }); r.getup = 0.3; }
+          }
         }
-        else if (mode === 'wrap') a.play('Push_Loop', { fade: 0.1, loop: true, at: (p.id * 0.37) % 2, speed: ct && ct.gang ? 1.25 : 1.05 });
-        else if (mode === 'dwrap') a.play('Swim_Fwd_Loop', { fade: 0.1, loop: true, at: 0.25, speed: 0.4 });
-        else if (mode === 'jackal') a.play('Fixing_Kneeling', { fade: 0.25, loop: true, at: 0.85, speed: 0.55 });
-        else if (mode === 'pushLow') a.play('Crouch_Fwd_Loop', { fade: 0.25, loop: true, at: (p.id * 0.41) % 2, speed: 0.85 });
-        else if (mode === 'push') a.play('Push_Loop', { fade: 0.25, loop: true, at: (p.id * 0.37) % 2 });
-        else if (mode === 'loReady') a.play('Crouch_Idle_Loop', { fade: 0.3, loop: true, at: (p.id * 0.31) % 2.9 });
-        else if (mode === 'loJump') a.play('Jump_Loop', { fade: 0.16, loop: true });
-        else if (mode === 'loLift') a.play('Jump_Start', { fade: 0.2, loop: true, at: 0.32, speed: 0.0001 });
-        else if (mode === 'score') a.play('Jump_Loop', { fade: 0.25, loop: true });
-        else if (mode === 'cheer') a.play('Dance_Loop', { fade: 0.3, loop: true, at: p.id * 0.13 });
-        else {
-          a.stop(r.mode === 'down' ? 0.45 : 0.25);
-          // getting up: from the back, roll over onto the front; from the front, push up through a crouch
-          if (r.mode === 'down' || r.mode === 'stumble') { a.play('Roll', { fade: 0.12, loop: true, at: 0.5, speed: 1.35 }); r.getup = 0.55; }
-          else if (r.mode === 'fallF' || r.mode === 'dwrap') { a.play('Crouch_Idle_Loop', { fade: 0.14, loop: true, at: 0.4, speed: 1.3 }); r.getup = 0.3; }
-        }
+        if (mode === 'wrap' || mode === 'dwrap') r.tackler = 1; else if (mode !== 'fallF') r.tackler = 0;
         // faces: roar after a try, grimace on the ground, effort when sprinting
-        a.express(mode === 'score' ? { open: 0.75, smile: 0.7, blink: 0 } : mode === 'cheer' ? { open: 0.45, smile: 0.8, blink: 0 } : mode === 'down' || mode === 'fallF' || mode === 'stumble' || mode === 'dwrap' ? { open: 0.35, smile: 0, blink: 0.6 } : mode === 'drive' || mode === 'wrap' ? { open: 0.5, smile: 0, blink: 0.3 } : { open: 0, smile: 0, blink: 0 });
+        a.express(mode === 'score' ? { open: 0.75, smile: 0.7, blink: 0 } : mode === 'cheer' ? { open: 0.45, smile: 0.8, blink: 0 } : mode === 'down' || mode === 'fallF' || mode === 'stumble' || mode === 'dwrap' ? { open: 0.35, smile: 0, blink: 0.6 } : mode === 'drive' || mode === 'wrap' ? { open: 0.5, smile: 0, blink: 0.3 } : mode === 'dejected' ? { open: 0, smile: 0, blink: 0.3 } : { open: 0, smile: 0, blink: 0 });
         r.mode = mode;
       }
       if (r.getup > 0) {
         r.getup -= dt;
         if (r.getup <= 0) {
           // only fade the get-up itself out (a mode change may have replaced the clip meanwhile)
-          if (!mode && a.over && (a.over.name === 'Roll' || a.over.name === 'Crouch_Idle_Loop')) a.stop(0.3);
+          if (!mode && a.over && (a.over.name === 'Roll' || a.over.name === 'Crouch_Idle_Loop' || a.over.name === 'M_GetUp')) a.stop(0.3);
           r.getup = 0;
         }
       }
+      // a finished one-shot kick or throw hands back to the legs
+      if ((mode === '' || mode === 'loReady') && a.over && (a.over.name === 'M_Kick' || a.over.name === 'K_LoThrow') && a.over.target > 0) a.stop(0.25);
       if (!mode) {
         // idle life: a quick blink every few seconds (offset per player) and the resting smile
         const blink = ((this.time + (r.blinkOff || 0)) % 4.1) < 0.09 ? 1 : 0;
         a.express({ open: p.sprint && r.vis > 5 ? 0.25 : 0, blink, smile: tr && p.team !== tr.team ? 0 : (r.restSmile || 0) });
       }
-      a.locomote(mode ? 0 : speed, dt, { sprint: p.sprint });
+      a.locomote(mode && mode !== 'loReady' ? 0 : speed, dt, { sprint: p.sprint });
       // upper-body layer
       const receiving = b.state === 'air' && !b.kicked && b.target === p && Math.hypot(b.x - p.x, b.y - p.y) < 7;
       const catching = b.state === 'air' && b.kicked && Math.hypot(b.tx - p.x, b.ty - p.y) < 2.5 && b.z > 1.2 && b.vz < 0;
+      const holdKick = (carrying && ((p.kickCharge > 0) || (p.dropCharge > 0))) || (convK && g.conv.phase === 'aim') || (r.kickoffK && st === 'kickoff');
       let up = '';
       if (!mode) {
         if (p.fend > 0) up = 'fend';
         else if (p.passAnim > 0) up = 'pass';
+        else if (holdKick && K) up = 'hold';
         else if (carrying) up = 'carry';
         else if (receiving || catching) up = 'catch';
-      } else if (mode === 'dive' && carrying) up = 'reach'; // arms locked out to ground the ball
+      } else if (mode === 'dive' && carrying && !K) up = 'reach'; // arms locked out to ground the ball
       if (up !== r.upperMode) {
-        if (up === 'fend') a.layer('Spell_Simple_Shoot', 1, { at: 0.18, speed: 0.0001 });
+        if (up === 'fend') a.layer(K ? 'K_Fend' : 'Spell_Simple_Shoot', 1, K ? {} : { at: 0.18, speed: 0.0001 });
         else if (up === 'reach') a.layer('Reach', 1);
+        else if (up === 'pass' && K) a.layer((p.passSide || 1) > 0 ? 'K_PassR' : 'K_PassL', 1, { once: true, at: 0.1 });
+        else if (up === 'catch' && K) a.layer('K_Catch', 1);
+        else if (up === 'hold') a.layer('K_KickHold', 1);
         else if (up === 'pass' || up === 'catch') a.layer('Pistol_Aim_Neutral', 1);
         else if (up === 'carry') a.layer('Pistol_Idle_Loop', 0.9);
         else a.layer(null);
@@ -2452,23 +2535,29 @@
       } else if (r.tuckK) r.tuckK = (r.tuckK || 0) * Math.max(0, 1 - dt * 6);
       a.update(dt);
       // procedural touches on top of the mocap
-      // kick: swing the right leg (charge = wind back, negative = follow-through)
-      let kc = p.kickCharge > 0 ? p.kickCharge : 0;
-      if (p.kickAnim > 0) kc = p.kickAnim > 0.32 ? 0.9 : -1.4; // wind-up then the swing through
-      if (g.state === 'conversion' && g.conv && p === g.conv.kicker) kc = g.conv.phase === 'aim' ? 0.35 : g.conv.ft < 0.5 ? -1.4 : 0;
-      r.kick += (kc - r.kick) * Math.min(1, dt * (p.kickAnim > 0 ? 22 : 12));
-      if (Math.abs(r.kick) > 0.02 && !mode) {
-        a.turn('thigh_R', X, r.kick * 0.9);
-        a.turn('shin_R', X, -Math.max(0, r.kick) * 1.3);
-        a.turn('spine_002', X, -r.kick * 0.15);
+      if (!K) {
+        // kick: swing the right leg (charge = wind back, negative = follow-through)
+        let kc = p.kickCharge > 0 ? p.kickCharge : 0;
+        if (p.kickAnim > 0) kc = p.kickAnim > 0.32 ? 0.9 : -1.4;
+        if (convK) kc = g.conv.phase === 'aim' ? 0.35 : g.conv.ft < 0.5 ? -1.4 : 0;
+        r.kick += (kc - r.kick) * Math.min(1, dt * (p.kickAnim > 0 ? 22 : 12));
+        if (Math.abs(r.kick) > 0.02 && !mode) {
+          a.turn('thigh_R', X, r.kick * 0.9);
+          a.turn('shin_R', X, -Math.max(0, r.kick) * 1.3);
+          a.turn('spine_002', X, -r.kick * 0.15);
+        }
+        // pass: shoulders swing toward the receiver
+        let twist = 0;
+        if (p.passAnim > 0) { const u = 1 - p.passAnim / 0.35; twist = (p.passSide || 1) * -0.75 * Math.sin(u * Math.PI); }
+        r.twist += (twist - r.twist) * Math.min(1, dt * 16);
+        if (Math.abs(r.twist) > 0.01) { a.turn('spine_002', Y, r.twist * 0.5); a.turn('spine_003', Y, r.twist * 0.5); }
+      } else if (p.kickCharge > 0 && carrying && !mode) {
+        // holding the kick button: the kicking leg cocks back a little, the eyes go to the ball
+        const kc = Math.min(1, p.kickCharge);
+        a.turn('thigh_R', X, kc * 0.45); a.turn('shin_R', X, kc * 0.6);
       }
-      // pass: shoulders swing toward the receiver
-      let twist = 0;
-      if (p.passAnim > 0) { const u = 1 - p.passAnim / 0.35; twist = (p.passSide || 1) * -0.75 * Math.sin(u * Math.PI); }
-      r.twist += (twist - r.twist) * Math.min(1, dt * 16);
-      if (Math.abs(r.twist) > 0.01) { a.turn('spine_002', Y, r.twist * 0.5); a.turn('spine_003', Y, r.twist * 0.5); }
       // the offload: the ball visibly leaves the hand as the carrier goes to ground
-      if (p.passAnim > 0 && (mode === 'fallF' || mode === 'down' || mode === 'stumble' || mode === 'dwrap')) {
+      if (p.passAnim > 0 && (mode === 'fallF' || mode === 'down' || mode === 'stumble' || mode === 'dwrap' || mode === 'drive')) {
         const u = 1 - p.passAnim / 0.35, sw = Math.sin(u * Math.PI);
         a.turn((p.passSide || 1) > 0 ? 'upper_arm_R' : 'upper_arm_L', X, -sw * 0.9);
       }
@@ -2476,51 +2565,55 @@
       if (!mode && !carrying && b.state === 'loose' && b.z < 0.45) {
         const bd = Math.hypot(b.x - p.x, b.y - p.y);
         r.bendK = (r.bendK || 0) + ((bd < 1.5 ? 1 - bd / 1.5 : 0) - (r.bendK || 0)) * Math.min(1, dt * 8);
-        if (r.bendK > 0.03) {
-          a.turn('spine_002', X, r.bendK * 0.5); a.turn('spine_003', X, r.bendK * 0.4);
-          a.turn('neck', X, r.bendK * 0.25);
-        }
       } else r.bendK = (r.bendK || 0) * Math.max(0, 1 - dt * 8);
-      // head tracks the ball
-      if (!mode && !carrying && !(tr && p.team !== tr.team)) {
-        const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
-        const toBall = wrap(Math.atan2(-(b.y - p.y), b.x - p.x) - r.heading);
-        r.look += (clamp(toBall, -1.1, 1.1) * 0.8 - r.look) * Math.min(1, dt * 6);
-        a.turn('head', Y, r.look * 0.7); a.turn('neck', Y, r.look * 0.3);
+      if (r.bendK > 0.03) {
+        a.turn('spine_002', X, r.bendK * 0.5); a.turn('spine_003', X, r.bendK * 0.4);
+        a.turn('neck', X, r.bendK * 0.25);
       }
+      // head tracks the ball (smoothly released when a full-body clip takes over, no snap)
+      const lookOn = (!mode || mode === 'loReady') && !carrying && !(tr && p.team !== tr.team);
+      const wrapA = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+      const toBall = lookOn ? clamp(wrapA(Math.atan2(-(b.y - p.y), b.x - p.x) - r.heading), -1.1, 1.1) * 0.8 : 0;
+      r.look += (toBall - r.look) * Math.min(1, dt * 6);
+      if (Math.abs(r.look) > 0.005) { a.turn('head', Y, r.look * 0.7); a.turn('neck', Y, r.look * 0.3); }
       // ---- try reactions: the mob around the scorer, the long walk back ----
       if (tr) {
         const sc = tr.scorer;
-        if (p.team === tr.team && p.down <= 0) {
-          // the first man in leaps at the scorer: a chest bump, then everyone's arms are up
+        if (p.team === tr.team && !down) {
+          // the first man in leaps at the scorer: a chest bump
           let near = p === sc ? 99 : Math.hypot(p.x - sc.x, p.y - sc.y);
           if (p === sc) for (const o of g.players) { if (o.team === p.team && o !== p && o.down <= 0) near = Math.min(near, Math.hypot(o.x - sc.x, o.y - sc.y)); }
           if (near < 1.7 && r.vis < 3.5 && !r.bumped) { r.bumped = 1; r.hopT = 0.45; }
-          if (r.hopT > 0) {
-            // mid-air: lean in, arms out to grab a shirt
+          if (r.hopT > 0 && !K) {
             const arc = Math.sin(clamp(1 - r.hopT / 0.45, 0, 1) * Math.PI);
             a.turn('upper_arm_L', X, -1.5 - arc * 0.35); a.turn('upper_arm_R', X, -1.5 - arc * 0.35);
             a.turn('forearm_L', X, -0.35); a.turn('forearm_R', X, -0.35);
             a.turn('spine_002', X, arc * 0.15);
-          } else if (celebrate) {
-            // arms to the crowd, pumping; the scorer's go highest
+          } else if (celebrate && !K) {
             const wv = Math.sin(this.time * 7.5 + p.id * 1.9);
             const raise = p === sc ? 2.7 : 2.45;
             a.turn('upper_arm_L', X, -(raise + wv * 0.22)); a.turn('upper_arm_R', X, -(raise - wv * 0.22));
             a.turn('forearm_L', X, -0.15); a.turn('forearm_R', X, -0.15);
           }
-        } else if (p.team !== tr.team && p.down <= 0) {
+        } else if (p.team !== tr.team && !down) {
           if (p.id === this.dejCap) {
             // the captain claps the effort, alone
             const cl = Math.max(0, Math.sin(this.time * 10 + 0.7));
             a.turn('upper_arm_L', X, -1.2); a.turn('upper_arm_R', X, -1.2);
             a.turn('forearm_L', X, -0.5 - cl * 0.55); a.turn('forearm_R', X, -0.5 - cl * 0.55);
-          } else {
+          } else if (mode !== 'dejected') {
             // heads down on the walk back
             a.turn('head', X, 0.34); a.turn('neck', X, 0.2); a.turn('spine_002', X, 0.1);
           }
         }
       } else r.bumped = 0;
+      // lineout lifters face their jumper and close in under him (the engine spaces the line out)
+      if (mode === 'loLift' && b.target) {
+        const dx = b.target.x - p.x, dy = b.target.y - p.y, d = Math.hypot(dx, dy) || 1;
+        r.heading = Math.atan2(-dy, dx); r.root.rotation.y = r.heading;
+        const k = Math.max(0, d - 0.62);
+        r.root.position.x += (dx / d) * k; r.root.position.z += (dy / d) * k;
+      }
       // lean into turns; sprint lean and the lean-back on a hard stop (model forward = root-local +x, so pitch is rotation.z)
       const lat = (-p.fy * p.vx + p.fx * p.vy) / 8;
       r.lean += (clamp(lat, -0.4, 0.4) * (p.step > 0 ? 1.2 : 0.5) * (mode ? 0 : 1) - r.lean) * Math.min(1, dt * 10);
@@ -2528,20 +2621,18 @@
       const acc = dt > 0 ? (speed - (r.prevSpeed || 0)) / dt : 0;
       r.prevSpeed = speed;
       r.brake = (r.brake || 0) + (clamp(-acc / 16, 0, 1) * (mode ? 0 : 1) - (r.brake || 0)) * Math.min(1, dt * 6);
-      const pitch = (mode ? 0 : -clamp((speed - 4.5) / 5, 0, 1) * 0.11) + r.brake * 0.16 + (r.stagger || 0) * 0.3;
+      const pitch = (mode ? 0 : -clamp((speed - 4.5) / 5, 0, 1) * (K ? 0.16 : 0.11)) + r.brake * 0.16 + (r.stagger || 0) * (K && mode === 'drive' ? -0.25 : 0.3);
       r.pitch = (r.pitch || 0) + (pitch - (r.pitch || 0)) * Math.min(1, dt * 9);
       r.tilt.rotation.z = r.pitch;
       r.tilt.rotation.x = r.lean;
-      r.fall += ((p.down > 0 || p.dive > 0 ? 1 : 0) - r.fall) * Math.min(1, dt * 10);
+      r.fall += ((down || p.dive > 0 ? 1 : 0) - r.fall) * Math.min(1, dt * 10);
       // ---- ground contact and flight ----
-      // the prone clips (Swim) hold the body ~0.8 model units above the turf: drop the mesh so the fall, the dive tackle
-      // and the score dive actually land on the grass instead of floating
-      r.prone = (r.prone || 0) + ((mode === 'fallF' || mode === 'dwrap' ? 1 : 0) - (r.prone || 0)) * Math.min(1, dt * (mode === 'fallF' || mode === 'dwrap' ? 7 : 11));
-      let y = -r.prone * 0.8 * scale;
-      if (mode === 'dive') {
-        // the dive leaves the feet: an airborne arc, then the landing blends into the prone offset
-        const u = 1 - clamp(p.dive / 0.38, 0, 1);
-        y += Math.sin(clamp(u, 0, 1) * Math.PI) * 0.3 * scale - 0.22 * scale;
+      let y = 0;
+      if (!K) {
+        // the old prone clips (Swim) hold the body ~0.8 model units above the turf: drop the mesh onto the grass
+        r.prone = (r.prone || 0) + ((mode === 'fallF' || mode === 'dwrap' ? 1 : 0) - (r.prone || 0)) * Math.min(1, dt * (mode === 'fallF' || mode === 'dwrap' ? 7 : 11));
+        y = -r.prone * 0.8 * scale;
+        if (mode === 'dive') { const u = 1 - clamp(p.dive / 0.38, 0, 1); y += Math.sin(clamp(u, 0, 1) * Math.PI) * 0.3 * scale - 0.22 * scale; }
       }
       if (mode === 'loJump') y = clamp(b.z - 2.0, 0, 1.4) * 0.5 * scale; // the lineout lift, following the ball
       // the chest-bump leap: both feet leave the turf for a beat
@@ -3296,6 +3387,7 @@
       Object.assign(W.fg, { state: 'walkout', ball: fakeBall, players: proxies, contact: null, ruck: null, conv: null, tryInfo: null, hitStop: 0, prompts: null });
       this.walk = W;
       this.tunnel.visible = true;
+      if (this.tunnelFlag) this.tunnelFlag.visible = false;
       for (const j of this.jets) j.nz.visible = true;
       for (const r of this.rigs) r.lastX = undefined;
       this.snap = true;
@@ -3306,6 +3398,7 @@
       if (!W) return;
       this.walk = null;
       this.tunnel.visible = false;
+      if (this.tunnelFlag) this.tunnelFlag.visible = true;
       for (const j of this.jets) { j.nz.visible = false; j.k = 0; for (const s of j.sprites) s.visible = false; }
       this.cine = false; this.snap = true; this.fovK = 1;
       this.ballMesh.visible = true;
@@ -3746,7 +3839,22 @@
       for (const p of g.players) {
         const r = this.rigs[p.id];
         const ld = p.down > 0 ? 0 : this.lead;
-        r.root.position.set(p.x + p.vx * ld, 0, p.y + p.vy * ld);
+        // two men on the turf never lie inside each other: ease them apart (render only, ~1 m spacing)
+        let ox = 0, oz = 0;
+        if (p.down > 0) {
+          for (const q of g.players) {
+            if (q === p || !(q.down > 0)) continue;
+            // bodies are long: men lying head to head are slid apart sideways (across the line joining them)
+            const lo = p.id < q.id ? p : q, hi = lo === p ? q : p;
+            const dx = hi.x - lo.x, dy = hi.y - lo.y, d = Math.hypot(dx, dy);
+            if (d < 1.9) {
+              const k = (1.9 - d) * 0.32 * (lo === p ? 1 : -1), nx = d > 1e-3 ? -dy / d : 0, ny = d > 1e-3 ? dx / d : 1;
+              ox += nx * k; oz += ny * k;
+            }
+          }
+        }
+        r.sepX = (r.sepX || 0) + (ox - (r.sepX || 0)) * kr; r.sepZ = (r.sepZ || 0) + (oz - (r.sepZ || 0)) * kr;
+        r.root.position.set(p.x + p.vx * ld + r.sepX, 0, p.y + p.vy * ld + r.sepZ);
         // heading (smoothed, shortest way round)
         const target = Math.atan2(-p.fy, p.fx);
         const dh = wrap(target - r.heading);
@@ -3893,7 +4001,11 @@
         r.root.updateMatrixWorld(true);
         if (r.ath) {
           const tuck = (r.tuckK || 0) > 0.6;
-          if (p.fend > 0 || tuck) {
+          if (r.k2 && p.fend > 0) {
+            // hand-off: the ball rides in the right hand while the left arm is locked out
+            r.ath.bone.hand_R.getWorldPosition(m.position);
+            m.position.x += Math.cos(r.heading) * 0.06; m.position.z -= Math.sin(r.heading) * 0.06;
+          } else if (p.fend > 0 || tuck) {
             // one hand: the fend pushes with the left arm, the ball stays in the right hand; the open-field tuck
             // pins it at the hip (the Tuck_R arm layer holds it there). Anchored at the hip rather than the hand:
             // the layer blends against the pumping arms, and the ball must not wobble with them.
@@ -3917,9 +4029,11 @@
         this.updateTrail(g, m.position);
         return;
       }
-      // sevens conversions are drop kicks: while the kicker waits, the ball is held in his hands (no tee)
-      if (g.state === 'conversion' && g.conv && g.conv.kicker && b.state === 'dead' && g.conv.phase !== 'flight') {
-        const kr = this.rigs[g.conv.kicker.id];
+      // sevens conversions and kick-offs are drop kicks: while the kicker waits, the ball is held in his hands (no tee)
+      let koK = null;
+      if (g.state === 'kickoff' && b.state === 'dead') for (const q of g.players) if (this.rigs[q.id] && this.rigs[q.id].kickoffK) koK = q;
+      if ((g.state === 'conversion' && g.conv && g.conv.kicker && b.state === 'dead' && g.conv.phase !== 'flight') || koK) {
+        const kr = this.rigs[(koK || g.conv.kicker).id];
         kr.root.updateMatrixWorld(true);
         if (kr.ath) {
           kr.ath.bone.hand_L.getWorldPosition(m.position);
@@ -3932,9 +4046,21 @@
         // held nose-down for the drop: long axis pitched toward the boot
         m.rotation.set(0, kr.heading, 1.25, 'YZX');
         this.ballBlob.visible = true;
-        this.ballBlob.position.set(b.x, 0.02, b.y);
+        this.ballBlob.position.set(m.position.x, 0.02, m.position.z);
         this.ballBlob.scale.setScalar(0.8 * BS / 1.75);   // in step with the ball
         this.ballBlob.material.opacity = 0.45;
+        this.updateTrail(g, m.position);
+        return;
+      }
+      // the try: the ball stays pinned under the scorer's hands while he is down on it
+      const tsr = g.state === 'try' && g.tryInfo && g.tryInfo.scorer && this.rigs[g.tryInfo.scorer.id];
+      if (tsr && tsr.ath && tsr.k2 && (tsr.mode === 'fallF' || tsr.mode === 'dive')) {
+        tsr.root.updateMatrixWorld(true);
+        tsr.ath.bone.hand_L.getWorldPosition(m.position); tsr.ath.bone.hand_R.getWorldPosition(this._v2);
+        m.position.add(this._v2).multiplyScalar(0.5);
+        m.position.y = Math.max(0.095 * BS, m.position.y - 0.08);
+        m.rotation.set(0, tsr.heading + Math.PI / 2, 0);
+        this.ballBlob.visible = true; this.ballBlob.position.set(m.position.x, 0.02, m.position.z);
         this.updateTrail(g, m.position);
         return;
       }

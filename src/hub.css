@@ -135,3 +135,6 @@
 #hub .hs-top .lang-sw button { min-width: 40px; border-radius: 999px; color: var(--hs-ivory); opacity: .7; background: transparent; font: 800 12px/1 Inter, sans-serif; letter-spacing: .1em; }
 #hub .hs-top .lang-sw button:hover { opacity: 1; color: var(--hs-ivory); }
 #hub .hs-top .lang-sw button.on { opacity: 1; background: var(--hs-ivory); color: var(--hs-navy); }
+/* the club bar: a real frame of the 3D pub scene */
+.hs-art-pint { place-items: center; }
+.hs-art-pint .hs-pub { width: min(100%, 760px); aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; box-shadow: 0 30px 70px rgba(0, 0, 0, .6); }

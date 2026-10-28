@@ -340,4 +340,4 @@
 .pub-duo-vs { isolation: isolate; overflow: hidden; }
 .pub-duo-vs::before { content: ''; position: absolute; inset: 0; z-index: -1; background: url('../assets/site/pub-bar.jpg') 50% 40% / cover no-repeat; filter: brightness(.82); }
 .pub-duo-p .pd-art::before { display: none; }
-.pub-duo-p .pd-art { overflow: visible; }
+.pub-duo-p .pd-art { overflow: visible; background: none; isolation: auto; }

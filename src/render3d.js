@@ -2343,6 +2343,8 @@
       const X = R.ATHLETE_CLIPS2;
       if (!X) return false;
       X.equip(a);
+      // owner 2026-10-28: the CMU gaits read as a frantic 'chicken run' — keep the original Quaternius walk/jog/sprint
+      if (!R.MOCAP_GAITS) return true;
       ['M_Walk', 'M_Jog', 'M_Run'].forEach((n, k) => {
         const c = X.clips[n], i = k + 1;
         if (!c || !c.speed || !a.act[n + '@legs']) return;
@@ -2687,7 +2689,7 @@
       // the chest-bump leap: both feet leave the turf for a beat
       if (r.hopT > 0) { r.hopT -= dt; y += Math.sin(clamp(1 - r.hopT / 0.45, 0, 1) * Math.PI) * 0.42 * scale; }
       r.root.position.y = y;
-      if (K) this.footLock(r, a, dt, (!mode || mode === 'loReady' || mode === 'dejected') && !p.held && p.dive <= 0 && dt > 0 && !(r.hopT > 0));
+      if (K && R.FOOT_LOCK) this.footLock(r, a, dt, (!mode || mode === 'loReady' || mode === 'dejected') && !p.held && p.dive <= 0 && dt > 0 && !(r.hopT > 0));
     }
 
     // jersey texture per player. Torso: u wraps the body (front u=0.25, back u=0.75), v 0.25..1 hem..collar.
@@ -4317,43 +4319,44 @@
       const sc = this.w < 560 ? Math.max(0.68, this.w / 560) : 1;
       ctx.save();
       ctx.translate(this.touchUI ? 10 : 18, this.touchUI ? 10 : 18); ctx.scale(sc, sc);
-      const H = 40, poss = g.possessionTeam();
+      const H = 40, poss = g.possessionTeam(), GAP = 4, R6 = 6;
       let x = 0;
-      // logo block: the SEVENS mark (volt ball, italic 7) on ink
-      ctx.fillStyle = '#0a0d14'; slant(ctx, x, 0, 46, H, 6); ctx.fill();
-      ctx.save(); ctx.translate(x + 24, H / 2); ctx.rotate(-36 * DEG);
-      ctx.beginPath(); ctx.ellipse(0, 0, 17, 10.5, 0, 0, Math.PI * 2); ctx.fillStyle = '#E8B64C'; ctx.fill(); ctx.clip();
-      ctx.rotate(36 * DEG); ctx.fillStyle = '#0a0d14';
-      ctx.beginPath(); ctx.moveTo(-15, -11); ctx.lineTo(16, -11); ctx.lineTo(13, -6); ctx.lineTo(-10, -6); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(10, -6); ctx.lineTo(16, -6); ctx.lineTo(3, 18); ctx.lineTo(-3, 18); ctx.fill();
+      // one rounded navy plate behind everything; blocks sit inside it with even gaps (nothing overlaps)
+      const W = 48 + GAP + (128 + GAP) * 2 + 86;
+      ctx.fillStyle = 'rgba(10,14,26,0.9)'; rr(ctx, -4, -4, W + 8, H + 8, 10); ctx.fill();
+      // logo: the gold rugby ball with its seam and stitches
+      ctx.save(); ctx.translate(x + 24, H / 2); ctx.rotate(-34 * DEG);
+      const bg = ctx.createLinearGradient(0, -10, 0, 10); bg.addColorStop(0, '#F5D58A'); bg.addColorStop(0.55, '#E8B64C'); bg.addColorStop(1, '#B8862A');
+      ctx.beginPath(); ctx.ellipse(0, 0, 17, 10, 0, 0, Math.PI * 2); ctx.fillStyle = bg; ctx.fill();
+      ctx.strokeStyle = '#0A0E1A'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(0, 2, 13, 6.5, 0, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+      ctx.strokeStyle = '#F4EFE6'; ctx.lineWidth = 1;
+      for (let k = -3; k <= 3; k++) { const a = Math.PI * 1.5 + k * 0.11, sx = Math.cos(a) * 13, sy = 2 + Math.sin(a) * 6.5; ctx.beginPath(); ctx.moveTo(sx, sy - 1.8); ctx.lineTo(sx, sy + 1.8); ctx.stroke(); }
       ctx.restore();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      x += 50;
+      x += 48 + GAP;
       const team = (t, k) => {
-        // colour chip, short code (broadcast style), score
-        ctx.fillStyle = 'rgba(10,14,26,0.92)'; slant(ctx, x, 0, 132, H, 6); ctx.fill();
-        ctx.fillStyle = k.main; slant(ctx, x, 0, 12, H, 6); ctx.fill();
-        ctx.fillStyle = k.stripe; ctx.fillRect(x + 3, H - 5, 10, 3);
-        ctx.fillStyle = '#ffffff'; ctx.font = `400 28px ${DISPLAY}`; ctx.textAlign = 'left';
+        // team block: colour bar, short code, possession pip, score tile — all inside 128 px
+        ctx.fillStyle = 'rgba(23,32,54,0.95)'; rr(ctx, x, 0, 128, H, R6); ctx.fill();
+        ctx.fillStyle = k.main; rr(ctx, x + 6, 8, 4, H - 16, 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.font = `400 26px ${DISPLAY}`; ctx.textAlign = 'left';
         const d = g.teamDefs[t], nm = (d && (d.short || d.abbr)) || g.teams[t].name;
-        ctx.fillText(nm.toUpperCase(), x + 22, H / 2 + 2);
-        // possession pip
+        ctx.fillText(nm.toUpperCase().slice(0, 4), x + 17, H / 2 + 2, 52);
         if (poss === t && g.state === 'play') {
           ctx.save(); ctx.translate(x + 76, H / 2); ctx.rotate(-0.5);
-          ctx.fillStyle = '#f4f0e4'; ctx.beginPath(); ctx.ellipse(0, 0, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#F4EFE6'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.8, 0, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         }
-        ctx.fillStyle = PAL.ivory; slant(ctx, x + 88, 0, 44, H, 6); ctx.fill();
-        ctx.fillStyle = '#0A0E1A'; ctx.font = `400 32px ${DISPLAY}`; ctx.textAlign = 'center';
-        ctx.fillText(String(g.teams[t].score), x + 110, H / 2 + 2);
+        ctx.fillStyle = PAL.ivory; rr(ctx, x + 88, 4, 36, H - 8, 4); ctx.fill();
+        ctx.fillStyle = '#0A0E1A'; ctx.font = `400 28px ${DISPLAY}`; ctx.textAlign = 'center';
+        ctx.fillText(String(g.teams[t].score), x + 106, H / 2 + 2);
         // sin-binned players: a yellow card each, draining as the suspension runs out
         const binned = g.players.filter((p) => p.team === t && p.off > 0);
         binned.forEach((p, i) => {
-          const cx = x + 62 + i * 11, k = clamp(p.off / (g.halfLength * 2 / 7), 0, 1);
-          ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(cx, 7, 8, 12);
-          ctx.fillStyle = '#F2C230'; ctx.fillRect(cx, 7 + 12 * (1 - k), 8, 12 * k);
+          const cx = x + 58 + i * 10, kk = clamp(p.off / (g.halfLength * 2 / 7), 0, 1);
+          ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(cx, 8, 7, 11);
+          ctx.fillStyle = '#F2C230'; ctx.fillRect(cx, 8 + 11 * (1 - kk), 7, 11 * kk);
         });
-        x += 136;
+        x += 128 + GAP;
       };
       team(0, k0); team(1, k1);
       // clock (tenths in the last minute of the half, like a real broadcast)
@@ -4361,15 +4364,15 @@
       const halfLen = g.half <= 2 ? 7 : 5, elapsedHalf = (mins - (Math.ceil(mins / halfLen) - 1) * halfLen) % halfLen || (mm % halfLen === 0 && ss === 0 && g.clock > 0 ? halfLen : 0);
       const remain = halfLen - elapsedHalf;
       const clockText = remain < 1 && remain > 0 ? `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}.${Math.floor((mins * 10) % 10)}` : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
-      ctx.fillStyle = g.timeUp ? '#E5484D' : g.golden ? GOLD : 'rgba(17,26,46,0.95)'; slant(ctx, x, 0, 92, H, 6); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.font = `400 ${clockText.length > 5 ? 25 : 28}px ${DISPLAY}`; ctx.textAlign = 'center';
-      ctx.fillText(clockText, x + 44, H / 2 + 2);
-      ctx.font = `800 10px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : g.golden ? PAL.ink : GOLD;
-      ctx.fillText(TX(g.timeUp ? 'TIME' : g.golden ? 'GP' : g.half === 1 ? '1H' : '2H'), x + 76, H / 2 + 1);
-      x += 96;
+      ctx.fillStyle = g.timeUp ? '#E5484D' : g.golden ? GOLD : 'rgba(23,32,54,0.95)'; rr(ctx, x, 0, 86, H, R6); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = `400 ${clockText.length > 5 ? 23 : 26}px ${DISPLAY}`; ctx.textAlign = 'center';
+      ctx.fillText(clockText, x + 36, H / 2 + 2);
+      ctx.font = `800 9px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : g.golden ? PAL.ink : GOLD;
+      ctx.fillText(TX(g.timeUp ? 'TIME' : g.golden ? 'GP' : g.half === 1 ? '1H' : '2H'), x + 74, H / 2 + 1);
+      x += 86;
       // momentum: a tug-of-war bar under the two teams, glowing for the side on a roll
       if (g.momentum) {
-        const mx = 50, mw = 268, my = H + 1, mid = mx + mw / 2;
+        const mx = 52, mw = 260, my = H + 8, mid = mx + mw / 2;
         ctx.fillStyle = 'rgba(10,14,26,0.85)'; ctx.fillRect(mx, my, mw, 4);
         const m0 = g.momentum[0], m1 = g.momentum[1];
         ctx.fillStyle = k0.main; ctx.fillRect(mid - (mw / 2) * m0, my, (mw / 2) * m0, 4);
@@ -4388,9 +4391,9 @@
         const d = g.dir(0), txt = this.rotated ? `${g.teams[0].name} ATTACK  ▲` : d > 0 ? `${g.teams[0].name} ATTACK  ▶▶` : `◀◀  ${g.teams[0].name} ATTACK`;
         ctx.font = `400 19px ${DISPLAY}`;
         const tw = ctx.measureText(txt).width + 26;
-        ctx.fillStyle = k0.main; slant(ctx, 50, H + 6, tw, 24, 5); ctx.fill();
+        ctx.fillStyle = k0.main; rr(ctx, 52, H + 16, tw, 24, 6); ctx.fill();
         ctx.fillStyle = luminance(k0.main) > 0.62 ? '#0A0E1A' : '#ffffff'; ctx.textAlign = 'center';
-        ctx.fillText(txt, 50 + tw / 2, H + 19);
+        ctx.fillText(txt, 52 + tw / 2, H + 29);
       }
       ctx.restore();
     }

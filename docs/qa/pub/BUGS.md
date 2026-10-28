@@ -29,6 +29,19 @@ Files here: `before-*.jpg` (commit 76b0a47) and `after-*.jpg` (this fix), same s
 | 12 | defeat | Facepalm / hand on chest were flat hands pushed into the body. | **Fixed** — palm turned to the face / chest with a soft curl. |
 | 13 | debug | `__pint.step` posed the characters once per call (one 50 ms tick), so captured frames never showed settled poses. | **Fixed** — poses every sub-step, draws the last. |
 
+## Pass 2 (2026-10-28, pub redesign)
+
+| # | Where | Bug | Status |
+|---|---|---|---|
+| 14 | bar regulars | A leaning regular's forearm sank through the counter front (hand target in front of the bar edge). | **Fixed**: hand on the bar top behind the edge (z −1.66), elbow out; leaners stand 7 cm closer. |
+| 15 | drinking | At the mouth the holding hand sat between the glass and the face (wrist 7 cm behind the palm in glass space), so fingers covered the eyes. | **Improved**: wrist 4 cm behind, grip lower on demi/pinte (0.38 of the height); same offset for the regulars. |
+| 16 | drinking | Holding fingers read half-open beside the glass. | **Improved**: tighter hold curl (k = 1/(0.8·rim + 7 mm)). |
+| 17 | back-bar | Bottles were 4 repeated lathe shapes with stuck-on text labels; low-segment bottles showed pale triangles (corner normals smeared over tall faces). | **Fixed**: 9 silhouettes, liquid cores, 10 glass families, closures, flat labels on faceted bottles, profiles subdivided ≤ 1.5 cm. Labels are colour bands (text was illegible at 3 m). Merged per material: ~800 → ~40 draw calls; 60 fps at 1440×900. |
+| 18 | decor | Neon pink/blue clashed with the gold HUD behind the scoreboard. | **Fixed**: gold neon with crimson underline, opaque navy scoreboard plate. |
+| 19 | decor | Taps were thin brass sticks, flat brick and wood. | **Fixed**: flanged font, frosted T-bar, lathe handles with enamel badges, curved spouts, grilled drip trays; chipped, mottled brick with recessed joints and soot; pores and plank sheen on wood. |
+
+Still open: after the cul sec the freed hand can show open fingers for a few frames while the glass goes back to the table (`after strip-4`).
+
 ## Remaining / out of scope
 
 - **Faces / skin read plastic** — owned by the athlete3d.js helper (not touched here).

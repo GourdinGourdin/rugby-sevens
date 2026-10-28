@@ -131,6 +131,10 @@
           const kx = x0 + rnd() * len, ky = row * ph + ph * (0.3 + rnd() * 0.4);
           for (let r = 9; r > 1; r -= 2) { x.strokeStyle = `rgba(40,20,5,${0.12})`; x.lineWidth = 1.5; x.beginPath(); x.ellipse(kx, ky, r * 1.8, r * 0.7, 0, 0, 7); x.stroke(); }
         }
+        for (let i = 0; i < len * ph / 90; i++) { x.fillStyle = `rgba(20,8,2,${0.08 + rnd() * 0.14})`; x.fillRect(x0 + rnd() * len, row * ph + rnd() * ph, 2 + rnd() * 5, 0.8); } // open pores
+        const sh = x.createLinearGradient(0, row * ph, 0, row * ph + ph);
+        sh.addColorStop(0, 'rgba(255,225,180,0.06)'); sh.addColorStop(0.5, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.1)');
+        x.fillStyle = sh; x.fillRect(x0, row * ph, len, ph);
         x.fillStyle = o.gap || 'rgba(0,0,0,0.65)';
         x.fillRect(x0, row * ph, 2, ph);
         x0 += len;
@@ -141,26 +145,47 @@
     return c;
   }
   function brickCanvas(w, h) {
+    // old pub brick: sandy lime mortar with grit, recessed joints (shadow under each course), chipped arrises,
+    // mottled fired faces (darker headers, the odd clinker), soot towards the ceiling, a little efflorescence
     const c = canvas(w, h), x = c.getContext('2d');
-    x.fillStyle = '#6d5f52'; x.fillRect(0, 0, w, h);
-    const bw = 128, bh = 42, gap = 6;
+    x.fillStyle = '#7a6d5e'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9000; i++) { const v = rnd(); x.fillStyle = v < 0.5 ? `rgba(40,32,24,${rnd() * 0.25})` : `rgba(210,195,170,${rnd() * 0.2})`; x.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); }
+    const bw = 128, bh = 42, gap = 7;
     for (let row = 0; row * bh < h; row++) {
       const off = row % 2 ? bw / 2 : 0;
       for (let col = -1; col * bw < w + bw; col++) {
-        const X = col * bw + off + gap / 2, Y = row * bh + gap / 2;
+        const X = col * bw + off + gap / 2, Y = row * bh + gap / 2, W = bw - gap, H = bh - gap;
         const t = rnd();
-        const base = t < 0.15 ? [96, 44, 30] : t < 0.3 ? [140, 70, 44] : [120, 56, 36];
-        const k = 0.8 + rnd() * 0.35;
-        x.fillStyle = `rgb(${base[0] * k | 0},${base[1] * k | 0},${base[2] * k | 0})`;
-        x.fillRect(X, Y, bw - gap, bh - gap);
-        for (let i = 0; i < 60; i++) {
-          x.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,200,160,0.08)';
-          x.fillRect(X + rnd() * (bw - gap), Y + rnd() * (bh - gap), 1 + rnd() * 4, 1 + rnd() * 3);
+        const base = t < 0.08 ? [70, 36, 28] : t < 0.22 ? [150, 78, 50] : t < 0.35 ? [104, 50, 34] : [126, 60, 40];
+        const k = 0.82 + rnd() * 0.3;
+        // chipped outline
+        x.beginPath();
+        const j = () => (rnd() < 0.25 ? rnd() * 3 : rnd() * 0.8);
+        x.moveTo(X + j(), Y + j()); x.lineTo(X + W * 0.5, Y + j()); x.lineTo(X + W - j(), Y + j());
+        x.lineTo(X + W - j(), Y + H * 0.5); x.lineTo(X + W - j(), Y + H - j()); x.lineTo(X + W * 0.5, Y + H - j());
+        x.lineTo(X + j(), Y + H - j()); x.lineTo(X + j(), Y + H * 0.5); x.closePath();
+        x.fillStyle = `rgb(${base[0] * k | 0},${base[1] * k | 0},${base[2] * k | 0})`; x.fill();
+        x.save(); x.clip();
+        for (let i = 0; i < 4; i++) { // mottling
+          const px = X + rnd() * W, py = Y + rnd() * H, r = 10 + rnd() * 30, g = x.createRadialGradient(px, py, 0, px, py, r);
+          const d = rnd() < 0.5; g.addColorStop(0, d ? 'rgba(30,10,5,0.22)' : 'rgba(255,190,140,0.12)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+          x.fillStyle = g; x.fillRect(X, Y, W, H);
         }
-        const g = x.createLinearGradient(0, Y, 0, Y + bh - gap);
-        g.addColorStop(0, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(0,0,0,0.18)');
-        x.fillStyle = g; x.fillRect(X, Y, bw - gap, bh - gap);
+        for (let i = 0; i < 90; i++) { x.fillStyle = rnd() < 0.55 ? 'rgba(0,0,0,0.14)' : 'rgba(255,210,170,0.09)'; x.fillRect(X + rnd() * W, Y + rnd() * H, 1 + rnd() * 3, 1 + rnd() * 2); }
+        const g = x.createLinearGradient(0, Y, 0, Y + H);
+        g.addColorStop(0, 'rgba(255,230,200,0.10)'); g.addColorStop(0.15, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.22)');
+        x.fillStyle = g; x.fillRect(X, Y, W, H);
+        x.restore();
+        // the joint below is in shadow (recessed mortar)
+        x.fillStyle = 'rgba(20,14,10,0.35)'; x.fillRect(X, Y + H, W, 2.5);
       }
+    }
+    // soot from the top, white salt blooms low down
+    const s = x.createLinearGradient(0, 0, 0, h * 0.35); s.addColorStop(0, 'rgba(15,10,8,0.35)'); s.addColorStop(1, 'rgba(15,10,8,0)');
+    x.fillStyle = s; x.fillRect(0, 0, w, h * 0.35);
+    for (let i = 0; i < 6; i++) {
+      const px = rnd() * w, py = h * (0.6 + rnd() * 0.4), r = 30 + rnd() * 60, g = x.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, 'rgba(230,225,210,0.10)'); g.addColorStop(1, 'rgba(230,225,210,0)'); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2);
     }
     return c;
   }
@@ -363,32 +388,53 @@
       // kick plate
       this.mesh(new THREE.BoxGeometry(L, 0.08, 0.1), new THREE.MeshStandardMaterial({ color: 0x120a05, roughness: 0.6 }), 0, 0.04, -1.5);
       // beer taps: a brass T tower in the middle, a ceramic tower on each side
-      this.buildTapTower(0, -1.7, ['#c8102e', '#1e5bff', '#E8B64C'], ['KRO', 'XV', 'IPA']);
-      this.buildTapTower(-2.4, -1.75, ['#2e7d32', '#ffffff'], ['BLA', 'CID']);
-      this.buildTapTower(2.4, -1.75, ['#6d2c8a', '#d9530f'], ['AMB', 'RSE']);
+      this.buildTapTower(0, -1.7, ['#E5484D', '#3B6CFF', '#E8B64C'], ['BLONDE', 'XV', 'IPA']);
+      this.buildTapTower(-2.4, -1.75, ['#1f4a32', '#F4EFE6'], ['BRUNE', 'CIDRE']);
+      this.buildTapTower(2.4, -1.75, ['#6d2c3a', '#b8561a'], ['AMBRÉE', 'ROUSSE']);
       // drip trays + a few glasses on the bar
       const tray = new THREE.MeshStandardMaterial({ color: 0x8a8f96, metalness: 1, roughness: 0.35 });
-      for (const x of [0, -2.4, 2.4]) this.mesh(new THREE.BoxGeometry(0.5, 0.02, 0.16), tray, x, 1.105, -1.62);
+      void tray; // drip trays are part of each tap tower
     }
     buildTapTower(x, z, cols, labels) {
+      // a proper font: flanged foot, fluted brass column, T-bar with a frosted chrome band, lathe-turned handles
+      // carrying an enamel badge (house names), curved spouts with a drip collar; a grilled drip tray under them
       const g = new THREE.Group(); g.position.set(x, 1.1, z); this.scene.add(g);
-      const n = cols.length;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.36, 20), this.brass); col.position.y = 0.18; col.castShadow = true; g.add(col);
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.14 * n + 0.08, 16), this.brass); bar.rotation.z = Math.PI / 2; bar.position.y = 0.36; bar.castShadow = true; g.add(bar);
-      for (const s of [-1, 1]) { const cap = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), this.brass); cap.position.set(s * (0.07 * n + 0.04), 0.36, 0); g.add(cap); }
+      const n = cols.length, half = 0.075 * n + 0.04;
+      const chrome = this.chrome || (this.chrome = new THREE.MeshStandardMaterial({ color: 0xe6e8ec, metalness: 1, roughness: 0.18, envMapIntensity: 1.3 }));
+      const frost = this.frost || (this.frost = new THREE.MeshPhysicalMaterial({ color: 0xdfe8ee, metalness: 0.6, roughness: 0.55, clearcoat: 0.4, envMapIntensity: 0.9 }));
+      const add = (geo, mat, px, py, pz, rx, ry, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.set(rx || 0, ry || 0, rz || 0); m.castShadow = true; g.add(m); return m; };
+      add(lathe([[0, 0], [0.085, 0], [0.085, 0.012], [0.06, 0.022], [0.045, 0.04], [0, 0.04]], 32, 0), this.brass, 0, 0, 0);
+      add(lathe([[0, 0], [0.04, 0], [0.036, 0.1], [0.034, 0.26], [0.042, 0.29], [0.042, 0.31], [0, 0.31]], 24, 0), this.brass, 0, 0.03, 0);
+      add(new THREE.CylinderGeometry(0.034, 0.034, half * 2, 20), this.brass, 0, 0.36, 0, 0, 0, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.0355, 0.0355, half * 2 - 0.06, 20), frost, 0, 0.36, 0, 0, 0, Math.PI / 2);
+      for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.036, 16, 12), this.brass, s * half, 0.36, 0);
+      const handleGeo = lathe([[0, 0], [0.014, 0], [0.012, 0.03], [0.015, 0.09], [0.021, 0.17], [0.022, 0.2], [0.016, 0.215], [0, 0.218]], 18, 0);
+      const spoutGeo = new THREE.TorusGeometry(0.035, 0.009, 10, 16, Math.PI / 2);
       for (let i = 0; i < n; i++) {
-        const tx = (i - (n - 1) / 2) * 0.14;
-        const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.1, 10), this.brass); sp.position.set(tx, 0.31, 0.03); sp.rotation.x = 0.4; g.add(sp);
-        // handle with a printed badge
-        const c = canvas(64, 128), cx = c.getContext('2d');
-        cx.fillStyle = cols[i]; cx.fillRect(0, 0, 64, 128);
-        cx.fillStyle = 'rgba(255,255,255,0.9)'; cx.font = `400 34px ${DISPLAY}`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-        cx.save(); cx.translate(32, 64); cx.rotate(-Math.PI / 2); cx.fillStyle = cols[i] === '#ffffff' ? '#222' : '#fff'; cx.fillText(labels[i], 0, 2); cx.restore();
-        const hm = new THREE.MeshPhysicalMaterial({ map: tex(c), roughness: 0.25, clearcoat: 1 });
-        const h = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.011, 0.2, 14), hm);
-        h.position.set(tx, 0.48, 0.02); h.rotation.y = Math.PI / 2; h.castShadow = true; g.add(h);
-        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 8), hm); knob.position.set(tx, 0.585, 0.02); g.add(knob);
+        const tx = (i - (n - 1) / 2) * 0.15;
+        add(spoutGeo, chrome, tx, 0.325, 0.035, 0, Math.PI / 2, 0);
+        add(new THREE.CylinderGeometry(0.011, 0.009, 0.03, 12), chrome, tx, 0.29, 0.07);
+        add(new THREE.CylinderGeometry(0.02, 0.02, 0.025, 14), chrome, tx, 0.38, 0.02);
+        const hm = new THREE.MeshPhysicalMaterial({ color: cols[i], roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 });
+        add(handleGeo, hm, tx, 0.392, 0.02);
+        // enamel badge: a shield with the house name
+        const c = canvas(128, 160), cx = c.getContext('2d');
+        cx.beginPath(); cx.moveTo(10, 10); cx.lineTo(118, 10); cx.lineTo(118, 100); cx.quadraticCurveTo(118, 140, 64, 154); cx.quadraticCurveTo(10, 140, 10, 100); cx.closePath();
+        cx.fillStyle = '#E8B64C'; cx.fill(); cx.save(); cx.clip();
+        cx.fillStyle = cols[i]; cx.fillRect(18, 18, 92, 128); cx.restore();
+        cx.strokeStyle = '#F4EFE6'; cx.lineWidth = 3; cx.strokeRect(24, 24, 80, 2);
+        cx.fillStyle = cols[i] === '#F4EFE6' ? '#0A0E1A' : '#F4EFE6'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+        cx.font = `400 ${labels[i].length > 5 ? 26 : 34}px ${DISPLAY}`; cx.fillText(labels[i], 64, 74);
+        cx.font = `400 18px ${DISPLAY}`; cx.fillText('★ XV ★', 64, 112);
+        const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.0625), new THREE.MeshStandardMaterial({ map: tex(c), transparent: true, alphaTest: 0.5, roughness: 0.3, metalness: 0.1 }));
+        badge.position.set(tx, 0.53, 0.02 + 0.0225); g.add(badge);
       }
+      // drip tray with a grille
+      const tw = Math.max(0.36, half * 2 + 0.08);
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.018, 0.15), chrome); tray.position.set(0, 0.009, 0.1); g.add(tray);
+      const rib = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 1, roughness: 0.3 });
+      const ribGeo = new THREE.BoxGeometry(tw - 0.03, 0.004, 0.006);
+      for (let k = 0; k < 9; k++) { const r = new THREE.Mesh(ribGeo, rib); r.position.set(0, 0.02, 0.04 + k * 0.0145); g.add(r); }
     }
     buildBackBar() {
       // base cabinet
@@ -505,9 +551,8 @@
           x.fillStyle = bg; x.fillRect(0, 0, 256, 128);
           for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${rnd() * 0.05})`; x.fillRect(rnd() * 256, rnd() * 128, 2, 2); } // paper grain
           x.strokeStyle = fg; x.lineWidth = 2; x.strokeRect(12, 10, 232, 108); x.lineWidth = 1; x.strokeRect(17, 15, 222, 98);
-          x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-          x.font = `400 ${f.n.length > 7 ? 30 : 40}px ${DISPLAY}`; x.fillText(f.n, 128, 58);
-          x.font = '600 13px Georgia, serif'; x.fillText(v ? 'RÉSERVE' : 'DEPUIS 19' + (20 + ((rnd() * 70) | 0)), 128, 94);
+          x.fillStyle = fg; x.fillRect(12, 40 + v * 10, 232, 30 - v * 10); // a bold colour band, readable as a brand at 3 m
+          x.beginPath(); x.arc(128, 98, 10, 0, 7); x.fill();
           return new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1 });
         });
       }
@@ -520,6 +565,7 @@
       };
       const capGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
       const pourGeo = new THREE.CylinderGeometry(0.004, 0.006, 0.05, 8);
+      const buckets = new Map();
       const addBottle = (kind, f, x, y, z, s, rotY) => {
         const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; g.scale.setScalar(s); this.scene.add(g);
         const fill = 0.35 + rnd() * 0.65;
@@ -550,6 +596,13 @@
           const nr = pts.find((p) => p[1] > P[kind][2][1] + 0.04);
           if (nr) { const nb = new THREE.Mesh(new THREE.CylinderGeometry(nr[0] * 1.05, nr[0] * 1.08, 0.022, 14, 1, true), f.labs[0]); nb.position.y = nr[1]; g.add(nb); }
         }
+        g.updateMatrixWorld(true);
+        for (const m of g.children) {
+          let geo = m.geometry.clone().applyMatrix4(m.matrixWorld); if (geo.index) geo = geo.toNonIndexed();
+          if (!buckets.has(m.material)) buckets.set(m.material, { list: [], order: m.renderOrder });
+          buckets.get(m.material).list.push(geo);
+        }
+        this.scene.remove(g);
         return g;
       };
       for (const y of levels) {
@@ -568,6 +621,21 @@
           }
           x += 0.02 + rnd() * 0.04;
         }
+      }
+      // ~200 bottles x 4 parts were ~800 draw calls; merged per material they are ~40
+      for (const [mat, b] of buckets) {
+        let n = 0; for (const geo of b.list) n += geo.attributes.position.count;
+        const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+        let o = 0;
+        for (const geo of b.list) {
+          const c = geo.attributes.position.count;
+          pos.set(geo.attributes.position.array, o * 3); nrm.set(geo.attributes.normal.array, o * 3);
+          if (geo.attributes.uv) uv.set(geo.attributes.uv.array, o * 2);
+          o += c; geo.dispose();
+        }
+        const mg = new THREE.BufferGeometry();
+        mg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); mg.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); mg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        const mesh = new THREE.Mesh(mg, mat); mesh.renderOrder = b.order; mesh.castShadow = false; mesh.receiveShadow = false; this.scene.add(mesh);
       }
       function seg4(k) { return P[k][1] <= 8; }
     }
@@ -989,8 +1057,8 @@
   const GLASS_H = 0.158;
   // one entry per drink: outer profile [r, y], wall, base thickness, max liquid height, liquid look
   const GLASS_TYPES = {
-    demi: { prof: [[0.03, 0], [0.0312, 0.012], [0.0345, 0.055], [0.0385, 0.1], [0.0392, 0.108]], wall: 0.0026, base: 0.011, top: 0.097, liquid: 'beer', grip: 0.45, scale: 1.6 },
-    pinte: { prof: GLASS_PROFILE, wall: 0.0028, base: 0.012, top: 0.135, liquid: 'beer', grip: 0.45, scale: 1.42 },
+    demi: { prof: [[0.03, 0], [0.0312, 0.012], [0.0345, 0.055], [0.0385, 0.1], [0.0392, 0.108]], wall: 0.0026, base: 0.011, top: 0.097, liquid: 'beer', grip: 0.38, scale: 1.6 },
+    pinte: { prof: GLASS_PROFILE, wall: 0.0028, base: 0.012, top: 0.135, liquid: 'beer', grip: 0.38, scale: 1.42 },
     girafe: { prof: [[0.033, 0], [0.0345, 0.016], [0.0355, 0.05], [0.0375, 0.17], [0.0405, 0.27], [0.0425, 0.3], [0.0428, 0.305]], wall: 0.0028, base: 0.018, top: 0.285, liquid: 'beer', grip: 0.36, scale: 1.28 },
     shot: { prof: [[0.019, 0], [0.0195, 0.008], [0.0222, 0.05], [0.0232, 0.06], [0.0234, 0.062]], wall: 0.0032, base: 0.016, top: 0.054, liquid: 'shot', grip: 0.5, scale: 1.42 },
   };
@@ -1782,7 +1850,7 @@
     // the wrist in glass space: palm on the side wall at grip height, the wrist behind it towards the drinker
     _gripOff(glass, out) {
       const h = glass.H * glass.G.grip, r = (glass.G.rIn(h / glass.s) + glass.G.wall) * glass.s;
-      return out.set(this.hs * (r + 0.017), h, -0.07);
+      return out.set(this.hs * (r + 0.017), h, -0.04); // palm on the side wall, wrist just behind: keeps the hand off the face at the mouth
     }
     // s: the visual state (see PintGame3D._updateVis); glass: the one this drinker should hold (or null);
     // restP: where that glass rests on the table
@@ -1856,7 +1924,7 @@
           if (!this.attached) gq.copy(yawQ);
           holdTarget = V[1].copy(this._gripOff(glass, V[2])).applyQuaternion(gq).add(at);
           holdPn = V[3].set(-this.hs, 0, 0).applyQuaternion(gq); holdFd = V[4].set(0, 0, 1).applyQuaternion(gq);
-          holdW = 1; holdCurl = 1 / ((glass.rim * 0.9) + 0.012);
+          holdW = 1; holdCurl = 1 / ((glass.rim * 0.8) + 0.007); // fingers wrap the wall, not splayed beside it
           if (!this.attached && HA.w > 0.97 && HA.p.distanceTo(holdTarget) < 0.012) this.attached = true; // got it
         }
       } else this.attached = false;
@@ -2016,7 +2084,7 @@
             const toast = c.tC.copy(body(sg * 0.28, 0.1 + 0.22 * beat, 0.18, headP));
             const gp = V[8].copy(rest).lerp(mouth, c.sipK).lerp(toast, c.hype * (chant ? 0.85 : 1));
             const h = c.glass.H * c.glass.G.grip, r = (c.glass.G.rIn(h / c.glass.s) + c.glass.G.wall) * c.glass.s;
-            const off = V[9].set(sg * (r + 0.017), h, -0.07).applyQuaternion(gq);
+            const off = V[9].set(sg * (r + 0.017), h, -0.04).applyQuaternion(gq);
             T = V[10].copy(gp).add(off);
             pn = this._P[0].set(-sg, 0, 0).applyQuaternion(gq); fd = this._P[1].set(0, 0, 1).applyQuaternion(gq);
             curl = 1 / (c.glass.rim * 0.9 + 0.012); hint.set(sg * 0.8, -1 + 0.6 * c.sipK + 0.4 * c.hype, -0.35 + 0.4 * c.sipK); lim = 4;
@@ -2054,7 +2122,7 @@
           const hq = hb.getWorldQuaternion(this._q2), gq = c.glass.g.quaternion.copy(hq).multiply(this.gripQI);
           const h = c.glass.H * c.glass.G.grip, r = (c.glass.G.rIn(h / c.glass.s) + c.glass.G.wall) * c.glass.s;
           const sg = c.hand === 'L' ? 1 : -1;
-          c.glass.g.position.setFromMatrixPosition(hb.matrixWorld).sub(V[9].set(sg * (r + 0.017), h, -0.07).applyQuaternion(gq));
+          c.glass.g.position.setFromMatrixPosition(hb.matrixWorld).sub(V[9].set(sg * (r + 0.017), h, -0.04).applyQuaternion(gq));
           c.glass.update(dt, c.level, 0.4, 0, null, 0);
         }
       }

@@ -6,6 +6,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const surname = (n) => { const parts = String(n || '').split(' '); return parts.length > 1 && parts[parts.length - 1].length > 2 ? parts.slice(1).join(' ') : n; };
   const lerp = (a, b, t) => a + (b - a) * t;
+  const tr = (f, e, v) => (R.I18n ? R.I18n.tr(f, e, v) : e);
 
   // ---------- replay: a rolling buffer of snapshots, played back through proxy Game objects ----------
   const P_KEYS = ['x', 'y', 'vx', 'vy', 'fx', 'fy', 'phase', 'down', 'dive', 'step', 'kickCharge', 'fend', 'bind', 'isSprinting', 'sprint', 'stamina', 'passAnim', 'passSide'];
@@ -125,6 +126,66 @@
     scrumsteal: ['Against the head! {name} hooks it back and {team} have it!', 'Stolen at the scrum — {name} strikes against the feed!', 'Pinched at the set piece — {name} is onto it for {team}!'],
     dropout: ['{name} drops it away from the 22 — back underway.', 'The drop-out from {name}, long and deep.', '{name} puts the drop-out downfield.'],
   };
+  // French commentary: same keys and placeholders as LINES
+  const LINES_FR = {
+    try: ['ESSAI ! {name} aplatit pour {team} !', '{name} aplatit — quelle finition !', 'Derrière la ligne ! {name} marque pour {team} !', 'Personne n\'arrête {name} — essai de {team} !', 'Cinq points ! {name} perce et aplatit !', 'Dans le coin du terrain, {name} — essai de {team} !'],
+    try_created: ['C\'est {name} qui aplatit, mais tout le mérite revient à {creator} !', '{name} aplatit — et tout part de {creator} !', 'Course facile pour {name} — {creator} a fait le plus dur !', '{creator} déchire la défense et {name} est au bout !'],
+    try_close: ['Moment énorme — cet essai peut faire basculer le match !', 'Le stade se lève — essai capital pour {team} !', 'Quel moment pour frapper — rien ne sépare ces deux équipes !'],
+    try_blow: ['Les vannes sont ouvertes — {name} se promène !', 'C\'est une démonstration — {name} en ajoute un pour {team}.', 'Aucune pitié — {team} insistent et {name} conclut.'],
+    try_golden: ['POINT EN OR ! {name} offre la victoire à {team} !', 'Mort subite tranchée — {name} est le héros de {team} !'],
+    linebreak: ['{name} perce la ligne !', 'Franchissement net de {name} !', '{name} trouve l\'intervalle et s\'échappe !', 'L\'espace s\'ouvre — {name} s\'y engouffre !', 'La défense s\'écarte et {name} file dans le champ libre !'],
+    tackle: ['Énorme plaquage de {name} !', '{name} envoie {carrier} au tapis !', 'Plaquage dévastateur de {name} !', 'Quel impact de {name} !', '{name} ceinture le porteur !', 'Plaquage d\'école — {name} sur {carrier} !'],
+    tackle_rush: ['Ballon lent et {name} est déjà sur lui !', 'Aucun temps pour jouer — {name} arrive plein pot !', '{name} sent le ballon lent et monte comme une flèche !'],
+    fend: ['{name} raffute le défenseur !', 'Raffut brutal de {name} !', '{name} écarte le plaqueur d\'une main !'],
+    break: ['{name} casse le plaquage !', '{name} rebondit sur le premier défenseur !', 'Impossible d\'arrêter {name} !'],
+    intercept: ['Interception ! {name} chipe le ballon !', '{name} lit le jeu et intercepte la passe !', '{name} se glisse devant — parti !'],
+    turnover: ['Ballon récupéré ! {team} le reprennent.', '{team} gratte le ballon dans le ruck !', 'Récupération de {team} — contre le cours du jeu !'],
+    penalty: ['Pénalité pour {team} — {reason}.', 'Le bras de l\'arbitre se lève pour {team} : {reason}.', 'Bras tendu — pénalité pour {team}, {reason}.'],
+    scrum: ['Mêlée, introduction {team}.', 'Phase statique — mêlée pour {team}.', 'Mêlée — introduction pour {team}.'],
+    lineout: ['Prise nette {call} — {team} conservent leur lancer.', '{name} s\'envole {call} et capte le ballon.', 'Touche gagnée par {team}, {name} {call}.'],
+    lineoutsteal: ['Volée ! {name} chipe le lancer de {opp} !', '{name} lit le lancer et vole la touche !', 'Touche volée par {name} — ballon {team} !'],
+    notstraight: ['Pas droit ! Mêlée pour {opp}.', 'Le lancer est de travers — mêlée pour {opp}.', 'Lancer pas droit — mêlée {opp}, sans contestation.'],
+    fifty22: ['50-22 ! {name} trouve la touche et {team} gardent le lancer !', 'Quel coup de pied de {name} — 50-22, touche pour {team} !', 'Rebond et sortie dans les 22 : 50-22 pour {team} !'],
+    dropkick: ['{name} tente le drop !', 'Drop de {name}…', '{name} se met dans la poche — il tente sa chance !'],
+    dropgoal: ['DROP ! {name} le passe pour {team} !', 'Trois points ! Drop de {name} !', '{name} coupe les poteaux en deux — drop pour {team} !'],
+    dropgolden: ['Drop en or ! {name} offre la victoire à {team} !', '{name} passe le drop de la gagne — point en or pour {team} !'],
+    dropmiss_short: ['Le drop de {name} est trop court.', 'Pas assez de puissance pour {name} — court.', '{name} n\'avait pas les jambes — court devant les poteaux.'],
+    dropmiss_wide: ['Drop de {name}… à côté !', '{name} rate son drop sur le côté.', 'Tiré à côté par {name}.'],
+    chargedown: ['Contré ! {name} met la main dessus !', '{name} étouffe le drop !', 'Bloqué ! {name} contre le coup de pied !'],
+    conversion: ['{name} pour la transformation — en drop, comme toujours à 7.', 'Tentative de transformation de {name}.', 'Le coup de pied de {name} pour ajouter les deux points.'],
+    kick: ['{team} jouent au pied.', 'Chandelle de {team} !', 'Dégagement de {team}.', 'Long coup de pied de {name}, la chasse est lancée.'],
+    chip: ['Petit par-dessus coquin de {name} !', '{name} le glisse par-dessus !', 'Petit par-dessus dans le dos — vont-ils le récupérer ?', 'Par-dessus dans l\'herbe libre — personne à la maison !', 'Déposé dans l\'espace par {name} — dosage parfait !'],
+    grubber: ['Coup de pied rasant de {name}, entre les jambes !', '{name} le fait rouler dans le dos !', 'Rasant derrière la ligne de {name}.', 'Rasant dans le désert — la chasse est lancée !', 'Roulé dans l\'herbe libre par {name} !'],
+    cross: ['Coup de pied par-dessus en travers ! {name} cherche l\'aile opposée.', '{name} tente le jeu au pied en travers !', 'Coup de pied vers la touche opposée de {name} !'],
+    box: ['Chandelle de {name} derrière la mêlée.', '{name} monte la chandelle depuis la base.', '{name} dégage en chandelle depuis la base.'],
+    touch: ['{team} cherchent la touche.', 'Dans le coin sur pénalité — {team} gardent le lancer.', 'Trouvé la touche — lancer pour {team}.'],
+    offload: ['Superbe passe après contact de {name} !', '{name} fait vivre le ballon dans le plaquage !', 'Passe dans le dos de {name} !', 'La magie du 7 — passe après contact de {name} !', 'Juste et mortel — {name} lance un coéquipier dans l\'espace !', 'Fixe et donne au soutien — quelle vista de {name} !', 'Sorti du contact et dans l\'espace — magnifique, {name} !'],
+    gang: ['Deux au plaquage — {team} l\'enferment.', 'Plaquage à plusieurs de {team} !', 'Nulle part où aller, {team} le tiennent debout.'],
+    dominant: ['Plaquage dominant de {name} ! Repoussé !', '{name} fait reculer {carrier} !', 'Impact monstrueux de {name}, il recule !'],
+    steal: ['{name} est sur le ballon — pénalité !', 'Grattage ! {name} obtient la pénalité !', 'Superbe grattage de {name} !'],
+    jackal: ['{name} met les mains sur le ballon…', '{name} est au-dessus du ballon !', 'Sur le ballon — {name} veut celui-là !'],
+    blitz: ['{team} montent en blitz !', 'Quelle vitesse de montée de {team} — ils volent !', '{team} sortent fort de la ligne.'],
+    yellow: ['Carton jaune ! {name} file au banc de touche.', 'C\'est jaune — {name} doit sortir, deux minutes.', '{team} à six, {name} exclu temporairement.'],
+    warning: ['L\'arbitre parle au capitaine de {team} — dernier avertissement.', '{team} ont un dernier avertissement pour fautes répétées.'],
+    return: ['{name} revient de son exclusion.', '{team} de nouveau à sept.', '{team} retrouvent l\'effectif au complet.'],
+    quicktap: ['Pénalité jouée vite par {name} !', '{name} joue vite à la main — ils ne sont pas à dix mètres !', 'Pas d\'attente — {team} jouent vite !'],
+    regather: ['{name} récupère son propre coup de pied !', 'Et {name} le récupère !', 'Récupéré par {name} — magnifique !'],
+    momentum: ['{team} ont tout le momentum maintenant.', 'Le public le sent — {team} sont lancés.', 'Tout sourit à {team}.'],
+    golden: ['Égalité à la fin du temps réglementaire — place au point en or. Le prochain score l\'emporte !', 'Mort subite ! Prolongation au point en or.'],
+    counter: ['{name} réceptionne — {team} contre-attaquent de loin !', 'Contre-attaque ! {name} est parti et le terrain est ouvert !', '{team} remontent tout le terrain — {name} lance l\'offensive !', 'Jeu déstructuré, et {name} met le turbo !'],
+    counterruck: ['Contre-ruck de {team}, qui passent sur le ballon !', '{team} écrasent le ruck — gros contre-ruck !'],
+    poppass: ['Ramassé et parti — {team} écartent vite !', 'Petite passe au ras du sol — la défense n\'est pas là !', 'Ballon rapide — {team} sortent du regroupement en trombe !'],
+    slowball: ['Ballon lent — {opp} montent fort de la ligne.', 'Aucun rythme, et {opp} débordent autour du ruck.', '{team} ralentissent le jeu, et {opp} sont partout sur le ruck.'],
+    spill_dive: ['{tackler} fait sauter le ballon en plongeant — il est au sol !', 'L\'impact libère le ballon — {name} l\'a lâché !', 'Ballon libre ! {tackler} l\'arrache en plongeant !'],
+    spill_wet: ['Il glisse des mains de {name} — ballon mouillé !', 'Ça glisse — {name} ne peut pas le ramasser !', 'Entre les doigts de {name} — il file !'],
+    offside_gate: ['Pas entré par la porte — {name} arrive sur le côté !', '{name} est pris du mauvais côté du plaquage !', 'Arrivé de côté, {name} — l\'arbitre l\'a vu !'],
+    offside_tail: ['{name} est hors-jeu au bout du ruck !', 'Devant le ballon — {name} doit reculer !', 'Trop pressé — {name} est du mauvais côté !'],
+    mark: ['Superbe réception sous la pression — arrêt de volée !', '{name} réclame l\'arrêt de volée — coup franc dans les 22 !', 'Réception propre, bras tendus — arrêt de volée pour {name} !'],
+    quickthrow: ['{name} n\'attend pas — touche rapide !', 'Relancé tout de suite par {name} — l\'alignement ne se forme même pas !', 'Touche rapide de {name} — {team} sont lancés !'],
+    scrumwheel: ['La mêlée tourne — ils la font pivoter !', 'Elle tourne — tout le pack pivote !', 'La phase statique tourne — ballon lent qui sort !'],
+    scrumsteal: ['Contre le pied ! {name} talonne et {team} récupèrent !', 'Volée en mêlée — {name} talonne contre l\'introduction !', 'Chipée en phase statique — {name} récupère pour {team} !'],
+    dropout: ['{name} renvoie depuis les 22 — on repart.', 'Le renvoi de {name}, long et profond.', '{name} renvoie loin dans le camp adverse.'],
+  };
   const PRIORITY = { try: 3, intercept: 3, linebreak: 2, penalty: 2, fend: 1, break: 1, tackle: 1, turnover: 2, scrum: 0, lineout: 0, kick: 0,
     chip: 1, grubber: 1, cross: 2, box: 0, touch: 1, offload: 2, gang: 0, dominant: 2, steal: 3, jackal: 1, blitz: 1, yellow: 3, warning: 2, return: 1, quicktap: 2, regather: 2, momentum: 2, golden: 3, counter: 2, counterruck: 1, poppass: 1, slowball: 0,
     lineoutsteal: 3, notstraight: 2, fifty22: 3, dropkick: 2, dropgoal: 3, dropgolden: 3, dropmiss_short: 2, dropmiss_wide: 2, chargedown: 3, conversion: 0,
@@ -132,10 +193,11 @@
   class Commentary {
     constructor() { this.next = 0; this.last = ''; this.creator = null; this.rnd = Math.random; }
     line(e, g, now) {
+      const fr = !!(R.I18n && R.I18n.lang === 'fr'), LL = fr ? LINES_FR : LINES, X = (t) => (R.I18n ? R.I18n.x(t) : t);
       let key = e.type;
       if (key === 'tackle' && e.dominant) key = 'dominant';
       else if (key === 'tackle' && !e.big) return null;
-      if (key === 'kick' && e.kind && LINES[e.kind]) key = e.kind;
+      if (key === 'kick' && e.kind && LL[e.kind]) key = e.kind;
       if (key === 'break' && e.fend) key = 'fend';
       if (key === 'turnover' && e.kind !== 'jackal' && e.kind !== 'counter') { /* plain ruck turnover */ }
       if (key === 'popup' && /^TURNOVER/.test(e.text)) key = 'turnover';
@@ -156,21 +218,21 @@
       if ((e.type === 'linebreak' || e.type === 'offload' || (e.type === 'break' && e.name) || (e.type === 'counter' && e.name)) && e.name != null && e.team != null) {
         this.creator = { name: e.name, team: e.team, t: now };
       }
-      let lines = LINES[key];
+      let lines = LL[key];
       if (!lines) return null;
       const creator = this.creator && this.creator.team === e.team && this.creator.name !== (e.name || '') && now - this.creator.t < 6 ? this.creator : null;
       if (e.type === 'try') this.creator = null;
       if (key === 'try') {
-        if (e.golden) lines = LINES.try_golden;
-        else if (creator && this.rnd() < 0.55) lines = LINES.try_created;
+        if (e.golden) lines = LL.try_golden;
+        else if (creator && this.rnd() < 0.55) lines = LL.try_created;
         else {
           const s = g && g.teams ? Math.abs(g.teams[0].score - g.teams[1].score) : 0;
-          if (s >= 19) lines = lines.concat(LINES.try_blow);
-          else if (s <= 5 && g && (g.half === 2 || g.golden)) lines = lines.concat(LINES.try_close);
+          if (s >= 19) lines = lines.concat(LL.try_blow);
+          else if (s <= 5 && g && (g.half === 2 || g.golden)) lines = lines.concat(LL.try_close);
         }
       }
       // slow ball: the defence is rushing off the line — extra flavour on the tackles it produces
-      if ((key === 'tackle' || key === 'dominant') && g && g.tempo && g.tempo.slow && e.team != null && g.tempo.team !== e.team) lines = lines.concat(LINES.tackle_rush);
+      if ((key === 'tackle' || key === 'dominant') && g && g.tempo && g.tempo.slow && e.team != null && g.tempo.team !== e.team) lines = lines.concat(LL.tackle_rush);
       const pr = PRIORITY[key] || 0;
       if (pr < 2 && now < this.next) return null;
       if (pr === 0 && this.rnd() < 0.5) return null;
@@ -179,9 +241,9 @@
       if (s === this.last) s = lines[(lines.indexOf(s) + 1) % lines.length];
       this.last = s;
       this.next = now + (pr >= 2 ? 3.2 : 2.6);
-      return s.replace('{name}', surname(e.name || 'The carrier')).replace('{carrier}', surname(e.carrier || 'the carrier')).replace('{tackler}', surname(e.tackler || ''))
-        .replace('{team}', teamName(e.team)).replace('{reason}', (e.reason || '').toLowerCase())
-        .replace('{opp}', e.team == null ? 'the opposition' : teamName(1 - e.team)).replace('{call}', ['front', 'middle', 'back'][e.call] || 'middle')
+      return s.replace('{name}', surname(e.name || (fr ? 'Le porteur' : 'The carrier'))).replace('{carrier}', surname(e.carrier || (fr ? 'le porteur' : 'the carrier'))).replace('{tackler}', surname(e.tackler || ''))
+        .replace('{team}', teamName(e.team)).replace('{reason}', X(e.reason || '').toLowerCase())
+        .replace('{opp}', e.team == null ? (fr ? 'l\'adversaire' : 'the opposition') : teamName(1 - e.team)).replace('{call}', (fr ? ['devant', 'au milieu', 'au fond'] : ['front', 'middle', 'back'])[e.call] || (fr ? 'au milieu' : 'middle'))
         .replace('{creator}', creator ? surname(creator.name) : '');
     }
   }
@@ -200,8 +262,8 @@
     const p = playerOfMatch(g);
     if (!p) return '';
     const s = p.st, team = g.teamDefs[p.team];
-    const bits = [s.tries ? `${s.tries} tr${s.tries > 1 ? 'ies' : 'y'}` : '', `${Math.round(Math.max(0, s.metres))} m`, `${s.tackles} tackles`, s.breaks ? `${s.breaks} line break${s.breaks > 1 ? 's' : ''}` : '', s.offloads ? `${s.offloads} offload${s.offloads > 1 ? 's' : ''}` : ''].filter(Boolean);
-    return `<div class="potm"><div class="potm-k">Player of the match</div><div class="potm-n" style="--c:${team.colors.primary}">${esc(p.name)}</div><div class="potm-s">${esc(team.name)} · ${esc(p.pos)} · ${bits.join(' · ')}</div></div>`;
+    const bits = [s.tries ? (s.tries > 1 ? tr('{n} essais', '{n} tries', { n: s.tries }) : tr('1 essai', '1 try')) : '', `${Math.round(Math.max(0, s.metres))} m`, tr('{n} plaquages', '{n} tackles', { n: s.tackles }), s.breaks ? tr('{n} franchissement(s)', s.breaks > 1 ? '{n} line breaks' : '{n} line break', { n: s.breaks }) : '', s.offloads ? tr('{n} passe(s) après contact', s.offloads > 1 ? '{n} offloads' : '{n} offload', { n: s.offloads }) : ''].filter(Boolean);
+    return `<div class="potm"><div class="potm-k">${tr('Homme du match', 'Player of the match')}</div><div class="potm-n" style="--c:${team.colors.primary}">${esc(p.name)}</div><div class="potm-s">${esc(team.name)} · ${esc(p.pos)} · ${bits.join(' · ')}</div></div>`;
   }
 
   // ---------- pre-match line-up card ----------
@@ -247,12 +309,12 @@
       const def = g.teamDefs[t], ps = g.players.filter((p) => p.team === t);
       const crest = R.Cards ? R.Cards.crest(def) : '';
       return `<div class="lu-side" style="--c:${accentOf(def)}">
-        <div class="lu-head">${crest}<div><div class="lu-name">${esc(def.name)}</div><div class="lu-meta">${t === 0 && !g.autopilot ? 'You' : 'Opponent'} · rating ${def.rating || '—'}</div></div></div>
-        <ol>${SLOT_ORDER.map((i) => { const p = ps[i]; return `<li><span class="n">${p.num}</span><span class="nm">${esc(p.name)}</span><span class="lu-pos">${esc(p.pos)}</span><span class="ov">${p.ovr}</span></li>`; }).join('')}</ol></div>`;
+        <div class="lu-head">${crest}<div><div class="lu-name">${esc(def.name)}</div><div class="lu-meta">${t === 0 && !g.autopilot ? tr('Toi', 'You') : tr('Adversaire', 'Opponent')} · ${tr('note', 'rating')} ${def.rating || '—'}</div></div></div>
+        <ol>${SLOT_ORDER.map((i) => { const p = ps[i]; return `<li><span class="n">${p.num}</span><span class="nm">${esc(p.name)}</span><span class="lu-pos">${esc(R.Cards && R.Cards.posAbbr ? R.Cards.posAbbr(p.pos) : p.pos)}</span><span class="ov">${p.ovr}</span></li>`; }).join('')}</ol></div>`;
     };
-    return `${INTRO_CSS}<div class="intro-card"><div class="intro-top">Rugby Sevens · ${g.diffName.toUpperCase()}</div>
+    return `${INTRO_CSS}<div class="intro-card"><div class="intro-top">${tr('Rugby à 7', 'Rugby Sevens')} · ${(R.I18n ? R.I18n.diff(g.diffName) : g.diffName).toUpperCase()}</div>
       <div class="intro-sides">${side(0)}<div class="intro-vs">VS</div>${side(1)}</div>
-      <div class="intro-go">${root.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Tap to kick off' : 'Press <kbd>SPACE</kbd> or click to kick off'}</div></div>`;
+      <div class="intro-go">${root.matchMedia && matchMedia('(pointer: coarse)').matches ? tr('Touche pour donner le coup d’envoi', 'Tap to kick off') : tr('Appuie sur <kbd>ESPACE</kbd> ou clique pour donner le coup d’envoi', 'Press <kbd>SPACE</kbd> or click to kick off')}</div></div>`;
   }
 
   R.Broadcast = { Replay, Commentary, playerOfMatch, potmHTML, introHTML, surname };

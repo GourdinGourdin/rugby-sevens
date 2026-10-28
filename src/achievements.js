@@ -24,58 +24,60 @@
   // ---------- the board ----------
   // Descriptions for the progress.js milestones (they only carry a title).
   const MS_DESC = {
-    'first-win': 'Win your first match',
-    wins10: 'Reach 10 victories',
-    wins50: 'Reach 50 victories',
-    cards25: 'Sign 25 players for My Club',
-    cards100: 'Sign 100 players for My Club',
-    trophy: 'Win the Sevens Cup',
-    shield: 'Win a Top 14 season',
-    tries50: 'Score 50 career tries',
+    'first-win': ['Gagner ton premier match', 'Win your first match'],
+    wins10: ['Atteindre 10 victoires', 'Reach 10 victories'],
+    wins50: ['Atteindre 50 victoires', 'Reach 50 victories'],
+    cards25: ['Signer 25 joueurs pour Mon club', 'Sign 25 players for My Club'],
+    cards100: ['Signer 100 joueurs pour Mon club', 'Sign 100 players for My Club'],
+    trophy: ['Remporter la Coupe Sevens', 'Win the Sevens Cup'],
+    shield: ['Remporter une saison de Top 14', 'Win a Top 14 season'],
+    tries50: ['Marquer 50 essais en carrière', 'Score 50 career tries'],
   };
 
   // Silverware and match records are badges evaluated live from existing save fields
   // (trophies, shields, cupHistory, seasonHistory, career, training, daily). No new writes.
   const SILVERWARE = [
-    { id: 'shield-1', icon: 'shield', name: 'Shield Bearer', desc: 'Win the Top 14 season and lift the Shield', test: (d) => (d.shields || 0) >= 1 },
-    { id: 'invincibles', icon: 'shield', name: 'The Invincibles', desc: 'Win the Shield without losing a match', hidden: true, test: (d) => (d.seasonHistory || []).some((h) => h.champion && !h.l) },
+    { id: 'shield-1', icon: 'shield', name: ['Porteur du Bouclier', 'Shield Bearer'], desc: ['Remporte la saison de Top 14 et soulève le Bouclier', 'Win the Top 14 season and lift the Shield'], test: (d) => (d.shields || 0) >= 1 },
+    { id: 'invincibles', icon: 'shield', name: ['Les Invincibles', 'The Invincibles'], desc: ['Remporte le Bouclier sans perdre un match', 'Win the Shield without losing a match'], hidden: true, test: (d) => (d.seasonHistory || []).some((h) => h.champion && !h.l) },
   ];
   // Match-record badges: pure honours, no credit reward (nothing new is ever credited here).
   const RECORDS = [
-    { id: 'first-try', icon: 'ball', name: 'First Try', desc: 'Score the first try of your career', test: (d) => ((d.career || {}).tries || 0) >= 1 },
-    { id: 'tries-25', icon: 'ball', name: 'Try Machine', desc: 'Score 25 career tries', test: (d) => ((d.career || {}).tries || 0) >= 25 },
-    { id: 'tackles-100', icon: 'star', name: 'Brick Wall', desc: 'Make 100 career tackles', test: (d) => ((d.career || {}).tackles || 0) >= 100 },
-    { id: 'breaks-30', icon: 'ball', name: 'Gap Finder', desc: 'Make 30 career line breaks', test: (d) => ((d.career || {}).breaks || 0) >= 30 },
-    { id: 'played-100', icon: 'star', name: 'Century', desc: 'Play 100 matches', test: (d) => (d.played || 0) >= 100 },
-    { id: 'trained', icon: 'star', name: 'Top of the Class', desc: 'Complete every training drill', test: (d) => !!(d.training && d.training.rewarded) },
-    { id: 'streak-7', icon: 'star', name: 'Regular', desc: 'Reach a 7-day login streak', test: (d) => ((d.daily || {}).streak || 0) >= 7 },
-    { id: 'rain-win', icon: 'ball', name: 'Rain Man', desc: 'Win a match in the rain', test: (d) => ((d.records || {}).rainWins || 0) >= 1 },
-    { id: 'five-tries', icon: 'ball', name: 'Five Alive', desc: 'Score 5 tries in one match', test: (d) => ((d.records || {}).tries || 0) >= 5 },
-    { id: 'rout', icon: 'trophy', name: 'Total Domination', desc: 'Win a match by 30 points or more', test: (d) => ((d.records || {}).bestMargin || 0) >= 30 },
+    { id: 'first-try', icon: 'ball', name: ['Premier essai', 'First Try'], desc: ['Marque le premier essai de ta carrière', 'Score the first try of your career'], test: (d) => ((d.career || {}).tries || 0) >= 1 },
+    { id: 'tries-25', icon: 'ball', name: ['Machine à essais', 'Try Machine'], desc: ['Marque 25 essais en carrière', 'Score 25 career tries'], test: (d) => ((d.career || {}).tries || 0) >= 25 },
+    { id: 'tackles-100', icon: 'star', name: ['Mur de briques', 'Brick Wall'], desc: ['Réussis 100 plaquages en carrière', 'Make 100 career tackles'], test: (d) => ((d.career || {}).tackles || 0) >= 100 },
+    { id: 'breaks-30', icon: 'ball', name: ['Trouveur d’intervalles', 'Gap Finder'], desc: ['Réussis 30 franchissements en carrière', 'Make 30 career line breaks'], test: (d) => ((d.career || {}).breaks || 0) >= 30 },
+    { id: 'played-100', icon: 'star', name: ['Centenaire', 'Century'], desc: ['Joue 100 matchs', 'Play 100 matches'], test: (d) => (d.played || 0) >= 100 },
+    { id: 'trained', icon: 'star', name: ['Premier de la classe', 'Top of the Class'], desc: ['Termine tous les ateliers d’entraînement', 'Complete every training drill'], test: (d) => !!(d.training && d.training.rewarded) },
+    { id: 'streak-7', icon: 'star', name: ['Fidèle au poste', 'Regular'], desc: ['Atteins une série de 7 jours de connexion', 'Reach a 7-day login streak'], test: (d) => ((d.daily || {}).streak || 0) >= 7 },
+    { id: 'rain-win', icon: 'ball', name: ['Homme de pluie', 'Rain Man'], desc: ['Gagne un match sous la pluie', 'Win a match in the rain'], test: (d) => ((d.records || {}).rainWins || 0) >= 1 },
+    { id: 'five-tries', icon: 'ball', name: ['Quintuplé', 'Five Alive'], desc: ['Marque 5 essais dans un match', 'Score 5 tries in one match'], test: (d) => ((d.records || {}).tries || 0) >= 5 },
+    { id: 'rout', icon: 'trophy', name: ['Domination totale', 'Total Domination'], desc: ['Gagne un match de 30 points ou plus', 'Win a match by 30 points or more'], test: (d) => ((d.records || {}).bestMargin || 0) >= 30 },
   ];
 
+  const tr = (f, e, v) => R.I18n.tr(f, e, v);
+  const L = (x) => (Array.isArray(x) ? tr(x[0], x[1]) : x);
   const tryT = (fn) => { try { return !!fn(); } catch (e) { return false; } };
 
   function board(d) {
     const pintAch = ((d.pint || {}).ach) || {};
     const miles = ((d.progress || {}).miles) || [];
-    const rows = (defs, done) => defs.map((x) => ({ icon: x.icon, name: x.name, desc: x.desc, reward: x.reward || 0, hidden: !!x.hidden, done: done(x) }));
+    const rows = (defs, done) => defs.map((x) => ({ icon: x.icon, name: L(x.name), desc: L(x.desc), reward: x.reward || 0, hidden: !!x.hidden, done: done(x) }));
     return [
-      { icon: 'trophy', title: 'Silverware', rows: rows(SILVERWARE, (x) => tryT(() => x.test(d))) },
-      { icon: 'pint', title: 'The Pub', rows: rows((R.PINT && R.PINT.ACHIEVEMENTS) || [], (x) => !!pintAch[x.id]) },
-      { icon: 'star', title: 'Career Milestones', rows: rows(((R.Progress && R.Progress.MILESTONES) || []).map((m) => ({ id: m.id, icon: 'star', name: m.t, desc: MS_DESC[m.id] || 'Career milestone', reward: m.c, test: m.test })), (x) => miles.includes(x.id) || tryT(() => x.test(d))) },
-      { icon: 'ball', title: 'Match Records', rows: rows(RECORDS, (x) => tryT(() => x.test(d))) },
+      { key: 'silver', icon: 'trophy', title: tr('Palmarès', 'Silverware'), rows: rows(SILVERWARE, (x) => tryT(() => x.test(d))) },
+      { key: 'pub', icon: 'pint', title: tr('Le bar', 'The Pub'), rows: rows((R.PINT && R.PINT.ACHIEVEMENTS) || [], (x) => !!pintAch[x.id]) },
+      { key: 'career', icon: 'star', title: tr('Paliers de carrière', 'Career Milestones'), rows: rows(((R.Progress && R.Progress.MILESTONES) || []).map((m) => ({ id: m.id, icon: 'star', name: m.t, desc: MS_DESC[m.id] || ['Palier de carrière', 'Career milestone'], reward: m.c, test: m.test })), (x) => miles.includes(x.id) || tryT(() => x.test(d))) },
+      { key: 'records', icon: 'ball', title: tr('Records de match', 'Match Records'), rows: rows(RECORDS, (x) => tryT(() => x.test(d))) },
     ];
   }
 
   // ---------- rendering ----------
   function rowHTML(r) {
     const secret = !r.done && r.hidden;
-    const name = secret ? 'Secret achievement' : r.name;
-    const desc = secret ? 'Hidden honour. Keep playing to reveal it.' : r.desc;
+    const name = secret ? tr('Succès secret', 'Secret achievement') : r.name;
+    const desc = secret ? tr('Honneur caché. Continue à jouer pour le découvrir.', 'Hidden honour. Keep playing to reveal it.') : r.desc;
     const icon = secret ? IC.lock : IC[r.icon] || IC.star;
     const reward = r.reward ? `<span class="ach-rw"><i class="coin"></i>${r.reward}</span>` : '';
-    const st = r.done ? '✓' : secret ? 'SECRET' : 'LOCKED';
+    const st = r.done ? '✓' : secret ? 'SECRET' : tr('VERROUILLÉ', 'LOCKED');
     return `<div class="ach-row${r.done ? ' on' : ''}${secret ? ' secret' : ''}">
       <span class="ach-ic">${icon}</span>
       <div class="ach-tx"><b>${esc(name)}</b><small>${esc(desc)}</small></div>
@@ -91,9 +93,9 @@
     const groupHTML = groups.map((g) => {
       const u = g.rows.filter((r) => r.done).length;
       total += g.rows.length; got += u;
-      const open = OPEN.has(g.title);
+      const open = OPEN.has(g.key);
       return `<section class="cp-panel ach-group${open ? ' open' : ''}">
-        <button class="ach-head" type="button" data-ach-group="${esc(g.title)}" aria-expanded="${open}">
+        <button class="ach-head" type="button" data-ach-group="${g.key}" aria-expanded="${open}">
           <span class="ach-gi">${IC[g.icon]}</span>
           <span class="ach-gt">${esc(g.title)}</span>
           <span class="ach-gn">${u} / ${g.rows.length}</span>
@@ -107,9 +109,9 @@
       <section class="cp-panel ach-hero">
         <div class="ach-num"><b>${got}</b><span>/ ${total}</span></div>
         <div class="ach-hero-t">
-          <div class="ach-kick">Career honours board</div>
-          <h2>EARNED <span>HONOURS</span></h2>
-          <p>Every cup, shield, bar duel and career milestone in one place. Open a group to see its details.</p>
+          <div class="ach-kick">${tr('Tableau d’honneur de la carrière', 'Career honours board')}</div>
+          <h2>${tr('HONNEURS <span>GAGNÉS</span>', 'EARNED <span>HONOURS</span>')}</h2>
+          <p>${tr('Chaque bouclier, duel au bar et palier de carrière au même endroit. Ouvre un groupe pour voir le détail.', 'Every shield, bar duel and career milestone in one place. Open a group to see its details.')}</p>
           <div class="ach-bar"><i style="width:${pct}%"></i></div>
         </div>
       </section>
@@ -136,7 +138,7 @@
         OPEN.add(name); group.classList.add('open'); head.setAttribute('aria-expanded', 'true');
         if (!group.querySelector('.ach-row')) {
           const d = R.Save && R.Save.data;
-          const g = d && board(d).find((x) => x.title === name);
+          const g = d && board(d).find((x) => x.key === name);
           if (g) group.querySelector('.ach-list').innerHTML = g.rows.map(rowHTML).join('');
         }
       }
@@ -157,8 +159,8 @@
     sec.className = 'screen hidden';
     sec.innerHTML = `
       <header class="topbar">
-        <button class="back" data-ach-back>‹ Back</button>
-        <div class="screen-title">ACHIEVEMENTS</div>
+        <button class="back" data-ach-back data-i18n="back">${R.I18n.t('back')}</button>
+        <div class="screen-title" data-i18n="achievements.title">${R.I18n.t('achievements.title')}</div>
         <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
       </header>
       <div id="achBody" class="ach-body"></div>`;

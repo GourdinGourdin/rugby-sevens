@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -27,7 +27,7 @@
 <link rel="preload" as="script" href="src/render3d.js">
 </head>
 <body>
-<div class="boot" id="boot" aria-hidden="true"><div class="boot-in"><svg class="sv-mark" viewBox="0 0 100 100"><clipPath id="bootc"><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z"/></clipPath><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z" fill="#E8B64C"/><g clip-path="url(#bootc)" fill="#0A0D14"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g></svg><div class="boot-bar"><i></i></div><div class="boot-tip">Warming up…</div></div></div>
+<div class="boot" id="boot" aria-hidden="true"><div class="boot-in"><svg class="sv-mark" viewBox="0 0 100 100"><clipPath id="bootc"><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z"/></clipPath><path transform="rotate(-36 50 50)" d="M3 50C18 20 82 20 97 50C82 80 18 80 3 50Z" fill="#E8B64C"/><g clip-path="url(#bootc)" fill="#0A0D14"><path d="M14 25H84L77 38H32Z"/><path d="M67 38H81L50 96H35Z"/></g></svg><div class="boot-bar"><i></i></div><div class="boot-tip" data-i18n="boot.tip">Échauffement…</div></div></div>
 <canvas id="game"></canvas>
 
 <!-- ============ HUB ============ -->
@@ -72,7 +72,7 @@
           <path d="M92 150v-46q0-10 8-14v-14h10v14q8 4 8 14v46z"/><path d="M128 150v-56q0-8 7-12v-18h8v18q7 4 7 12v56z" fill="#5a1d22"/><path d="M162 150v-40q0-12 12-12t12 12v40z"/><path d="M450 150v-50q0-9 7-13v-14h9v14q7 4 7 13v50z" fill="#1d2b4f"/><path d="M486 150v-38q0-12 12-12t12 12v38z"/><path d="M520 150v-54q0-8 7-12v-16h8v16q7 4 7 12v54z" fill="#5a1d22"/>
           <path d="M96 250v-40q0-10 8-14v-12h10v12q8 4 8 14v40z"/><path d="M500 250v-46q0-10 8-14v-12h10v12q8 4 8 14v46z" fill="#1d2b4f"/>
         </g>
-        <g transform="translate(215 64)"><rect width="210" height="150" rx="6" fill="#0d1220" stroke="#3A2614" stroke-width="8"/><text x="105" y="42" text-anchor="middle" font-family="Bebas Neue,Impact" font-size="30" fill="#F4EFE6" opacity=".9">LA 3ÈME MI-TEMPS</text><path d="M30 54H180" stroke="#F4EFE6" stroke-opacity=".35" stroke-dasharray="4 5"/><text x="30" y="84" font-family="Bebas Neue,Impact" font-size="20" fill="#E8B64C">DEMI · PINTE · BELLE</text><text x="30" y="110" font-family="Bebas Neue,Impact" font-size="20" fill="#F4EFE6" opacity=".7">DÉFIE JEAN-MI</text><text x="30" y="134" font-family="Bebas Neue,Impact" font-size="18" fill="#E5484D">CUL SEC ×2</text></g>
+        <g transform="translate(215 64)"><rect width="210" height="150" rx="6" fill="#0d1220" stroke="#3A2614" stroke-width="8"/><text x="105" y="42" text-anchor="middle" font-family="Bebas Neue,Impact" font-size="30" fill="#F4EFE6" opacity=".9" data-i18n="art.pint1">LA 3ÈME MI-TEMPS</text><path d="M30 54H180" stroke="#F4EFE6" stroke-opacity=".35" stroke-dasharray="4 5"/><text x="30" y="84" font-family="Bebas Neue,Impact" font-size="20" fill="#E8B64C" data-i18n="art.pint2">DEMI · PINTE · BELLE</text><text x="30" y="110" font-family="Bebas Neue,Impact" font-size="20" fill="#F4EFE6" opacity=".7" data-i18n="art.pint3">DÉFIE JEAN-MI</text><text x="30" y="134" font-family="Bebas Neue,Impact" font-size="18" fill="#E5484D" data-i18n="art.pint4">CUL SEC ×2</text></g>
         <path d="M360 300 q30 40 70 20 q30 -16 70 14" stroke="#E5484D" stroke-width="20" fill="none" stroke-linecap="round"/><path d="M360 300 q30 40 70 20 q30 -16 70 14" stroke="#F4EFE6" stroke-width="20" fill="none" stroke-dasharray="12 12" opacity=".9"/>
         <rect x="0" y="400" width="640" height="34" rx="4" fill="#4A321B"/><rect x="0" y="430" width="640" height="190" fill="url(#hsWood)"/>
         <path d="M0 470H640M0 520H640M0 570H640" stroke="#000" stroke-opacity=".35"/>
@@ -92,57 +92,58 @@
   <header class="topbar hub-top hs-top">
     <div class="brand-wrap" data-brand></div>
     <div class="top-chips">
-      <button class="chip trophy-chip" data-go="achievements" title="Succès"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 01-10 0V3zM7 5H3v2a4 4 0 004 4M17 5h4v2a4 4 0 01-4 4M12 13v4M8 21h8M9 17h6v4H9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><b data-trophies>0</b></button>
-      <div class="credits" title="Credits"><i class="coin"></i><b data-credits>100</b></div>
-      <button class="icon-btn" data-go="settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      <button class="chip trophy-chip" data-go="achievements" data-i18n-attr="title:achievements"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 01-10 0V3zM7 5H3v2a4 4 0 004 4M17 5h4v2a4 4 0 01-4 4M12 13v4M8 21h8M9 17h6v4H9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><b data-trophies>0</b></button>
+      <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
+      <div class="lang-sw" role="group" data-i18n-attr="aria-label:lang.label"><button type="button" data-lang="fr">FR</button><button type="button" data-lang="en">EN</button></div>
+      <button class="icon-btn" data-go="settings" data-i18n-attr="title:settings;aria-label:settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
     </div>
   </header>
 
   <main class="hs-sheet">
-    <div class="hs-sheet-head"><span>Feuille de match</span><i></i><span data-hs-date></span></div>
+    <div class="hs-sheet-head"><span data-i18n="hub.sheet">Feuille de match</span><i></i><span data-hs-date></span></div>
     <ol class="hs-list">
       <li class="hs-row hs-play" data-stage-to="play">
         <button class="hs-main" id="playTile" aria-expanded="false" aria-controls="playMenu">
           <span class="hs-num">9</span>
-          <span class="hs-txt"><small>Coup d'envoi</small><b>Jouer</b><em>Match, saison Top 14, coupe, entraînement</em></span>
+          <span class="hs-txt"><small data-i18n="hub.play.k"></small><b data-i18n="hub.play"></b><em data-i18n="hub.play.sub"></em></span>
           <span class="hs-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
-        <div class="hs-modes" id="playMenu" role="group" aria-label="Mode de jeu">
-          <button data-go="teams"><i>A</i><b>Match rapide</b><span>Choisis deux équipes et joue</span></button>
-          <button data-go="season" class="tile-season"><i>B</i><b>Saison Top 14</b><span data-season-sub>Championnat puis play-offs</span></button>
-          <button data-go="training"><i>C</i><b>Entraînement</b><span>7 ateliers pour apprendre</span></button>
+        <div class="hs-modes" id="playMenu" role="group" data-i18n-attr="aria-label:hub.modes">
+          <button data-go="teams"><i>A</i><b data-i18n="hub.quick"></b><span data-i18n="hub.quick.sub"></span></button>
+          <button data-go="season" class="tile-season"><i>B</i><b data-i18n="hub.season"></b><span data-season-sub></span></button>
+          <button data-go="training"><i>C</i><b data-i18n="hub.training"></b><span data-i18n="hub.training.sub"></span></button>
         </div>
       </li>
       <li class="hs-row" data-stage-to="pint">
         <button class="hs-main" data-go="pint">
           <span class="hs-num">10</span>
-          <span class="hs-txt"><small>Au bar du club</small><b>3ème mi-temps</b><em>Duel de pintes contre les habitués</em></span>
+          <span class="hs-txt"><small data-i18n="hub.pint.k"></small><b data-i18n="hub.pint"></b><em data-i18n="hub.pint.sub"></em></span>
           <span class="hs-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
       </li>
       <li class="hs-row" data-stage-to="packs">
         <button class="hs-main" data-go="packs">
           <span class="hs-num">15</span>
-          <span class="hs-txt"><small>Recrutement</small><b>Packs</b><em>Ouvre des packs, signe des joueurs</em></span>
+          <span class="hs-txt"><small data-i18n="hub.packs.k"></small><b data-i18n="hub.packs"></b><em data-i18n="hub.packs.sub"></em></span>
           <span class="hs-go"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
       </li>
     </ol>
     <div class="hs-bench">
-      <span class="hs-bench-l">Remplaçants</span>
-      <button data-go="club"><i>16</i>Mon club</button>
-      <button data-go="challenges"><i>17</i>Défis</button>
-      <button data-go="achievements"><i>18</i>Trophées</button>
+      <span class="hs-bench-l" data-i18n="hub.bench"></span>
+      <button data-go="club"><i>16</i><span data-i18n="hub.club"></span></button>
+      <button data-go="challenges"><i>17</i><span data-i18n="hub.challenges"></span></button>
+      <button data-go="achievements"><i>18</i><span data-i18n="hub.trophies"></span></button>
     </div>
   </main>
 
   <div class="hs-bottom" data-obj-slot></div>
   <footer class="hub-foot hs-foot">
-    <button class="link" id="demo">Watch an exhibition match</button>
+    <button class="link" id="demo" data-i18n="hub.demo"></button>
     <span class="sep">·</span>
-    <button class="link" id="howto">How to play</button>
+    <button class="link" id="howto" data-i18n="hub.howto"></button>
     <span class="sep">·</span>
-    <a class="link" href="site/index.html">About the game</a>
+    <a class="link" href="site/index.html" data-i18n="hub.about"></a>
     <span class="record" data-record></span>
   </footer>
 </section>
@@ -150,26 +151,26 @@
 <!-- ============ TEAM SELECT ============ -->
 <section id="teams" class="screen hidden">
   <header class="topbar">
-    <button class="back" data-go="hub">‹ Back</button>
+    <button class="back" data-go="hub" data-i18n="back"></button>
     <div class="screen-title" id="pickTitle">CHOOSE YOUR TEAM</div>
-    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
   <div class="matchup">
-    <button class="side" id="sideA"><div class="side-label">YOU</div><div class="side-team">—</div></button>
+    <button class="side" id="sideA"><div class="side-label" data-i18n="teams.you"></div><div class="side-team">—</div></button>
     <div class="vs">VS</div>
-    <button class="side" id="sideB"><div class="side-label">OPPONENT</div><div class="side-team">—</div></button>
+    <button class="side" id="sideB"><div class="side-label" data-i18n="teams.opp"></div><div class="side-team">—</div></button>
   </div>
   <div class="tabs" id="leagueTabs">
     <button data-league="top14" class="on">Top 14</button>
     <button data-league="intl">Nations</button>
-    <button data-league="club">My Club</button>
-    <button data-league="random" class="ghost">🎲 Random opponent</button>
+    <button data-league="club" data-i18n="teams.club"></button>
+    <button data-league="random" class="ghost" data-i18n="teams.random"></button>
   </div>
   <div class="team-grid" id="teamGrid"></div>
   <div class="settings-bar">
-    <div class="opt"><span>Difficulty</span><div class="seg" id="diff"><button data-v="easy">Easy</button><button data-v="normal" class="on">Normal</button><button data-v="hard">Hard</button></div></div>
-    <div class="opt"><span>Half</span><div class="seg" id="len"><button data-v="120">2 min</button><button data-v="180" class="on">3 min</button><button data-v="300">5 min</button></div></div>
-    <div class="opt"><span>Speed</span><div class="seg" id="speed"><button data-v="0.6">Slow</button><button data-v="0.75" class="on">Normal</button><button data-v="1">Fast</button></div></div>
+    <div class="opt"><span data-i18n="teams.diff"></span><div class="seg" id="diff"><button data-v="easy" data-i18n="easy"></button><button data-v="normal" class="on" data-i18n="normal"></button><button data-v="hard" data-i18n="hard"></button></div></div>
+    <div class="opt"><span data-i18n="teams.half"></span><div class="seg" id="len"><button data-v="120">2 min</button><button data-v="180" class="on">3 min</button><button data-v="300">5 min</button></div></div>
+    <div class="opt"><span data-i18n="teams.speed"></span><div class="seg" id="speed"><button data-v="0.6" data-i18n="slow"></button><button data-v="0.75" class="on" data-i18n="normal"></button><button data-v="1" data-i18n="fast"></button></div></div>
     <button class="btn" id="kickoff" disabled>KICK OFF</button>
   </div>
 </section>
@@ -177,38 +178,38 @@
 <!-- ============ PACKS ============ -->
 <section id="packs" class="screen hidden">
   <header class="topbar">
-    <button class="back" data-go="hub">‹ Back</button>
-    <div class="screen-title">PACK STORE</div>
-    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+    <button class="back" data-go="hub" data-i18n="back"></button>
+    <div class="screen-title" data-i18n="packs.title"></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
-  <p class="screen-sub">Win credits by playing matches. Duplicates are converted back into credits.</p>
+  <p class="screen-sub" data-i18n="packs.sub">Win credits by playing matches. Duplicates are converted back into credits.</p>
   <div class="pack-shelf" id="packShelf"></div>
 </section>
 
 <div id="opening" class="opening hidden">
   <div class="opening-stage" id="openingStage"></div>
   <div class="opening-actions">
-    <button class="btn alt" id="revealAll">Reveal all</button>
-    <button class="btn" id="openingDone">Continue</button>
+    <button class="btn alt" id="revealAll" data-i18n="packs.revealAll"></button>
+    <button class="btn" id="openingDone" data-i18n="continue"></button>
   </div>
 </div>
 
 <!-- ============ CLUB ============ -->
 <section id="club" class="screen hidden">
   <header class="topbar">
-    <button class="back" data-go="hub">‹ Back</button>
-    <div class="screen-title">MY CLUB</div>
-    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+    <button class="back" data-go="hub" data-i18n="back"></button>
+    <div class="screen-title" data-i18n="club.title"></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
   <div class="club-layout">
     <aside class="lineup">
-      <h3>STARTING SEVEN</h3>
+      <h3 data-i18n="club.seven"></h3>
       <div id="lineupList"></div>
-      <button class="btn" id="playClub">PLAY WITH MY CLUB</button>
+      <button class="btn" id="playClub" data-i18n="club.play"></button>
     </aside>
     <div class="collection">
       <div class="filters" id="clubFilters">
-        <button data-r="all" class="on">All</button><button data-r="icon">Icons</button><button data-r="gold">Gold</button><button data-r="silver">Silver</button><button data-r="bronze">Bronze</button>
+        <button data-r="all" class="on" data-i18n="f.all"></button><button data-r="icon" data-i18n="f.icon"></button><button data-r="gold" data-i18n="f.gold"></button><button data-r="silver" data-i18n="f.silver"></button><button data-r="bronze" data-i18n="f.bronze"></button>
         <span class="count" id="clubCount"></span>
       </div>
       <div class="card-grid" id="cardGrid"></div>
@@ -219,20 +220,20 @@
 <!-- ============ CHALLENGES ============ -->
 <section id="challenges" class="screen hidden">
   <header class="topbar">
-    <button class="back" data-go="hub">‹ Back</button>
-    <div class="screen-title">DÉFIS</div>
-    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+    <button class="back" data-go="hub" data-i18n="back"></button>
+    <div class="screen-title" data-i18n="chal.title"></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
-  <p class="screen-sub">Des défis de construction d'équipe : aligne la bonne composition et gagne pour encaisser.</p>
+  <p class="screen-sub" data-i18n="chal.sub">Des défis de construction d'équipe : aligne la bonne composition et gagne pour encaisser.</p>
   <div id="challengesBody" class="st-grid"></div>
 </section>
 
 <!-- ============ SEVENS CUP ============ -->
 <section id="cup" class="screen hidden">
   <header class="topbar">
-    <button class="back" data-go="hub">‹ Back</button>
-    <div class="screen-title">SEVENS CUP</div>
-    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+    <button class="back" data-go="hub" data-i18n="back"></button>
+    <div class="screen-title" data-i18n="cup.title"></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
   <div id="cupBody" class="cup-body"></div>
 </section>
@@ -240,9 +241,9 @@
 <!-- ============ SEASON ============ -->
 <section id="season" class="screen hidden">
   <header class="topbar">
-    <button class="back" data-go="hub">‹ Back</button>
-    <div class="screen-title">TOP 14 SEASON</div>
-    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+    <button class="back" data-go="hub" data-i18n="back"></button>
+    <div class="screen-title" data-i18n="season.title"></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
   <div id="seasonBody" class="sn-body"></div>
 </section>
@@ -250,9 +251,9 @@
 <!-- ============ TRAINING ============ -->
 <section id="training" class="screen hidden">
   <header class="topbar">
-    <button class="back" data-go="hub">‹ Back</button>
-    <div class="screen-title">TRAINING</div>
-    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+    <button class="back" data-go="hub" data-i18n="back"></button>
+    <div class="screen-title" data-i18n="training.title"></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
   <div id="trainBody" class="train-body"></div>
 </section>
@@ -260,9 +261,9 @@
 <!-- ============ SETTINGS ============ -->
 <section id="settings" class="screen hidden">
   <header class="topbar">
-    <button class="back" data-go="hub">‹ Back</button>
-    <div class="screen-title">SETTINGS</div>
-    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+    <button class="back" data-go="hub" data-i18n="back"></button>
+    <div class="screen-title" data-i18n="settings.title"></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
   <div id="settingsBody" class="settings-body"></div>
 </section>
@@ -270,9 +271,9 @@
 <!-- ============ PINT ============ -->
 <section id="pint" class="screen hidden pub-screen">
   <header class="topbar">
-    <button class="back" data-go="hub">‹ Back</button>
-    <div class="screen-title">3ème mi-temps</div>
-    <div class="credits"><i class="coin"></i><b data-credits>100</b></div>
+    <button class="back" data-go="hub" data-i18n="back"></button>
+    <div class="screen-title" data-i18n="pint.title"></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
   <div id="pubBody" class="pub-body"></div>
 </section>
@@ -282,12 +283,12 @@
 <div id="pause" class="overlay hidden pz-ov">
   <div class="pz">
     <div class="pz-main">
-      <div class="pz-k">Match paused</div>
+      <div class="pz-k" data-i18n="pause.k"></div>
       <div id="pauseScore" class="pz-score"></div>
       <div class="pz-btns">
-        <button class="btn" id="resume">RESUME</button>
-        <button class="btn alt" id="pauseHelp">How to play</button>
-        <button class="btn alt" id="quit">Quit to menu</button>
+        <button class="btn" id="resume" data-i18n="pause.resume"></button>
+        <button class="btn alt" id="pauseHelp" data-i18n="hub.howto"></button>
+        <button class="btn alt" id="quit" data-i18n="pause.quit"></button>
       </div>
       <p class="pz-note" id="pauseNote"></p>
     </div>
@@ -298,13 +299,13 @@
 <div id="end" class="overlay hidden ft-ov">
   <div class="ft" id="ft">
     <header class="ft-head">
-      <div class="ft-kicker" id="endKicker">Full time</div>
-      <h2 id="endTitle">FULL TIME</h2>
+      <div class="ft-kicker" id="endKicker"></div>
+      <h2 id="endTitle"></h2>
       <div class="ft-score" id="endScore"></div>
     </header>
     <div class="ft-body">
       <section class="ft-potm" id="potm"></section>
-      <section class="ft-stats"><h3>Match stats</h3><div id="stats"></div></section>
+      <section class="ft-stats"><h3 data-i18n="end.stats"></h3><div id="stats"></div></section>
       <section class="ft-side">
         <div class="end-note hidden" id="endNote"></div>
         <div class="reward" id="reward"></div>
@@ -312,41 +313,42 @@
       </section>
     </div>
     <footer class="ft-actions">
-      <button class="btn alt" id="menuBtn">Main menu</button>
-      <button class="btn" id="again">PLAY AGAIN</button>
+      <button class="btn alt" id="menuBtn" data-i18n="end.menu"></button>
+      <button class="btn" id="again"></button>
     </footer>
   </div>
 </div>
 
 <div id="help" class="overlay hidden">
   <div class="panel wide">
-    <h2>HOW TO PLAY</h2>
+    <h2 data-i18n="help.title"></h2>
     <div class="help-grid">
-      <div><h4>The aim</h4><p>Carry the ball over the opponent's try line (the shaded zone the arrow points to) for a <b>try: 5 points</b>, then kick the conversion for <b>+2</b> (a drop kick, as in real sevens). A <b>drop goal</b> in open play is worth <b>3</b>.</p></div>
-      <div><h4>Passing</h4><p>Passes must go <b>backwards</b>. The dotted line shows who <kbd>Space</kbd> passes to. <kbd>J</kbd>/<kbd>K</kbd> pass up/down the screen.</p></div>
-      <div><h4>Beating defenders</h4><p><kbd>E</kbd> sidestep just before contact, <kbd>F</kbd> hand-off a defender in front of you. <kbd>Shift</kbd> sprints but tires you (green bar). Hold <kbd>L</kbd> to kick ahead.</p></div>
-      <div><h4>Drop goals</h4><p>In range of the posts, hold <kbd>H</kbd> to swing the boot and let go while the power bar is in the gold: too early falls short, too late hooks wide. Closer, more central and more space = a bigger window.</p></div>
-      <div><h4>Lineouts &amp; 50:22</h4><p>Your throw: press <kbd>J</kbd> front, <kbd>Space</kbd> middle or <kbd>K</kbd> back as the marker crosses the gold (the ends are <b>not straight</b>). Their throw: guess the jumper to contest. Kick from your own half so it bounces and goes out inside their 22: <b>50:22</b>, your throw.</p></div>
-      <div><h4>Defending</h4><p>You control the player with the <b>yellow ring</b>. Touch the carrier to tackle, <kbd>L</kbd> to dive, <kbd>Space</kbd> to switch. Let go of the keys and the AI positions you.</p></div>
-      <div><h4>Rucks</h4><p>After a tackle the ball is recycled automatically. Defenders must stay behind the dashed offside line.</p></div>
-      <div><h4>Credits</h4><p>Every match earns credits (more for wins, tries and harder levels). Spend them on packs to build your own club.</p></div>
+      <div><h4 data-i18n="help.aim.h"></h4><p data-i18n="help.aim"></p></div>
+      <div><h4 data-i18n="help.pass.h"></h4><p data-i18n="help.pass"></p></div>
+      <div><h4 data-i18n="help.beat.h"></h4><p data-i18n="help.beat"></p></div>
+      <div><h4 data-i18n="help.drop.h"></h4><p data-i18n="help.drop"></p></div>
+      <div><h4 data-i18n="help.lo.h"></h4><p data-i18n="help.lo"></p></div>
+      <div><h4 data-i18n="help.def.h"></h4><p data-i18n="help.def"></p></div>
+      <div><h4 data-i18n="help.ruck.h"></h4><p data-i18n="help.ruck"></p></div>
+      <div><h4 data-i18n="help.cred.h"></h4><p data-i18n="help.cred"></p></div>
     </div>
-    <p class="keys-line"><kbd>←↑→↓</kbd>/<kbd>WASD</kbd> (ZQSD on AZERTY) move · <kbd>P</kbd> pause · <kbd>M</kbd> mute · gamepad supported</p>
-    <button class="btn alt" id="helpTrain">New here? Try TRAINING</button>
-    <button class="btn" id="helpClose">GOT IT</button>
+    <p class="keys-line" data-i18n="help.keys"></p>
+    <button class="btn alt" id="helpTrain" data-i18n="help.train"></button>
+    <button class="btn" id="helpClose" data-i18n="help.ok"></button>
   </div>
 </div>
 
 <div id="touch" class="touch hidden">
   <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
   <div class="btns">
-    <button data-k="KeyE">STEP</button><button data-k="Space">PASS</button><button data-k="KeyF">FEND</button>
-    <button data-k="ShiftLeft">SPRINT</button><button data-k="KeyL">KICK<br>DIVE</button><button data-k="KeyH">DROP<br>GOAL</button>
+    <button data-k="KeyE" data-i18n="touch.step"></button><button data-k="Space" data-i18n="touch.pass"></button><button data-k="KeyF" data-i18n="touch.fend"></button>
+    <button data-k="ShiftLeft" data-i18n="touch.sprint"></button><button data-k="KeyL" data-i18n="touch.kick"></button><button data-k="KeyH" data-i18n="touch.drop"></button>
   </div>
 </div>
 
 <div id="toast" class="toast hidden"></div>
 
+<script defer src="src/i18n.js"></script>
 <script defer src="src/brand.js"></script>
 <script defer src="src/engine.js"></script>
 <script defer src="src/data/teams_top14.js"></script>

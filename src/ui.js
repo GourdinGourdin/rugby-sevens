@@ -3,6 +3,7 @@
   'use strict';
   const R = root.Rugby;
   const $ = (id) => document.getElementById(id);
+  const tr = (f, e, v) => R.I18n.tr(f, e, v);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // ---------- small visual helpers ----------
@@ -47,10 +48,10 @@
     for (const el of document.querySelectorAll('[data-credits]')) el.textContent = d.credits;
     const n = R.Save.owned().length;
     const ups = R.Upgrade ? R.Upgrade.ready().length : 0;
-    for (const el of document.querySelectorAll("[data-club-count]")) el.textContent = `${n} / ${R.CARD_POOL.length} players collected${ups ? ` · ${ups} level-up${ups > 1 ? "s" : ""} ready` : ""}`;
+    for (const el of document.querySelectorAll("[data-club-count]")) el.textContent = tr('{n} / {all} joueurs collectionnés', '{n} / {all} players collected', { n, all: R.CARD_POOL.length }) + (ups ? ' · ' + (ups > 1 ? tr('{u} montées de niveau prêtes', '{u} level-ups ready', { u: ups }) : tr('1 montée de niveau prête', '1 level-up ready')) : '');
     for (const el of document.querySelectorAll('[data-trophies]')) el.textContent = d.trophies || 0;
     for (const f of refreshers) f(d);
-    for (const el of document.querySelectorAll('[data-record]')) el.textContent = d.played ? `Record: ${d.won}W ${d.drawn}D ${d.played - d.won - d.drawn}L` : '';
+    for (const el of document.querySelectorAll('[data-record]')) el.textContent = d.played ? tr('Bilan : {w}V {d}N {l}D', 'Record: {w}W {d}D {l}L', { w: d.won, d: d.drawn, l: d.played - d.won - d.drawn }) : '';
   }
   function bumpCredits() { for (const el of document.querySelectorAll('.credits')) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } }
 
@@ -73,11 +74,11 @@
       const owned = R.Save.owned().length;
       list = [R.myClubTeam(R.Save.owned())];
       grid.innerHTML = '';
-      if (!owned) { grid.innerHTML = `<div class="empty">Your club has no players yet — open packs in the store to sign some.</div>`; updateSides(); return; }
+      if (!owned) { grid.innerHTML = `<div class="empty">${tr('Ton club n’a encore aucun joueur : ouvre des packs dans la boutique pour en signer.', 'Your club has no players yet — open packs in the store to sign some.')}</div>`; updateSides(); return; }
     } else list = R.ALL_TEAMS.filter((t) => t.league === pick.league).sort((a, b) => (pick.league === 'intl' ? (a.rank || 99) - (b.rank || 99) : b.rating - a.rating));
     grid.innerHTML = list.map((t) => `<button class="team ${pick.A === t.id ? 'pickA' : ''} ${pick.B === t.id ? 'pickB' : ''}" data-id="${t.id}" style="--c1:${t.colors.primary}">
-      ${t.league === 'club' ? jersey(t.colors) : R.Cards.crest(t)}<div><div class="team-name">${esc(t.name)}</div><div class="team-meta">${t.rank ? '#' + t.rank + ' world · ' : ''}<span class="stars">${stars(t.rating)}</span> ${t.rating}</div>
-      ${t.id === 'myclub' ? `<div class="team-meta">${t.players.length} players${t.players.length < 7 ? ' · amateurs fill the gaps' : ''}</div>` : ''}</div></button>`).join('');
+      ${t.league === 'club' ? jersey(t.colors) : R.Cards.crest(t)}<div><div class="team-name">${esc(t.name)}</div><div class="team-meta">${t.rank ? tr('{r}e mondial · ', '#{r} world · ', { r: t.rank }) : ''}<span class="stars">${stars(t.rating)}</span> ${t.rating}</div>
+      ${t.id === 'myclub' ? `<div class="team-meta">${tr('{n} joueurs', '{n} players', { n: t.players.length })}${t.players.length < 7 ? tr(' · des amateurs complètent', ' · amateurs fill the gaps') : ''}</div>` : ''}</div></button>`).join('');
     updateSides();
   }
   // team profile for the matchup panels: averages of the seven the engine would pick
@@ -100,9 +101,9 @@
     const bar = (l, v, key) => `<div class="sd-bar"><span>${l}</span><i><b style="width:${Math.max(4, Math.min(100, (v - 50) * 2.2))}%"></b></i><em class="${O ? (v > O[key] ? 'up' : v < O[key] ? 'dn' : '') : ''}">${v}</em></div>`;
     return `<div class="sd" style="--c1:${t.colors.primary};--c2:${t.colors.secondary || '#fff'}">
       ${sideHero(t, P.star, k === 'B')}
-      <div class="sd-top">${R.Cards.crest(t)}<div><div class="sd-name">${esc(t.name)}</div><div class="sd-meta">${t.rank ? `World #${t.rank}` : t.league === 'club' ? `Chemistry ${t.chemistry || 0}/21` : 'Top 14'}</div></div><div class="sd-ovr">${t.rating}<small>OVR</small></div></div>
-      <div class="sd-bars">${bar('ATT', P.att, 'att')}${bar('DEF', P.def, 'def')}${bar('PACE', P.pac, 'pac')}${bar('KICK', P.kic, 'kic')}</div>
-      ${P.star ? `<div class="sd-star"><small>Key player</small>${esc(P.star.name)} <b>${P.star.ovr}</b></div>` : ''}
+      <div class="sd-top">${R.Cards.crest(t)}<div><div class="sd-name">${esc(t.name)}</div><div class="sd-meta">${t.rank ? tr('{r}e mondial', 'World #{r}', { r: t.rank }) : t.league === 'club' ? tr('Cohésion {c}/21', 'Chemistry {c}/21', { c: t.chemistry || 0 }) : 'Top 14'}</div></div><div class="sd-ovr">${t.rating}<small>OVR</small></div></div>
+      <div class="sd-bars">${bar('ATT', P.att, 'att')}${bar('DEF', P.def, 'def')}${bar(tr('VIT', 'PACE'), P.pac, 'pac')}${bar(tr('PIED', 'KICK'), P.kic, 'kic')}</div>
+      ${P.star ? `<div class="sd-star"><small>${tr('Joueur clé', 'Key player')}</small>${esc(P.star.name)} <b>${P.star.ovr}</b></div>` : ''}
     </div>`;
   }
   function updateSides() {
@@ -112,17 +113,17 @@
       const o = pick[k === 'A' ? 'B' : 'A'], other = o && teamFor(o);
       el.classList.toggle('active', pick.side === k);
       el.classList.toggle('filled', !!t);
-      el.querySelector('.side-team').innerHTML = t ? sideHTML(t, k, other) : `<div class="sd-empty">${pick.side === k ? 'Pick a team below' : '—'}</div>`;
+      el.querySelector('.side-team').innerHTML = t ? sideHTML(t, k, other) : `<div class="sd-empty">${pick.side === k ? tr('Choisis une équipe ci-dessous', 'Pick a team below') : '—'}</div>`;
     }
     $('teams').classList.toggle('cup-mode', cup);
-    $('pickTitle').textContent = cup ? 'CHOOSE YOUR CUP TEAM' : pick.side === 'A' ? 'CHOOSE YOUR TEAM' : 'CHOOSE THE OPPONENT';
-    $('kickoff').textContent = cup ? 'ENTER THE CUP' : 'KICK OFF';
+    $('pickTitle').textContent = cup ? tr('CHOISIS TON ÉQUIPE DE COUPE', 'CHOOSE YOUR CUP TEAM') : pick.side === 'A' ? tr('CHOISIS TON ÉQUIPE', 'CHOOSE YOUR TEAM') : tr('CHOISIS L’ADVERSAIRE', 'CHOOSE THE OPPONENT');
+    $('kickoff').textContent = cup ? tr('ENTRER DANS LA COUPE', 'ENTER THE CUP') : R.I18n.t('kickoff');
     $('kickoff').disabled = cup ? !pick.A : !(pick.A && pick.B);
   }
   function choose(id) {
     if (pick.mode === 'cup') { pick.A = id; ctx.audio.play('menu'); renderTeams(); return; }
     if (pick.side === 'A') { pick.A = id; if (pick.B === id) pick.B = null; pick.side = pick.B ? 'A' : 'B'; }
-    else { if (id === pick.A) { toast('Pick a different opponent'); return; } pick.B = id; }
+    else { if (id === pick.A) { toast(tr('Choisis un autre adversaire', 'Pick a different opponent')); return; } pick.B = id; }
     ctx.audio.play('menu');
     renderTeams();
   }
@@ -151,7 +152,7 @@
   function buy(id, free) {
     const pack = R.PACKS.find((p) => p.id === id);
     if (!free && !R.Save.spend(pack.price)) {
-      ctx.audio.play('error'); toast('Not enough credits — win matches to earn more');
+      ctx.audio.play('error'); toast(tr('Pas assez de crédits : gagne des matchs pour en obtenir', 'Not enough credits — win matches to earn more'));
       const it = document.querySelector(`.ps-pack[data-buy="${id}"], .pk-item[data-buy="${id}"]`);
       if (it) { it.classList.remove('shake'); void it.offsetWidth; it.classList.add('shake'); }
       return;
@@ -182,7 +183,7 @@
     return `<button class="sq-slot sq-${R.Cards.tier(c)}${sel}${out ? ' out' : ''}" data-slot="${i}" style="left:${PITCH[i][0]}%;top:${PITCH[i][1]}%" title="${esc(c.name)} · ${c.pos}">
       <span class="sq-ovr">${c.ovr}</span><span class="sq-pos">${c.pos}</span>
       <span class="sq-nm">${esc(R.Cards.surnameOf(c.name))}</span>
-      <span class="sq-chem" aria-label="Chemistry ${ch} of 3">${[0, 1, 2].map((k) => `<i class="${k < ch ? 'on' : ''}"></i>`).join('')}</span>
+      <span class="sq-chem" aria-label="${tr('Cohésion {c} sur 3', 'Chemistry {c} of 3', { c: ch })}">${[0, 1, 2].map((k) => `<i class="${k < ch ? 'on' : ''}"></i>`).join('')}</span>
       <span class="sq-lbl">${S.label}</span></button>`;
   }
   function saveSquad(st) { R.Save.set('squad', st.map((c) => (c ? c.id : null))); }
@@ -192,11 +193,11 @@
     const st = R.Squad.starters(R.Save.owned()), chem = R.Squad.chemistry(st);
     const team = R.myClubTeam(R.Save.owned());
     const ovr = R.Squad.rating(st);
-    $('lineupList').innerHTML = `<div class="sq-head"><div><small>Rating</small><b>${ovr}</b></div><div><small>Chemistry</small><b>${chem.total}<em>/21</em></b></div>
-        <div class="sq-actions"><button class="sq-btn" data-sq="auto">Auto-pick</button><button class="sq-btn" data-sq="clear">Clear</button></div></div>
+    $('lineupList').innerHTML = `<div class="sq-head"><div><small>${tr('Note', 'Rating')}</small><b>${ovr}</b></div><div><small>${tr('Cohésion', 'Chemistry')}</small><b>${chem.total}<em>/21</em></b></div>
+        <div class="sq-actions"><button class="sq-btn" data-sq="auto">${tr('Compo auto', 'Auto-pick')}</button><button class="sq-btn" data-sq="clear">${tr('Vider', 'Clear')}</button></div></div>
       <div class="sq-pitch${slotSel >= 0 ? ' picking' : ''}"><i class="sq-line l1"></i><i class="sq-line l2"></i><i class="sq-line l3"></i>${st.map((c, i) => slotHTML(c, i, chem.per[i])).join('')}</div>
-      <div class="sq-hint">${slotSel >= 0 ? `Pick a player for <b>${R.Squad.SLOTS[slotSel].label}</b> from your collection${st[slotSel] ? ' · <button class="link" data-sq="remove">remove</button>' : ''}` : owned.length ? 'Tap a position, then a card. Same nation, same club and playing in position raise chemistry.' : 'Open packs to sign your first players.'}</div>
-      ${owned.length < 7 ? `<div class="team-ovr">Sign ${7 - owned.length} more to field a full seven · amateurs fill the gaps</div>` : ''}`;
+      <div class="sq-hint">${slotSel >= 0 ? tr('Choisis un joueur pour <b>{s}</b> dans ta collection', 'Pick a player for <b>{s}</b> from your collection', { s: R.Squad.SLOTS[slotSel].label }) + (st[slotSel] ? ` · <button class="link" data-sq="remove">${tr('retirer', 'remove')}</button>` : '') : owned.length ? tr('Touche un poste, puis une carte. Même nation, même club et joueur à son poste augmentent la cohésion.', 'Tap a position, then a card. Same nation, same club and playing in position raise chemistry.') : tr('Ouvre des packs pour signer tes premiers joueurs.', 'Open packs to sign your first players.')}</div>
+      ${owned.length < 7 ? `<div class="team-ovr">${tr('Signe encore {n} joueur(s) pour aligner un sept complet · des amateurs complètent', 'Sign {n} more to field a full seven · amateurs fill the gaps', { n: 7 - owned.length })}</div>` : ''}`;
     void team;
     $('playClub').disabled = !owned.length;
     const rank = (r) => R.RARITIES.indexOf(r);
@@ -204,14 +205,14 @@
     let list = owned.filter((c) => clubFilter === 'all' || c.rarity === clubFilter);
     // while picking a slot, players who fit it come first
     list.sort((a, b) => (slotSel >= 0 ? R.Squad.fits(slotSel, b) - R.Squad.fits(slotSel, a) : 0) || rank(b.rarity) - rank(a.rarity) || b.ovr - a.ovr);
-    $('clubCount').textContent = `${owned.length} / ${R.CARD_POOL.length} collected`;
+    $('clubCount').textContent = tr('{n} / {all} collectionnés', '{n} / {all} collected', { n: owned.length, all: R.CARD_POOL.length });
     $('cardGrid').classList.toggle('picking', slotSel >= 0);
     $('cardGrid').innerHTML = list.length ? list.map((c) => {
       const q = R.Save.data.cards[c.id];
-      const tags = (q > 1 ? `<span class="qty">×${q}</span>` : '') + (starting.has(c.id) ? '<span class="xi">XI</span>' : '') + (upReady.has(c.id) ? '<span class="up-ready" title="Ready to level up">▲</span>' : '');
+      const tags = (q > 1 ? `<span class="qty">×${q}</span>` : '') + (starting.has(c.id) ? '<span class="xi">XI</span>' : '') + (upReady.has(c.id) ? `<span class="up-ready" title="${tr('Prêt à monter de niveau', 'Ready to level up')}">▲</span>` : '');
       const fit = slotSel >= 0 ? (R.Squad.fits(slotSel, c) ? ' fit' : ' nofit') : '';
       return `<div class="cg-cell${fit}">${R.Cards.html(c, tags, {})}</div>`;
-    }).join('') : `<div class="empty">No players here yet. Open packs in the store!</div>`;
+    }).join('') : `<div class="empty">${tr('Aucun joueur ici pour l’instant. Ouvre des packs dans la boutique !', 'No players here yet. Open packs in the store!')}</div>`;
   }
 
   // ---------- card detail: stats, level, training XP and upgrades (upgrade.js) ----------
@@ -224,7 +225,7 @@
     const st = R.Squad.starters(R.Save.owned());
     const slot = st.findIndex((x) => x && x.id === id);
     const copies = R.Save.data.cards[id] || 0;
-    const STATS = [['pac', 'Pace'], ['pow', 'Power'], ['tac', 'Tackling'], ['han', 'Handling'], ['kic', 'Kicking']];
+    const STATS = [['pac', tr('Vitesse', 'Pace')], ['pow', tr('Puissance', 'Power')], ['tac', tr('Plaquage', 'Tackling')], ['han', tr('Jeu de mains', 'Handling')], ['kic', tr('Jeu au pied', 'Kicking')]];
     const next = k.max ? 0 : 1;
     const stat = ([key, label], i) => {
       const b = base[key] || 0, v = c[key] || b, add = v - b, nx = Math.min(99, v + next) - v;
@@ -235,22 +236,22 @@
     const price = `<span class="cd-price"><i class="coin"></i>${k.price}</span>`;
     const opt = (via, title, sub, can, why) => `<button class="cd-opt" data-up="${via}" ${can ? '' : 'disabled'}><span><b>${title}</b><small>${can ? sub : why}</small></span>${price}</button>`;
     const upBlock = k.max
-      ? `<div class="cd-maxed">Fully upgraded · level ${lv} · +${lv} on every stat</div>`
+      ? `<div class="cd-maxed">${tr('Niveau maximum · niveau {lv} · +{lv} sur chaque stat', 'Fully upgraded · level {lv} · +{lv} on every stat', { lv })}</div>`
       : `<div class="cd-opts">
-          ${opt('xp', 'Train up', `Uses ${k.need} training XP`, k.viaXP && k.credits, !k.viaXP ? `${k.need - k.xp} more XP needed` : 'Not enough credits')}
+          ${opt('xp', tr('S’entraîner', 'Train up'), tr('Utilise {n} XP d’entraînement', 'Uses {n} training XP', { n: k.need }), k.viaXP && k.credits, !k.viaXP ? tr('Encore {n} XP nécessaires', '{n} more XP needed', { n: k.need - k.xp }) : tr('Pas assez de crédits', 'Not enough credits'))}
         </div>`;
     return `<div class="cd" role="dialog" aria-modal="true" aria-label="${esc(base.name)}">
-      <button class="cd-x" data-cd="close" aria-label="Close">×</button>
-      <div class="cd-card">${C.html(c, '', { flippable: true })}<p class="cd-flip">Tap the card to flip it</p></div>
+      <button class="cd-x" data-cd="close" aria-label="${tr('Fermer', 'Close')}">×</button>
+      <div class="cd-card">${C.html(c, '', { flippable: true })}<p class="cd-flip">${tr('Touche la carte pour la retourner', 'Tap the card to flip it')}</p></div>
       <div class="cd-info">
         <div class="cd-k"><span class="cd-tier t-${C.tier(base)}">${C.TIER_LABEL[C.tier(base)]}</span>${C.flag(base.nat)}<span>${esc(C.COUNTRY[base.nat] || base.nat)} · ${esc(C.POSITION[base.pos] || base.pos)}</span></div>
         <h2>${esc(base.name)}</h2>
-        <div class="cd-meta">${t ? `${C.crest(t)}<span>${esc(t.name)}</span>` : `<span>${esc(base.team || '')}</span>`}<span class="dot">·</span><span>${copies} cop${copies === 1 ? 'y' : 'ies'}</span><span class="dot">·</span><span class="${slot >= 0 ? 'xi-on' : ''}">${slot >= 0 ? `Starting · ${R.Squad.SLOTS[slot].label}` : 'Bench'}</span></div>
-        <div class="cd-ovr"><b>${c.ovr}</b><span>OVR${lv ? ` <em>+${lv}</em>` : ''}</span><div class="cd-lv"><small>Level ${lv} / ${U.MAX}</small><div class="cd-pips">${pips}</div></div></div>
+        <div class="cd-meta">${t ? `${C.crest(t)}<span>${esc(t.name)}</span>` : `<span>${esc(base.team || '')}</span>`}<span class="dot">·</span><span>${copies > 1 ? tr('{n} exemplaires', '{n} copies', { n: copies }) : tr('{n} exemplaire', '{n} copy', { n: copies })}</span><span class="dot">·</span><span class="${slot >= 0 ? 'xi-on' : ''}">${slot >= 0 ? tr('Titulaire', 'Starting') + ` · ${R.Squad.SLOTS[slot].label}` : tr('Remplaçant', 'Bench')}</span></div>
+        <div class="cd-ovr"><b>${c.ovr}</b><span>OVR${lv ? ` <em>+${lv}</em>` : ''}</span><div class="cd-lv"><small>${tr('Niveau', 'Level')} ${lv} / ${U.MAX}</small><div class="cd-pips">${pips}</div></div></div>
         <ul class="cd-stats">${STATS.map(stat).join('')}</ul>
-        <div class="cd-xp"><div class="cd-xp-h"><b>Training XP</b><span>${k.max ? 'Max level' : `${k.xp} / ${k.need}`}</span></div><i><u style="width:${(xpPct * 100).toFixed(1)}%"></u></i>
-          <small>${slot >= 0 ? 'Earns XP in every My Club match: more for wins, tries, tackles and breaks.' : 'Put this player in your starting seven to earn XP in My Club matches.'}</small></div>
-        <div class="cd-up"><h4>Level up <span>${k.max ? '' : `→ ${lv + 1} · +1 OVR, +1 on every stat`}</span></h4>${upBlock}</div>
+        <div class="cd-xp"><div class="cd-xp-h"><b>${tr('XP d’entraînement', 'Training XP')}</b><span>${k.max ? tr('Niveau max', 'Max level') : `${k.xp} / ${k.need}`}</span></div><i><u style="width:${(xpPct * 100).toFixed(1)}%"></u></i>
+          <small>${slot >= 0 ? tr('Gagne de l’XP à chaque match de Mon club : plus pour les victoires, essais, plaquages et franchissements.', 'Earns XP in every My Club match: more for wins, tries, tackles and breaks.') : tr('Mets ce joueur dans ton sept de départ pour gagner de l’XP en match de Mon club.', 'Put this player in your starting seven to earn XP in My Club matches.')}</small></div>
+        <div class="cd-up"><h4>${tr('Monter de niveau', 'Level up')} <span>${k.max ? '' : `→ ${lv + 1} · ` + tr('+1 de note, +1 sur chaque stat', '+1 OVR, +1 on every stat')}</span></h4>${upBlock}</div>
       </div></div>`;
   }
   function openDetail(id) {
@@ -266,7 +267,7 @@
           const lv = R.Upgrade.upgrade(detailId, b.dataset.up);
           if (lv) {
             ctx.audio.play('buy'); bumpCredits();
-            toast(`${R.Cards.surnameOf(R.cardById(detailId).name)} reaches level ${lv}: +1 OVR`);
+            toast(tr('{n} passe niveau {lv} : +1 de note', '{n} reaches level {lv}: +1 OVR', { n: R.Cards.surnameOf(R.cardById(detailId).name), lv }));
             ov.innerHTML = detailHTML(detailId);
             ov.querySelector('.cd').classList.add('leveled');
             renderClub(); refresh();
@@ -289,7 +290,7 @@
     const slot = e.target.closest('[data-slot]'), act = e.target.closest('[data-sq]');
     if (act) {
       const st = R.Squad.starters(R.Save.owned());
-      if (act.dataset.sq === 'auto') { saveSquad(R.Squad.auto(R.Save.owned())); slotSel = -1; toast('Best seven picked'); }
+      if (act.dataset.sq === 'auto') { saveSquad(R.Squad.auto(R.Save.owned())); slotSel = -1; toast(tr('Meilleur sept aligné', 'Best seven picked')); }
       if (act.dataset.sq === 'clear') { R.Save.set('squad', [null, null, null, null, null, null, null]); slotSel = -1; }
       if (act.dataset.sq === 'remove' && slotSel >= 0) { const sv = R.Squad.saved() || st; sv[slotSel] = null; saveSquad(sv); slotSel = -1; }
       ctx.audio.play('menu'); renderClub(); return;
@@ -306,7 +307,7 @@
     if (prev >= 0) st[prev] = st[slotSel];   // already starting: swap the two places
     st[slotSel] = c;
     saveSquad(st);
-    if (!R.Squad.fits(slotSel, c)) toast(`${R.Cards.surnameOf(c.name)} is out of position: chemistry drops`);
+    if (!R.Squad.fits(slotSel, c)) toast(tr('{n} joue hors de son poste : la cohésion baisse', '{n} is out of position: chemistry drops', { n: R.Cards.surnameOf(c.name) }));
     slotSel = -1; ctx.audio.play('menu'); renderClub();
   }
 
@@ -346,6 +347,10 @@
   function dressHub() {
     const b = document.querySelector('[data-brand]');
     if (b && R.Brand) b.innerHTML = R.Brand.lockup();
+    dressFan();
+    finishBoot();
+  }
+  function dressFan() {
     const fan = document.querySelector('[data-fan]');
     if (fan) {
       const owned = R.Save.owned().map((id) => R.cardById(id)).filter(Boolean).sort((a, b) => b.ovr - a.ovr);
@@ -355,8 +360,10 @@
       fan.innerHTML = three.filter(Boolean).map((c) => R.Cards.html(c, '', {})).join('');
       const fh = fan.closest('.tile, .hs-art'); if (fh) fh.classList.add('has-fan');
     }
+  }
+  function finishBoot() {
     const dt = document.querySelector('[data-hs-date]');
-    if (dt) dt.textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (dt) dt.textContent = new Date().toLocaleDateString(R.I18n.locale(), { weekday: 'long', day: 'numeric', month: 'long' });
     const boot = $('boot');
     let finished = false;
     const finish = () => {
@@ -413,7 +420,7 @@
         if (b.dataset.league === 'random') {
           const pool = R.ALL_TEAMS.filter((t) => t.id !== pick.A);
           pick.B = pool[Math.floor(Math.random() * pool.length)].id; pick.side = 'B';
-          renderTeams(); toast('Opponent: ' + teamFor(pick.B).name); return;
+          renderTeams(); toast(tr('Adversaire : ', 'Opponent: ') + teamFor(pick.B).name); return;
         }
         for (const x of $('leagueTabs').children) x.classList.toggle('on', x === b);
         pick.league = b.dataset.league; renderTeams();
@@ -450,6 +457,18 @@
       // the pub screen (#pint) is src/pintui.js
       for (const f of inits) f(ctx);
       R.Save.onChange(refresh);
+      // language switch: rebuild the visible screen in place (no route change, no reload)
+      R.I18n.onChange(() => {
+        if (current === 'teams') updateSides();
+        if (current === 'packs') renderPacks(R.Packs.index);
+        if (current === 'club') renderClub();
+        if (detailId && $('cardDetail') && !$('cardDetail').classList.contains('hidden')) $('cardDetail').innerHTML = detailHTML(detailId);
+        if (current === 'teams' || current === 'club') renderTeams();
+        if (renderers[current] && current !== 'pint') renderers[current]();
+        dressFan();
+        if (R.Daily && current === 'hub') R.Daily.check();   // pintui re-renders itself, keeping its selection
+        refresh();
+      });
       dressHub();
       // Escape steps back out of a sub-screen (matches handle Escape themselves)
       addEventListener('keydown', (e) => {
@@ -462,7 +481,7 @@
 
   // ---------- squad-building challenges screen (logic in src/challenges.js) ----------
   const CH = () => R.Challenges;
-  const chalReward = (r) => r.pack ? `${r.credits ? r.credits + ' crédits + ' : ''}${(R.PACKS.find((p) => p.id === r.pack) || { name: 'Pack' }).name}` : `${r.credits} crédits`;
+  const chalReward = (r) => r.pack ? `${r.credits ? r.credits + tr(' crédits + ', ' credits + ') : ''}${(R.PACKS.find((p) => p.id === r.pack) || { name: 'Pack' }).name}` : r.credits + tr(' crédits', ' credits');
   R.UI.register('challenges', {
     render() {
       if (!CH()) return;
@@ -470,17 +489,17 @@
       const row = (d) => {
         const canClaim = d.status === 'done';
         const cls = d.status === 'claimed' ? 'ok' : d.status === 'locked' ? 'dim' : '';
-        return `<div class="st-row ${cls}"><div class="st-label"><b>${d.name}${d.weekly ? ' <span class="dim">· hebdo</span>' : ''}</b><small>${d.desc} — ${chalReward(d.reward)}</small></div>
-          ${canClaim ? `<button class="btn" data-claim="${d.id}">ENCAISSER</button>` : `<span class="chip">${d.status === 'active' ? 'En cours' : d.status === 'done' ? 'Réussi !' : d.status === 'claimed' ? 'Encaissé' : 'Verrouillé'}</span>`}</div>`;
+        return `<div class="st-row ${cls}"><div class="st-label"><b>${d.name}${d.weekly ? ` <span class="dim">· ${tr('hebdo', 'weekly')}</span>` : ''}</b><small>${d.desc} — ${chalReward(d.reward)}</small></div>
+          ${canClaim ? `<button class="btn" data-claim="${d.id}">${tr('ENCAISSER', 'COLLECT')}</button>` : `<span class="chip">${d.status === 'active' ? tr('En cours', 'In progress') : d.status === 'done' ? tr('Réussi !', 'Done!') : d.status === 'claimed' ? tr('Encaissé', 'Collected') : tr('Verrouillé', 'Locked')}</span>`}</div>`;
       };
       const one = c.all().filter((d) => !d.weekly), week = c.all().filter((d) => d.weekly);
       $('challengesBody').innerHTML = `
-        <section class="cp-panel"><h3>CARRIÈRE</h3>${one.map(row).join('')}</section>
-        <section class="cp-panel"><h3>HEBDOS</h3>${week.map(row).join('')}</section>`;
+        <section class="cp-panel"><h3>${tr('CARRIÈRE', 'CAREER')}</h3>${one.map(row).join('')}</section>
+        <section class="cp-panel"><h3>${tr('HEBDOS', 'WEEKLY')}</h3>${week.map(row).join('')}</section>`;
     },
     refresh: (d) => {
       const n = R.Challenges ? R.Challenges.claimable().length : 0;
-      for (const el of document.querySelectorAll('[data-chal-sub]')) el.textContent = n ? `${n} récompense${n > 1 ? 's' : ''} à encaisser` : 'Build your seven · win · collect';
+      for (const el of document.querySelectorAll('[data-chal-sub]')) el.textContent = n ? (n > 1 ? tr('{n} récompenses à encaisser', '{n} rewards to collect', { n }) : tr('1 récompense à encaisser', '1 reward to collect')) : tr('Compose ton sept · gagne · encaisse', 'Build your seven · win · collect');
     },
     init() {
       $('challengesBody').addEventListener('click', (e) => {
@@ -488,7 +507,7 @@
         const res = CH().claim(b.dataset.claim);
         if (!res) return;
         ctx.audio.play('coin');
-        toast(res.pack ? `Défi réussi ! +${res.credits || 0} crédits + pack` : `Défi réussi ! +${res.credits} crédits`);
+        toast(res.pack ? tr('Défi réussi ! +{c} crédits + pack', 'Challenge complete! +{c} credits + pack', { c: res.credits || 0 }) : tr('Défi réussi ! +{c} crédits', 'Challenge complete! +{c} credits', { c: res.credits }));
         renderers.challenges();
         if (res.pack) R.UI.openPack(res.pack, true);
       });

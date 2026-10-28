@@ -29,12 +29,17 @@
   R.cardById = (id) => pool.get(id);
   R.RARITIES = ['bronze', 'silver', 'gold', 'icon'];
 
+  const tr = (f, e, v) => (R.I18n ? R.I18n.tr(f, e, v) : (v ? e.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m)) : e));
   // ---------- packs ----------
   R.PACKS = [
-    { id: 'bronze', name: 'Bronze Pack', price: 40, cards: 3, odds: { bronze: 0.8, silver: 0.18, gold: 0.02 }, guarantee: null, blurb: '3 players · mostly bronze' },
-    { id: 'silver', name: 'Silver Pack', price: 90, cards: 4, odds: { bronze: 0.45, silver: 0.45, gold: 0.1 }, guarantee: 'silver', blurb: '4 players · 1 silver or better' },
-    { id: 'gold', name: 'Gold Pack', price: 180, cards: 5, odds: { bronze: 0.15, silver: 0.5, gold: 0.33, icon: 0.02 }, guarantee: 'gold', blurb: '5 players · 1 gold guaranteed · icon chance' },
-    { id: 'icon', name: 'Icon Pack', price: 450, cards: 3, odds: { silver: 0.2, gold: 0.8 }, guarantee: 'icon', blurb: '3 players · 1 icon legend guaranteed' },
+    { id: 'bronze', price: 40, cards: 3, odds: { bronze: 0.8, silver: 0.18, gold: 0.02 }, guarantee: null,
+      get name() { return tr('Pack Bronze', 'Bronze Pack'); }, get blurb() { return tr('3 joueurs · surtout du bronze', '3 players · mostly bronze'); } },
+    { id: 'silver', price: 90, cards: 4, odds: { bronze: 0.45, silver: 0.45, gold: 0.1 }, guarantee: 'silver',
+      get name() { return tr('Pack Argent', 'Silver Pack'); }, get blurb() { return tr('4 joueurs · 1 argent ou mieux', '4 players · 1 silver or better'); } },
+    { id: 'gold', price: 180, cards: 5, odds: { bronze: 0.15, silver: 0.5, gold: 0.33, icon: 0.02 }, guarantee: 'gold',
+      get name() { return tr('Pack Or', 'Gold Pack'); }, get blurb() { return tr('5 joueurs · 1 or garanti · chance de légende', '5 players · 1 gold guaranteed · icon chance'); } },
+    { id: 'icon', price: 450, cards: 3, odds: { silver: 0.2, gold: 0.8 }, guarantee: 'icon',
+      get name() { return tr('Pack Légende', 'Icon Pack'); }, get blurb() { return tr('3 joueurs · 1 légende garantie', '3 players · 1 icon legend guaranteed'); } },
   ];
   R.DUPE_REFUND = { bronze: 12, silver: 30, gold: 70, icon: 180 };
 
@@ -63,7 +68,7 @@
   // ---------- rewards ----------
   R.matchReward = function ({ won, draw, tries, difficulty }) {
     const mult = { easy: 0.7, normal: 1, hard: 1.4 }[difficulty] || 1;
-    const parts = [['Played', 20], won ? ['Victory', 60] : draw ? ['Draw', 30] : null, tries ? [`Tries ×${tries}`, tries * 10] : null].filter(Boolean);
+    const parts = [[tr('Match joué', 'Played'), 20], won ? [tr('Victoire', 'Victory'), 60] : draw ? [tr('Nul', 'Draw'), 30] : null, tries ? [tr('Essais ×{n}', 'Tries ×{n}', { n: tries }), tries * 10] : null].filter(Boolean);
     const total = Math.round(parts.reduce((a, p) => a + p[1], 0) * mult);
     return { parts, mult, total };
   };
@@ -74,7 +79,7 @@
     const card = R.ownedCard || R.cardById;   // upgraded cards (upgrade.js) play at their level
     const players = owned.map((id) => card(id)).filter(Boolean);
     const team = {
-      id: 'myclub', name: 'My Club', short: 'MYC', league: 'club', city: 'Home',
+      id: 'myclub', name: tr('Mon club', 'My Club'), short: tr('MC', 'MYC'), league: 'club', city: tr('Domicile', 'Home'),
       colors: { primary: '#111A2E', secondary: '#E8B64C', shorts: '#0A0E1A', socks: '#111A2E', text: '#E8B64C' },
       rating: players.length ? Math.round(players.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 7).reduce((a, p) => a + p.ovr, 0) / Math.min(7, players.length)) : 50,
       players,

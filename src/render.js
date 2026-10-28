@@ -1,7 +1,8 @@
 // Canvas renderer. Reads game state only.
 (function (root) {
   'use strict';
-  const { F } = root.Rugby;
+  const { F } = root.Rugby, R = root.Rugby;
+  const TX = (s) => (root.Rugby && root.Rugby.I18n ? root.Rugby.I18n.x(s) : s);
   const TEAM = [
     { main: '#2f6fe0', dark: '#173f8f', light: '#9cc1ff', shorts: '#f4f6fb', socks: '#2f6fe0' },
     { main: '#d8343a', dark: '#7d1418', light: '#ffb0b0', shorts: '#1c1c22', socks: '#d8343a' },
@@ -67,6 +68,7 @@
     sy(y, z = 0) { return (y - this.cam.y) * this.scale + this.h / 2 - z * this.scale * 0.75; }
 
     popup(text, team, big) {
+      text = TX(text);
       // same message again: refresh it rather than stacking duplicates
       const same = this.popups.find((p) => p.text === text);
       if (same) { same.t = Math.min(same.t, 0.2); return; }
@@ -364,7 +366,7 @@
         ctx.font = `400 ${Math.round(s * 4.2)}px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         for (const [x, rot] of [[F.TRY_LO / 2, -Math.PI / 2], [(F.TRY_HI + F.L) / 2, Math.PI / 2]]) {
           ctx.save(); ctx.translate(this.sx(x), this.sy(35)); ctx.rotate(rot);
-          ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillText('TRY ZONE', 0, 0);
+          ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillText(TX('TRY ZONE'), 0, 0);
           ctx.restore();
         }
         ctx.restore();
@@ -510,7 +512,7 @@
           ctx.beginPath(); ctx.moveTo(this.sx(ox), this.sy(Math.max(0, g.ruck.y - 22))); ctx.lineTo(this.sx(ox), this.sy(Math.min(70, g.ruck.y + 22))); ctx.stroke();
           ctx.setLineDash([]);
           ctx.fillStyle = 'rgba(255,90,95,0.9)'; ctx.font = `700 ${Math.max(10, Math.round(s * 0.6))}px Inter, sans-serif`; ctx.textAlign = 'center';
-          ctx.fillText('OFFSIDE LINE', this.sx(ox), this.sy(Math.max(1, g.ruck.y - 22)) - 6);
+          ctx.fillText(TX('OFFSIDE LINE'), this.sx(ox), this.sy(Math.max(1, g.ruck.y - 22)) - 6);
         }
       }
       // sort by y for overlap
@@ -711,7 +713,7 @@
       const mm = Math.floor(mins), ss = Math.floor((mins - mm) * 60);
       ctx.font = '700 11px Inter, system-ui, sans-serif';
       ctx.fillStyle = g.timeUp ? '#ff7a6b' : '#b9c4d8';
-      ctx.fillText(`${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')} · ${g.half === 1 ? '1ST' : '2ND'} HALF${g.timeUp ? ' · TIME UP' : ''}`, X + W / 2, Y + H - 8);
+      ctx.fillText(`${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')} · ${TX(g.half === 1 ? '1ST HALF' : '2ND HALF')}${g.timeUp ? TX(' · TIME UP') : ''}`, X + W / 2, Y + H - 8);
       // attack direction
       if (!g.autopilot) {
         const d = g.dir(0), txt = d > 0 ? `${g.teams[0].name} ATTACK ▶` : `◀ ${g.teams[0].name} ATTACK`;
@@ -730,7 +732,7 @@
       }
     }
 
-    banner(text, color) { this.bannerState = { text, color, t: 0 }; }
+    banner(text, color) { this.bannerState = { text: TX(text), color, t: 0 }; }
     drawBanner(dt) {
       const b = this.bannerState;
       if (!b) return;
@@ -800,13 +802,13 @@
       ctx.fillStyle = 'rgba(10,14,24,0.88)'; this.round(X, Y, W, H, 16); ctx.fill();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffe14d'; ctx.font = '900 26px system-ui, sans-serif';
-      ctx.fillText('HALF TIME', this.w / 2, Y + 34);
+      ctx.fillText(TX('HALF TIME'), this.w / 2, Y + 34);
       ctx.font = '900 44px system-ui, sans-serif';
       ctx.fillStyle = kitOf(g, 0).light; ctx.fillText(g.teams[0].score, this.w / 2 - 60, Y + 84);
-      ctx.fillStyle = '#fff'; ctx.fillText('–', this.w / 2, Y + 84);
+      ctx.fillStyle = '#fff'; ctx.fillText(TX('–'), this.w / 2, Y + 84);
       ctx.fillStyle = kitOf(g, 1).light; ctx.fillText(g.teams[1].score, this.w / 2 + 60, Y + 84);
       ctx.font = '500 14px system-ui, sans-serif'; ctx.fillStyle = '#b9c4d8';
-      ctx.fillText(g.stateT > 2.5 ? (this.touchUI ? 'Tap to start the second half' : 'Press SPACE for the second half · ends swap') : 'Ends swap for the second half', this.w / 2, Y + 136);
+      ctx.fillText(TX(g.stateT > 2.5 ? (this.touchUI ? 'Tap to start the second half' : 'Press SPACE for the second half · ends swap') : 'Ends swap for the second half'), this.w / 2, Y + 136);
     }
 
     drawConversion(g) {
@@ -815,7 +817,7 @@
       const W = Math.min(420, this.w - 40), X = (this.w - W) / 2, Y = this.h - 110;
       ctx.fillStyle = 'rgba(10,14,24,0.85)'; this.round(X - 16, Y - 40, W + 32, 92, 12); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = '700 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(cv.human ? 'CONVERSION — press SPACE in the green' : `${g.teams[cv.team].name} conversion…`, this.w / 2, Y - 20);
+      ctx.fillText(cv.human ? TX('CONVERSION — press SPACE in the green') : (R.I18n && R.I18n.lang === 'fr' ? `Transformation ${g.teams[cv.team].name}…` : `${g.teams[cv.team].name} conversion…`), this.w / 2, Y - 20);
       ctx.fillStyle = '#3a3f4c'; this.round(X, Y, W, 22, 11); ctx.fill();
       const zw = cv.zone * W / 2;
       ctx.fillStyle = '#3fc85a'; this.round(X + W / 2 - zw, Y, zw * 2, 22, 6); ctx.fill();

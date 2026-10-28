@@ -7,14 +7,16 @@
   const R = root.Rugby;
   const FWD = ['PR', 'HK', 'LK', 'FL', 'N8'];
   // engine slots: 0/6 wings, 1 scrum-half, 2–4 forwards, 5 fly-half / centre
+  const FR = () => !!(R && R.I18n && R.I18n.lang === 'fr');
+  const slot = (en, fr, f) => ({ get label() { return FR() ? fr : en; }, fits: f });
   const SLOTS = [
-    { label: 'WING', fits: ['WG', 'FB', 'CE'] },
-    { label: 'SH', fits: ['SH'] },
-    { label: 'FWD', fits: FWD },
-    { label: 'FWD', fits: FWD },
-    { label: 'FWD', fits: FWD },
-    { label: 'FH', fits: ['FH', 'CE'] },
-    { label: 'WING', fits: ['WG', 'FB', 'CE'] },
+    slot('WING', 'AILIER', ['WG', 'FB', 'CE']),
+    slot('SH', 'DM', ['SH']),
+    slot('FWD', 'AV', FWD),
+    slot('FWD', 'AV', FWD),
+    slot('FWD', 'AV', FWD),
+    slot('FH', 'DO', ['FH', 'CE']),
+    slot('WING', 'AILIER', ['WG', 'FB', 'CE']),
   ];
   const fits = (slot, card) => !!card && SLOTS[slot].fits.includes(card.pos);
 

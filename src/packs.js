@@ -26,6 +26,7 @@
   if (typeof document !== 'undefined') document.documentElement.style.setProperty('--pk-shape', `polygon(${OUTLINE.map(([x, y]) => `${f1(x / 2)}% ${f1(y / 3)}%`).join(',')})`);
 
   const STAR = (x, y, r) => { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; d += (i ? 'L' : 'M') + f1(x + Math.cos(a) * rr) + ' ' + f1(y + Math.sin(a) * rr); } return d + 'Z'; };
+  const tr = (f, e, v) => R.I18n.tr(f, e, v);
   const FONT = `font-family="'Bebas Neue', Impact, 'Arial Narrow', sans-serif"`;
   // per tier: body gradient stops, emboss shadow colour, lettering gradient
   const METAL = {
@@ -62,7 +63,7 @@
       : t === 'silver' ? `<g transform="rotate(-32 100 150)"><rect x="-120" y="-80" width="440" height="460" filter="${u('t')}" style="mix-blend-mode:overlay" opacity=".9"/></g>`
       : t === 'gold' ? `<rect width="200" height="300" filter="${u('t')}" style="mix-blend-mode:screen" opacity=".55"/>`
       : `<rect width="200" height="300" filter="${u('t')}" opacity=".9"/>`;
-    const players = `${p.cards} PLAYERS`;
+    const players = tr('{n} JOUEURS', '{n} PLAYERS', { n: p.cards });
     let art = '';
     if (t === 'bronze') {
       // aged copper: dark patina in the corners, scratches, rivets, an engraved frame, the shield crest with a ball and a star
@@ -84,7 +85,7 @@
         <path d="M118 300L200 196V300Z" fill="#000" opacity=".1"/><path d="M0 0H70L0 60Z" fill="#fff" opacity=".18"/>
         <g filter="${u('e')}" fill="none" stroke="${u('tx')}" stroke-width="2"><path d="M26 32H174L186 44V256L174 268H26L14 256V44Z"/></g>
         <path d="M14 44L1 22M186 44L199 22M14 256L1 278M186 256L199 278" stroke="#fff" stroke-opacity=".55" stroke-width="1"/>
-        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="${g ? 150 : 146}" font-size="${g ? 70 : 60}" letter-spacing="2">${g ? 'GOLD' : 'SILVER'}</text><text x="100" y="${g ? 204 : 198}" font-size="${g ? 54 : 50}" letter-spacing="4">PACK</text></g>
+        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="${g ? 150 : 146}" font-size="${g ? 70 : 60}" letter-spacing="2">${g ? tr('OR', 'GOLD') : tr('ARGENT', 'SILVER')}</text><text x="100" y="${g ? 204 : 198}" font-size="${g ? 54 : 50}" letter-spacing="4">PACK</text></g>
         ${g ? `<g style="mix-blend-mode:screen" fill="none" stroke-linecap="round"><path d="M-6 236C40 214 70 238 112 196S168 120 214 108" stroke="#fff6c8" stroke-width="5" opacity=".55" filter="${u('bl')}"/><path d="M-6 236C40 214 70 238 112 196S168 120 214 108" stroke="#fff" stroke-width="1.1"/>
           <path d="M-8 96C30 78 54 104 92 70S150 30 210 40" stroke="#fff6c8" stroke-width="4" opacity=".45" filter="${u('bl')}"/><path d="M-8 96C30 78 54 104 92 70S150 30 210 40" stroke="#fff" stroke-width=".8" opacity=".9"/></g>` : ''}`;
     } else {
@@ -104,8 +105,8 @@
         <g fill="${u('tx')}" filter="${u('e')}"><path d="M100 176c-8 0-16-3-22-8l2-2c6 5 13 7 20 7s14-2 20-7l2 2c-6 5-14 8-22 8z"/>${leaves.join('')}</g>
         <g fill="${u('tx')}" filter="${u('e')}"><path d="${STAR(80, 72, 5)}"/><path d="${STAR(100, 66, 6.5)}"/><path d="${STAR(120, 72, 5)}"/></g>
         <g filter="${u('e2')}"><path d="${shield}" fill="#f6f3ec" stroke="${u('tx')}" stroke-width="2.4"/></g>
-        <text x="100" y="138" ${FONT} font-size="22" letter-spacing="1.5" text-anchor="middle" fill="#14110b">ICON</text>
-        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="232" font-size="36" letter-spacing="2.5">ICON PACK</text></g>`;
+        <text x="100" y="138" ${FONT} font-size="22" letter-spacing="1.5" text-anchor="middle" fill="#14110b">${tr('LÉGENDE', 'ICON')}</text>
+        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="232" font-size="36" letter-spacing="2.5">${tr('PACK LÉGENDE', 'ICON PACK')}</text></g>`;
     }
     const engr = t === 'icon' ? '#e8c45a' : M.dark;
     return `<svg class="pk-svg" viewBox="0 0 200 300" preserveAspectRatio="none" aria-hidden="true"><defs>
@@ -137,7 +138,8 @@
   }
   // store: one pack at a time, big, with its odds and the open button
   let storeIdx = 2;
-  const ODDS_LABEL = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', icon: 'Icon' };
+  const ODDS = { bronze: ['Bronze', 'Bronze'], silver: ['Argent', 'Silver'], gold: ['Or', 'Gold'], icon: ['Légende', 'Icon'] };
+  const ODDS_LABEL = new Proxy({}, { get: (o, k) => (ODDS[k] ? tr(ODDS[k][0], ODDS[k][1]) : k) });
   // phone fit (cards.css keeps the desktop layout; this compacts the shelf so the price, buy button
   // and pack nav are all above the fold at 390x844 — the shelf itself is the only place packs.js can style)
   const PS_PHONE_CSS = `<style>
@@ -175,12 +177,12 @@
     const col = (p) => {
       const can = credits >= p.price, odds = Object.entries(p.odds).filter(([, v]) => v > 0);
       return `<div class="psr-col pk-tone-${p.id}">
-        <div class="psr-stage"><div class="ps-pack pk-item ${can ? '' : 'locked'}" data-buy="${p.id}" tabindex="0" role="button" aria-label="Open ${esc(p.name)} for ${p.price} credits">${packArt(p)}</div></div>
+        <div class="psr-stage"><div class="ps-pack pk-item ${can ? '' : 'locked'}" data-buy="${p.id}" tabindex="0" role="button" aria-label="${esc(tr('Ouvrir {p} pour {c} crédits', 'Open {p} for {c} credits', { p: p.name, c: p.price }))}">${packArt(p)}</div></div>
         <div class="psr-name">${esc(p.name)}</div>
         <p class="psr-blurb">${esc(p.blurb)}</p>
-        <ul class="ps-odds">${odds.map(([r, v]) => `<li class="o-${r}"><span>${ODDS_LABEL[r]}</span><i><u style="--v:${v}"></u></i><b>${Math.round(v * 100)}%</b></li>`).join('')}${p.guarantee === 'icon' ? `<li class="o-icon"><span>Icon</span><i><u style="--v:1"></u></i><b>×1</b></li>` : ''}</ul>
-        <p class="ps-guar">${p.guarantee ? `Garanti : au moins un ${ODDS_LABEL[p.guarantee].toLowerCase()}${p.guarantee === 'icon' ? ' (légende)' : ''} ou mieux` : ''}</p>
-        <button class="btn ps-buy" data-buy="${p.id}" ${can ? '' : 'data-poor="1"'}>Ouvrir <span class="ps-price"><i class="coin"></i>${p.price}</span></button>
+        <ul class="ps-odds">${odds.map(([r, v]) => `<li class="o-${r}"><span>${ODDS_LABEL[r]}</span><i><u style="--v:${v}"></u></i><b>${Math.round(v * 100)}%</b></li>`).join('')}${p.guarantee === 'icon' ? `<li class="o-icon"><span>${ODDS_LABEL.icon}</span><i><u style="--v:1"></u></i><b>×1</b></li>` : ''}</ul>
+        <p class="ps-guar">${p.guarantee ? (p.guarantee === 'icon' ? tr('Garanti : au moins une légende', 'Guaranteed: at least one icon') : tr('Garanti : au moins un {r} ou mieux', 'Guaranteed: at least one {r} or better', { r: ODDS_LABEL[p.guarantee].toLowerCase() })) : ''}</p>
+        <button class="btn ps-buy" data-buy="${p.id}" ${can ? '' : 'data-poor="1"'}>${tr('Ouvrir', 'Open')} <span class="ps-price"><i class="coin"></i>${p.price}</span></button>
       </div>`;
     };
     return `${ROW_CSS}<div class="psr">${R.PACKS.map(col).join('')}</div>`;
@@ -263,8 +265,8 @@
     o.className = 'po';
     o.style.setProperty('--hint', hintOf(bestCard));
     o.innerHTML = `<div class="po-glow"></div><div class="po-rays"></div><div class="po-stage"></div><div class="po-flash"></div>
-      <div class="po-top"><div class="po-count"></div><div class="po-btns"><button class="po-btn" data-act="skip">Skip</button><button class="po-btn" data-act="all">Open all</button></div></div>
-      <div class="po-foot"></div><div class="po-hint">Clique ou Espace pour ouvrir</div>`;
+      <div class="po-top"><div class="po-count"></div><div class="po-btns"><button class="po-btn" data-act="skip">${tr('Passer', 'Skip')}</button><button class="po-btn" data-act="all">${tr('Tout ouvrir', 'Open all')}</button></div></div>
+      <div class="po-foot"></div><div class="po-hint">${tr('Clique ou Espace pour ouvrir', 'Click or Space to open')}</div>`;
     document.body.appendChild(o);
     const $ = (s) => o.querySelector(s);
     const stage = $('.po-stage'), flash = $('.po-flash'), hint = $('.po-hint'), foot = $('.po-foot'), count = $('.po-count');
@@ -349,11 +351,11 @@
       $('.po-top').style.visibility = '';
       for (let i = 0; i < results.length && !openAll; i++) {
         const r = results[i], c = r.card, it = intensityOf(c);
-        count.textContent = `CARD ${i + 1} / ${results.length}`;
+        count.textContent = tr('CARTE', 'CARD') + ` ${i + 1} / ${results.length}`;
         o.dataset.int = it;
         o.style.setProperty('--hint', hintOf(c));
         await revealCard(c, it, r, i === results.length - 1);
-        foot.innerHTML = `<button class="btn">${i === results.length - 1 ? 'SEE ALL' : 'NEXT CARD'}</button>`;
+        foot.innerHTML = `<button class="btn">${i === results.length - 1 ? tr('TOUT VOIR', 'SEE ALL') : tr('CARTE SUIVANTE', 'NEXT CARD')}</button>`;
         if (!openAll) await next();
         foot.innerHTML = '';
       }
@@ -401,13 +403,13 @@
         const posts = it >= 2 ? '<div class="wo-posts"><i></i><i></i><b></b></div><div class="wo-tryline"></div>' : '';
         stage.innerHTML = `<div class="wo-layer wo-herolayer"></div><div class="wo-world">${lights}${posts}${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
           <div class="wo-layer"><div class="wo-wave wv-nat"><div class="wo-kicker">Nation</div><div class="wo-unfurl" style="--f1:${nc[0]};--f2:${nc[1]}"><div class="wo-sheen"></div>${R.Cards.flag(c.nat)}</div><div class="wo-big">${esc(nat)}</div></div></div>
-          <div class="wo-layer"><div class="wo-wave wv-club" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-kicker">${icon ? 'Légende' : t && t.league === 'intl' ? 'Sélection' : 'Club'}</div>
-            <div class="wo-engage"><span>Flexion</span><span>Liez</span><span>Jeu !</span></div>
-            <div class="wo-crest">${icon ? `<div class="wo-era">${esc(c.era || 'ICON')}</div>` : t ? R.Cards.crest(t) : ''}</div><div class="wo-big">${esc(icon ? 'Légende' : t ? t.name : c.team || '')}</div></div></div>
-          <div class="wo-layer"><div class="wo-wave wv-pos"><div class="wo-kicker">Poste</div>
+          <div class="wo-layer"><div class="wo-wave wv-club" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-kicker">${icon ? tr('Légende', 'Icon') : t && t.league === 'intl' ? tr('Sélection', 'National side') : 'Club'}</div>
+            <div class="wo-engage">${tr('<span>Flexion</span><span>Liez</span><span>Jeu !</span>', '<span>Crouch</span><span>Bind</span><span>Set!</span>')}</div>
+            <div class="wo-crest">${icon ? `<div class="wo-era">${esc(c.era || 'ICON')}</div>` : t ? R.Cards.crest(t) : ''}</div><div class="wo-big">${esc(icon ? tr('Légende', 'Icon') : t ? t.name : c.team || '')}</div></div></div>
+          <div class="wo-layer"><div class="wo-wave wv-pos"><div class="wo-kicker">${tr('Poste', 'Position')}</div>
             <div class="wo-shirt" style="--s1:${icon ? '#111A2E' : cols[0]};--s2:${icon ? '#E8B64C' : cols[1]}"><svg viewBox="0 0 200 210"><path d="M62 8 L138 8 L196 40 L178 92 L152 80 L152 204 L48 204 L48 80 L22 92 L4 40 Z" fill="var(--s1)" stroke="var(--s2)" stroke-width="6"/><path d="M80 8 Q100 22 120 8" fill="none" stroke="var(--s2)" stroke-width="6"/></svg><div class="wo-num">${num}</div></div>
             <div class="wo-big">${esc(R.Cards.POSITION[c.pos] || c.pos)}</div></div></div>
-          <div class="wo-layer"><div class="wo-burst t-${R.Cards.tier(c)}"></div><div class="wo-shock"></div><div class="wo-cardwrap"><div class="wo-halo"></div>${R.Cards.html(c, r.isNew ? '<div class="badge">NEW</div>' : `<div class="badge dupe">+${R.DUPE_REFUND[c.rarity]} ◉</div>`, { flippable: true })}
+          <div class="wo-layer"><div class="wo-burst t-${R.Cards.tier(c)}"></div><div class="wo-shock"></div><div class="wo-cardwrap"><div class="wo-halo"></div>${R.Cards.html(c, r.isNew ? `<div class="badge">${tr('NOUVEAU', 'NEW')}</div>` : `<div class="badge dupe">+${R.DUPE_REFUND[c.rarity]} ◉</div>`, { flippable: true })}
             <div class="wo-name">${esc(c.name)}</div><div class="wo-meta">${esc(c.team || '')}</div></div></div>`;
         const q = (s) => stage.querySelector(s);
         const cw = q('.wo-cardwrap'), halo = q('.wo-halo'), shock = q('.wo-shock');
@@ -504,10 +506,10 @@
     function recap() {
       const fresh = results.filter((r) => r.isNew).length, refund = results.reduce((a, r) => a + (r.isNew ? 0 : R.DUPE_REFUND[r.card.rarity]), 0);
       const canAgain = opts.canAgain && opts.canAgain();
-      stage.innerHTML = `<div class="po-recap"><h2>${fresh ? `${fresh} NEW PLAYER${fresh > 1 ? 'S' : ''}` : 'ALL DUPLICATES'}</h2>
-        <p>${results.length} cards${refund ? ` · duplicates converted into <b style="color:var(--accent)">${refund} credits</b>` : ''} · click a card to flip it</p>
-        <div class="po-grid">${results.map((r, i) => `<div style="--i:${i}">${R.Cards.html(r.card, r.isNew ? '<div class="badge">NEW</div>' : `<div class="badge dupe">+${R.DUPE_REFUND[r.card.rarity]} ◉</div>`, { flippable: true })}</div>`).join('')}</div>
-        <div class="po-actions">${canAgain ? `<button class="btn" data-go="again">OPEN ANOTHER · ${pack.price}</button>` : ''}<button class="btn alt" data-go="club">VIEW MY CLUB</button><button class="btn alt" data-go="done">BACK TO STORE</button></div></div>`;
+      stage.innerHTML = `<div class="po-recap"><h2>${fresh ? (fresh > 1 ? tr('{n} NOUVEAUX JOUEURS', '{n} NEW PLAYERS', { n: fresh }) : tr('1 NOUVEAU JOUEUR', '1 NEW PLAYER')) : tr('QUE DES DOUBLONS', 'ALL DUPLICATES')}</h2>
+        <p>${tr('{n} cartes', '{n} cards', { n: results.length })}${refund ? tr(' · doublons convertis en <b style="color:var(--accent)">{r} crédits</b>', ' · duplicates converted into <b style="color:var(--accent)">{r} credits</b>', { r: refund }) : ''} · ${tr('clique sur une carte pour la retourner', 'click a card to flip it')}</p>
+        <div class="po-grid">${results.map((r, i) => `<div style="--i:${i}">${R.Cards.html(r.card, r.isNew ? `<div class="badge">${tr('NOUVEAU', 'NEW')}</div>` : `<div class="badge dupe">+${R.DUPE_REFUND[r.card.rarity]} ◉</div>`, { flippable: true })}</div>`).join('')}</div>
+        <div class="po-actions">${canAgain ? `<button class="btn" data-go="again">${tr('EN OUVRIR UN AUTRE', 'OPEN ANOTHER')} · ${pack.price}</button>` : ''}<button class="btn alt" data-go="club">${tr('VOIR MON CLUB', 'VIEW MY CLUB')}</button><button class="btn alt" data-go="done">${tr('RETOUR À LA BOUTIQUE', 'BACK TO STORE')}</button></div></div>`;
       stage.querySelector('.po-actions').addEventListener('click', (e) => {
         const b = e.target.closest('[data-go]'); if (!b) return;
         e.stopPropagation();

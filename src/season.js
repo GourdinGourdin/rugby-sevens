@@ -22,17 +22,21 @@
   function shuffle(arr, rnd) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
   // ---------- rules and prizes ----------
-  const LENGTHS = { short: { teams: 8, label: 'Short season', blurb: '8 clubs · 7 rounds' }, full: { teams: 14, label: 'Full season', blurb: 'All 14 clubs · 13 rounds' } };
+  const tr = (f, e, v) => (R.I18n ? R.I18n.tr(f, e, v) : (v ? e.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m)) : e));
+  const LENGTHS = {
+    short: { teams: 8, get label() { return tr('Saison courte', 'Short season'); }, get blurb() { return tr('8 clubs · 7 journées', '8 clubs · 7 rounds'); } },
+    full: { teams: 14, get label() { return tr('Saison complète', 'Full season'); }, get blurb() { return tr('Les 14 clubs · 13 journées', 'All 14 clubs · 13 rounds'); } },
+  };
   // Top 14 style points: win 4, draw 2, +1 for 4 tries or more, +1 for a defeat by 7 points or fewer
   const PTS = { win: 4, draw: 2, tryBonus: 1, tryBonusAt: 4, loseBonus: 1, loseBonusWithin: 7 };
   const PRIZE = { win: 30, draw: 12, simWin: 15, simDraw: 6, semiWin: 120 };
   // end-of-season rewards by outcome (a pack opens for free when collected)
   const REWARDS = {
-    champion: { credits: 700, pack: 'gold', label: 'Champions' },
-    final: { credits: 300, pack: 'silver', label: 'Beaten finalists' },
-    semi: { credits: 180, pack: 'silver', label: 'Semi-finalists' },
-    top: { credits: 120, pack: 'bronze', label: 'Top half' },
-    bottom: { credits: 60, pack: null, label: 'Bottom half' },
+    champion: { credits: 700, pack: 'gold', get label() { return tr('Champions', 'Champions'); } },
+    final: { credits: 300, pack: 'silver', get label() { return tr('Finalistes battus', 'Beaten finalists'); } },
+    semi: { credits: 180, pack: 'silver', get label() { return tr('Demi-finalistes', 'Semi-finalists'); } },
+    top: { credits: 120, pack: 'bronze', get label() { return tr('Première moitié', 'Top half'); } },
+    bottom: { credits: 60, pack: null, get label() { return tr('Seconde moitié', 'Bottom half'); } },
   };
   const PLAYOFF = 4;
 
@@ -127,7 +131,7 @@
     if (st.stage === 'league') return st.fixtures.find((f) => f.stage === 'league' && f.round === st.round && involves(f, st.team) && !f.done) || null;
     return st.fixtures.find((f) => f.stage === st.stage && !f.done && f.a && f.b && involves(f, st.team)) || null;
   }
-  const stageLabel = (st, f) => (!f ? '' : f.stage === 'league' ? `Round ${f.round} of ${st.rounds}` : f.stage === 'sf' ? 'Play-off semi-final' : 'The Final');
+  const stageLabel = (st, f) => (!f ? '' : f.stage === 'league' ? tr('Journée {r} sur {n}', 'Round {r} of {n}', { r: f.round, n: st.rounds }) : f.stage === 'sf' ? tr('Demi-finale', 'Play-off semi-final') : tr('La finale', 'The Final'));
   const isHome = (f, id) => f.a === id;
 
   // ---------- results ----------
@@ -217,7 +221,7 @@
     const r = table(st).find((x) => x.id === st.team) || {};
     return { p: r.p || 0, w: r.w || 0, d: r.d || 0, l: r.l || 0, pf: r.pf || 0, pa: r.pa || 0, tf: r.tf || 0, pts: r.pts || 0, pos: r.pos || null, form: r.form || [] };
   }
-  const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  const ordinal = (n) => (R.I18n && R.I18n.lang === 'fr') ? n + (n === 1 ? 'er' : 'e') : n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 
   // ---------- persistence (browser) ----------
   const Save = () => R.Save;

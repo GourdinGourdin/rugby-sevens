@@ -55,12 +55,13 @@
     return el;
   }
   const hide = () => { if (el && !el.classList.contains('hidden')) { el.classList.add('hidden'); lastKey = ''; } };
+  const tr = (f, e, v) => (R.I18n ? R.I18n.tr(f, e, v) : e);
   const pct = (v) => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(1)}%`;
 
   // the three jumpers as buttons (keyboard / pad / touch labels)
   function options(pad, touch, sel) {
-    const keys = pad ? ['LB', 'A', 'RB'] : ['J', 'SPACE', 'K'];
-    return `<div class="sh-opts">${['Front', 'Middle', 'Back'].map((n, i) => `<button data-k="${['KeyJ', 'Space', 'KeyK'][i]}" class="${sel === i ? 'on' : ''}">${touch ? '' : `<kbd>${keys[i]}</kbd>`}${n}</button>`).join('')}</div>`;
+    const keys = pad ? ['LB', 'A', 'RB'] : ['J', tr('ESPACE', 'SPACE'), 'K'];
+    return `<div class="sh-opts">${[tr('Devant', 'Front'), tr('Milieu', 'Middle'), tr('Fond', 'Back')].map((n, i) => `<button data-k="${['KeyJ', 'Space', 'KeyK'][i]}" class="${sel === i ? 'on' : ''}">${touch ? '' : `<kbd>${keys[i]}</kbd>`}${n}</button>`).join('')}</div>`;
   }
 
   function update(g, o = {}) {
@@ -75,26 +76,26 @@
       key = 'lo-att' + pad + touch;
       const m = (lo.marker + 1) / 2;
       mk = m;
-      html = `<div class="sh-box"><div class="sh-k">Your lineout · ${touch ? 'tap' : 'press'} on the gold</div>
-        <div class="sh-t">CALL THE THROW</div>
+      html = `<div class="sh-box"><div class="sh-k">${touch ? tr('Ta touche · touche dans l’or', 'Your lineout · tap on the gold') : tr('Ta touche · appuie dans l’or', 'Your lineout · press on the gold')}</div>
+        <div class="sh-t">${tr('ANNONCE LE LANCER', 'CALL THE THROW')}</div>
         <div class="sh-bar"><i class="z bad" style="left:0;width:6%"></i><i class="z ok" style="left:30%;width:40%"></i><i class="z bad" style="left:94%;width:6%"></i><i class="m" style="left:${pct(m)}"></i></div>
         ${options(pad, touch, -1)}
-        <div class="sh-note">Centre = perfect throw · ends = not straight (scrum to them)</div></div>`;
+        <div class="sh-note">${tr('Centre = lancer parfait · extrémités = pas droit (mêlée pour eux)', 'Centre = perfect throw · ends = not straight (scrum to them)')}</div></div>`;
     } else if (lo && lo.phase === 'call' && lo.humanDef) {
       key = 'lo-def' + lo.read + pad + touch;
-      html = `<div class="sh-box"><div class="sh-k">Their lineout</div><div class="sh-t">READ THE THROW · CONTEST A JUMPER</div>
+      html = `<div class="sh-box"><div class="sh-k">${tr('Leur touche', 'Their lineout')}</div><div class="sh-t">${tr('LIS LE LANCER · CONTESTE UN SAUTEUR', 'READ THE THROW · CONTEST A JUMPER')}</div>
         ${options(pad, touch, lo.read)}
-        <div class="sh-note">${lo.read >= 0 ? `Your pack goes up at the ${['front', 'middle', 'back'][lo.read]}` : 'Guess right and your jumper competes for the ball'}</div></div>`;
+        <div class="sh-note">${lo.read >= 0 ? tr('Ton pack saute {w}', 'Your pack goes up at the {w}', { w: tr(['devant', 'au milieu', 'au fond'][lo.read], ['front', 'middle', 'back'][lo.read]) }) : tr('Devine juste et ton sauteur dispute le ballon', 'Guess right and your jumper competes for the ball')}</div></div>`;
     } else if (sc) {
       // your put-in: the feed window as the packs settle — early is telegraphed, the strike fades
       // if the half-back dawdles, and it goes in on its own at 3.2 s (marker = time across the bar)
       const T = 3.2, E = 0.18 / T, S = 0.95 / T;
       const m = Math.min(1, sc.t / T);
       key = 'sc-feed' + pad + touch; mk = m;
-      html = `<div class="sh-box"><div class="sh-k">Your scrum · ${touch ? 'tap' : `press ${pad ? 'A' : 'SPACE'}`} on the gold</div>
-        <div class="sh-t">TIME THE FEED</div>
+      html = `<div class="sh-box"><div class="sh-k">${touch ? tr('Ta mêlée · touche dans l’or', 'Your scrum · tap on the gold') : tr('Ta mêlée · appuie sur {k} dans l’or', 'Your scrum · press {k} on the gold', { k: pad ? 'A' : tr('ESPACE', 'SPACE') })}</div>
+        <div class="sh-t">${tr('DOSE L’INTRODUCTION', 'TIME THE FEED')}</div>
         <div class="sh-bar"><i class="z bad" style="left:0;width:${pct(E)}"></i><i class="z ok" style="left:${pct(E)};width:${pct(S - E)}"></i><i class="z fade" style="left:${pct(S)};width:${pct(1 - S)}"></i><i class="m" style="left:${pct(m)}"></i></div>
-        <div class="sh-note">Packs settled = clean strike · early or late telegraphs it</div></div>`;
+        <div class="sh-note">${tr('Packs stabilisés = talonnage propre · trop tôt ou trop tard, ça se voit', 'Packs settled = clean strike · early or late telegraphs it')}</div></div>`;
     } else if (g.state === 'play' && g.controlled && g.ball.carrier === g.controlled && g.dropOdds) {
       const h = g.controlled;
       const od = g.dropOdds(h);
@@ -104,13 +105,13 @@
         const lo2 = (od.center - od.half) / max, hi = (od.center + od.half) / max;
         key = 'drop' + Math.round(od.range) + (od.pressure > 0.6);
         mk = h.dropCharge / max; zone = [lo2, hi - lo2];
-        html = `<div class="sh-box"><div class="sh-k">Drop goal · ${Math.round(od.range)} m${od.pressure > 0.6 ? ' · under pressure' : ''}</div>
-          <div class="sh-t">LET GO IN THE GOLD</div>
+        html = `<div class="sh-box"><div class="sh-k">${tr('Drop', 'Drop goal')} · ${Math.round(od.range)} m${od.pressure > 0.6 ? tr(' · sous pression', ' · under pressure') : ''}</div>
+          <div class="sh-t">${tr('RELÂCHE DANS L’OR', 'LET GO IN THE GOLD')}</div>
           <div class="sh-bar"><i class="z ok" style="left:${pct(lo2)};width:${pct(hi - lo2)}"></i><i class="tick" style="left:${pct(1 / max)}"></i><i class="m" style="left:${pct(h.dropCharge / max)}"></i></div>
-          <div class="sh-note">Too early: short · too late: hooked wide</div></div>`;
+          <div class="sh-note">${tr('Trop tôt : court · trop tard : à côté', 'Too early: short · too late: hooked wide')}</div></div>`;
       } else if (od.inRange && od.range <= 40 && od.half >= 0.03 && !h.held) {
         key = 'chip' + Math.round(od.range);
-        html = `<span class="sh-chip"><kbd>${touch ? 'DROP' : pad ? 'hold LT' : 'hold H'}</kbd>Drop goal · ${Math.round(od.range)} m</span>`;
+        html = `<span class="sh-chip"><kbd>${touch ? 'DROP' : pad ? tr('maintenir LT', 'hold LT') : tr('maintenir H', 'hold H')}</kbd>${tr('Drop', 'Drop goal')} · ${Math.round(od.range)} m</span>`;
       }
     }
     if (!html) { hide(); return; }

@@ -58,6 +58,15 @@
       reward: { credits: 200, pack: 'silver' }, test: (s) => s.win && s.full && s.chemPct >= 90 },
   ];
 
+  // French names / descriptions; name and desc follow Rugby.I18n when it is loaded (English otherwise, e.g. in Node)
+  const FR_TXT = {"seven-strong": ["Sept de cœur", "Enregistre un sept de départ complet choisi par toi dans Mon club, puis gagne un match avec."], "champagne-two": ["Cuvée champagne", "Gagne un match avec exactement deux joueurs Or ou mieux dans ton sept de départ."], "club-core": ["L’ossature du club", "Gagne un match avec au moins quatre joueurs du même club dans ton sept de départ."], "four-nation": ["Quatre d’une nation", "Gagne un match avec au moins quatre joueurs de la même nation dans ton sept de départ."], "perfect-blend": ["Alchimie parfaite", "Gagne un match avec une cohésion d’équipe de 80 % ou plus (17 sur 21)."], "tight-budget": ["Budget serré", "Gagne un match sans aucun joueur noté au-dessus de 80 dans ton sept de départ."], "lean-machine": ["Commando", "Gagne un match sans aucun joueur noté au-dessus de 75 dans ton sept de départ. Remis à zéro chaque semaine."], "foundation-day": ["Les fondations", "Gagne un match avec un sept de départ composé uniquement de joueurs Bronze et Argent. Remis à zéro chaque semaine."], "total-sync": ["Synchro totale", "Gagne un match avec une cohésion d’équipe de 90 % ou plus (19 sur 21). Remis à zéro chaque semaine."]};
+  for (const d of DEFS) {
+    const en = { name: d.name, desc: d.desc }, fr = FR_TXT[d.id];
+    const pick = (k, i) => (fr && R.I18n && R.I18n.lang === 'fr' ? fr[i] : en[k]);
+    Object.defineProperty(d, 'name', { get: () => pick('name', 0), enumerable: true });
+    Object.defineProperty(d, 'desc', { get: () => pick('desc', 1), enumerable: true });
+  }
+
   // ---------- state ----------
   const blank = () => ({ done: {}, claimed: {}, unlocked: {} });
   const store = () => (R.Save ? (R.Save.data.challenges = R.Save.data.challenges || blank()) : blank());

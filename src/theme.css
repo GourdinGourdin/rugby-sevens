@@ -308,3 +308,11 @@ kbd { background: #1a2030; border-color: #2a3346; }
   .sd-ovr { flex: none; }
   .sd-bars { display: none; } .sd-ovr { font-size: 30px; }
 }
+
+/* language switch (FR | EN) — hub top bar and Settings */
+.lang-sw { display: inline-flex; height: 40px; padding: 3px; gap: 2px; border-radius: 12px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+.lang-sw button { min-width: 38px; padding: 0 9px; border-radius: 9px; font: 800 12px/1 Inter, sans-serif; letter-spacing: .08em; color: var(--ink); opacity: .6; background: none; border: 0; cursor: pointer; }
+.lang-sw button:hover { opacity: 1; color: var(--accent); }
+.lang-sw button.on { opacity: 1; background: var(--accent); color: #0A0E1A; }
+#hub .hs-top .lang-sw { background: rgba(10, 14, 26, .6); border-color: rgba(244, 239, 230, .14); }
+html.i18n-swap *, html.i18n-swap *::before, html.i18n-swap *::after { animation: none !important; transition: none !important; }

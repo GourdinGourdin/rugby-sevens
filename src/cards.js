@@ -29,8 +29,13 @@
     URU: `<rect width="60" height="40" fill="#fff"/>${[1, 3, 5, 7].map((i) => `<rect y="${i * 4.44}" width="60" height="4.44" fill="#0038A8"/>`).join('')}<rect width="24" height="22" fill="#fff"/><circle cx="12" cy="11" r="6" fill="#FCD116" stroke="#7B3F00" stroke-width=".6"/>`,
     COD: `<rect width="60" height="40" fill="#007FFF"/><path d="M0 40L60 0V8L12 40Z" fill="#F7D618"/><path d="M0 37L56 0H60V3L4 40H0Z" fill="#CE1021"/>${star(11, 10, 6, '#F7D618')}`,
   };
-  const COUNTRY = { FRA: 'France', ENG: 'England', IRL: 'Ireland', SCO: 'Scotland', WAL: 'Wales', RSA: 'South Africa', NZL: 'New Zealand', AUS: 'Australia', ARG: 'Argentina', JPN: 'Japan', FIJ: 'Fiji', ITA: 'Italy', GEO: 'Georgia', TGA: 'Tonga', SAM: 'Samoa', URU: 'Uruguay', MDA: 'Moldova', COD: 'DR Congo' };
-  const POSITION = { PR: 'Prop', HK: 'Hooker', LK: 'Lock', FL: 'Flanker', N8: 'Number 8', SH: 'Scrum-half', FH: 'Fly-half', CE: 'Centre', WG: 'Wing', FB: 'Full-back' };
+  const FR = () => !!(R.I18n && R.I18n.lang === 'fr');
+  const COUNTRY_FR = { FRA: 'France', ENG: 'Angleterre', IRL: 'Irlande', SCO: 'Écosse', WAL: 'Pays de Galles', RSA: 'Afrique du Sud', NZL: 'Nouvelle-Zélande', AUS: 'Australie', ARG: 'Argentine', JPN: 'Japon', FIJ: 'Fidji', ITA: 'Italie', GEO: 'Géorgie', TGA: 'Tonga', SAM: 'Samoa', URU: 'Uruguay', MDA: 'Moldavie', COD: 'RD Congo' };
+  const POSITION_FR = { PR: 'Pilier', HK: 'Talonneur', LK: 'Deuxième ligne', FL: 'Troisième ligne aile', N8: 'Numéro 8', SH: 'Demi de mêlée', FH: 'Demi d’ouverture', CE: 'Centre', WG: 'Ailier', FB: 'Arrière' };
+  const POS_FR = { PR: 'PIL', HK: 'TAL', LK: '2L', FL: '3L', N8: 'N8', SH: 'DM', FH: 'DO', CE: 'CE', WG: 'AIL', FB: 'ARR' };
+  const posAbbr = (p) => (FR() && POS_FR[p]) || p;
+  const COUNTRY_EN = { FRA: 'France', ENG: 'England', IRL: 'Ireland', SCO: 'Scotland', WAL: 'Wales', RSA: 'South Africa', NZL: 'New Zealand', AUS: 'Australia', ARG: 'Argentina', JPN: 'Japan', FIJ: 'Fiji', ITA: 'Italy', GEO: 'Georgia', TGA: 'Tonga', SAM: 'Samoa', URU: 'Uruguay', MDA: 'Moldova', COD: 'DR Congo' };
+  const POSITION_EN = { PR: 'Prop', HK: 'Hooker', LK: 'Lock', FL: 'Flanker', N8: 'Number 8', SH: 'Scrum-half', FH: 'Fly-half', CE: 'Centre', WG: 'Wing', FB: 'Full-back' };
   function flag(nat) {
     const body = FLAGS[nat] || `<rect width="60" height="40" fill="#556"/><text x="30" y="25" font-size="12" text-anchor="middle" fill="#fff" font-family="sans-serif" font-weight="700">${esc(nat || '?')}</text>`;
     return `<svg class="flag" viewBox="0 0 60 40" preserveAspectRatio="none">${body}</svg>`;
@@ -49,10 +54,12 @@
   // ---------- card ----------
   // FC-style shield: rating + position (abbreviated) top-left over the flag and club crest, the player large on the right,
   // his name under the photo, then a two-column stat block (3 + 2, abbreviated labels) and the competition at the tip.
-  const STATS = [['pac', 'PAC', 'Pace'], ['pow', 'POW', 'Power'], ['tac', 'TAC', 'Tackling'], ['han', 'HAN', 'Handling'], ['kic', 'KIC', 'Kicking']];
+  const STATS_EN = [['pac', 'PAC', 'Pace'], ['pow', 'POW', 'Power'], ['tac', 'TAC', 'Tackling'], ['han', 'HAN', 'Handling'], ['kic', 'KIC', 'Kicking']];
+  const STATS_FR = [['pac', 'VIT', 'Vitesse'], ['pow', 'PUI', 'Puissance'], ['tac', 'PLA', 'Plaquage'], ['han', 'MAI', 'Jeu de mains'], ['kic', 'PIE', 'Jeu au pied']];
   const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   function tier(c) { return c.rarity === 'icon' ? 'icon' : c.rarity === 'gold' && c.ovr >= 90 ? 'elite' : c.rarity; }
-  const TIER_LABEL = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', elite: 'Gold Rare', icon: 'Icon' };
+  const TIER_EN = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', elite: 'Gold Rare', icon: 'Icon' };
+  const TIER_FR = { bronze: 'Bronze', silver: 'Argent', gold: 'Or', elite: 'Or rare', icon: 'Légende' };
   function surnameOf(name) { const parts = name.split(' '); return parts.length > 1 && parts[parts.length - 1].length > 2 ? parts.slice(1).join(' ') : name; }
   // the card outline (100 x 140): notched top corners, a shoulder dip, straight sides, shield tip. Same points as --shape in cards.css.
   const SHAPE = 'M0 8.5L2.2 8.21L4.25 7.36L6.01 6.01L7.36 4.25L8.21 2.2L8.5 0L34 0L38 1.6L62 1.6L66 0L91.5 0L91.79 2.2L92.64 4.25L93.99 6.01L95.75 7.36L97.8 8.21L100 8.5L100 102L99.47 106.57L97.96 110.79L95.56 114.69L92.37 118.3L88.48 121.64L84 124.75L79.02 127.65L73.63 130.37L67.94 132.94L62.04 135.38L56.03 137.72L50 140L43.97 137.72L37.96 135.38L32.06 132.94L26.37 130.37L20.98 127.65L16 124.75L11.52 121.64L7.63 118.3L4.44 114.69L2.04 110.79L0.53 106.57L0 102Z';
@@ -110,27 +117,28 @@
 
   // card markup. opts: { flippable, size } — size is a CSS length for --w
   function html(c, extra = '', opts = {}) {
+    const STATS = FR() ? STATS_FR : STATS_EN, TIER_LABEL = FR() ? TIER_FR : TIER_EN;
     const t = teamOf(c), tr = tier(c), icon = c.rarity === 'icon';
     const colors = icon ? { primary: '#b8891d', secondary: '#f5d77a' } : (t && t.colors) || c.colors || { primary: '#556', secondary: '#ccd' };
     const surname = surnameOf(c.name);
     // upgrade level (upgrade.js): chevron pips under the badges
-    const lvl = c.lv ? `<div class="rc-lv" title="Level ${c.lv} · +${c.lv} on every stat" aria-label="Level ${c.lv}">${Array.from({ length: (R.Upgrade && R.Upgrade.MAX) || 5 }, (_, i) => `<i class="${i < c.lv ? 'on' : ''}"></i>`).join('')}</div>` : '';
+    const lvl = c.lv ? `<div class="rc-lv" title="${FR() ? `Niveau ${c.lv} · +${c.lv} sur chaque stat` : `Level ${c.lv} · +${c.lv} on every stat`}" aria-label="${FR() ? 'Niveau' : 'Level'} ${c.lv}">${Array.from({ length: (R.Upgrade && R.Upgrade.MAX) || 5 }, (_, i) => `<i class="${i < c.lv ? 'on' : ''}"></i>`).join('')}</div>` : '';
     const nk = Math.min(1, 9.5 / Math.max(6, surname.length));
     const cell = ([k, l]) => `<div class="rc-stat"><b>${c[k] ?? '–'}</b><span>${l}</span></div>`;
-    const league = icon ? 'ICON' : t && t.league === 'top14' ? 'TOP 14' : t && t.league === 'intl' ? 'TEST RUGBY' : '';
+    const league = icon ? (FR() ? 'LÉGENDE' : 'ICON') : t && t.league === 'top14' ? 'TOP 14' : t && t.league === 'intl' ? 'TEST RUGBY' : '';
     const back = `<div class="rc-face rc-back"><div class="rc-bezel"></div><div class="rc-plate"><div class="rc-tex"></div>
-        <div class="rc-bk"><div class="rc-bk-top"><div class="rc-bk-ovr"><b>${c.ovr}</b><span>${esc(c.pos)}</span></div><div class="rc-bk-id"><div class="rc-bk-name">${esc(c.name)}</div>
+        <div class="rc-bk"><div class="rc-bk-top"><div class="rc-bk-ovr"><b>${c.ovr}</b><span>${esc(posAbbr(c.pos))}</span></div><div class="rc-bk-id"><div class="rc-bk-name">${esc(c.name)}</div>
         <div class="rc-bk-sub">${flag(c.nat)}<span>${esc(c.nat || '')}</span>${!icon && t ? crest(t) : ''}<span>${esc(icon ? (c.era || '') : t ? t.short || '' : '')}</span></div></div></div>
         <ul class="rc-bars">${STATS.map(([k, l], i) => `<li style="--i:${i};--v:${(c[k] || 0) / 100}"><span>${l}</span><i><u></u></i><b>${c[k] ?? '–'}</b></li>`).join('')}</ul>
         ${c.blurb ? `<p class="rc-bk-blurb">${esc(c.blurb)}</p>` : `<p class="rc-bk-blurb">${esc(c.team || '')}</p>`}
-        <div class="rc-bk-tier">${TIER_LABEL[tr]} · ${c.ovr} OVR${c.lv ? ` · LV ${c.lv}` : ''}</div></div></div></div>`;
+        <div class="rc-bk-tier">${TIER_LABEL[tr]} · ${c.ovr} ${FR() ? 'GÉN' : 'OVR'}${c.lv ? ` · ${FR() ? 'NIV' : 'LV'} ${c.lv}` : ''}</div></div></div></div>`;
     return `<div class="rc rc-${tr}${opts.flippable ? ' rc-flippable' : ''}${c.lv ? ' rc-up' : ''}" style="--c1:${colors.primary};--c2:${colors.secondary || '#fff'};--nk:${nk}${opts.size ? `;--w:${opts.size}` : ''}" data-id="${esc(c.id || '')}">
       <div class="rc-inner">
         <div class="rc-face rc-front"><div class="rc-bezel"></div><div class="rc-plate">
           <div class="rc-tex"></div><div class="rc-fx"></div>
           <div class="rc-art">${bust(c, t)}<img class="rc-photo" data-pid="${esc(c.id || '')}" alt="" decoding="async" draggable="false"></div>
           ${LINES}
-          <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(c.pos)}</div>
+          <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(posAbbr(c.pos))}</div>
             <div class="rc-nat">${flag(c.nat)}</div><div class="rc-club">${icon ? ICON_BADGE : t ? crest(t) : ''}</div>${lvl}</div>
           <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>
           <div class="rc-stats"><div class="rc-col">${STATS.slice(0, 3).map(cell).join('')}</div><div class="rc-col">${STATS.slice(3).map(cell).join('')}</div></div>
@@ -176,5 +184,6 @@
     });
   }
 
-  R.Cards = { html, flag, crest, tier, bust, surnameOf, SHAPE, TIER_LABEL, WALKOUT_MIN: 86, COUNTRY, POSITION, teamOf };
+  R.Cards = { html, flag, crest, tier, bust, surnameOf, SHAPE, WALKOUT_MIN: 86, teamOf, posAbbr,
+    get TIER_LABEL() { return FR() ? TIER_FR : TIER_EN; }, get COUNTRY() { return FR() ? COUNTRY_FR : COUNTRY_EN; }, get POSITION() { return FR() ? POSITION_FR : POSITION_EN; } };
 })(globalThis);

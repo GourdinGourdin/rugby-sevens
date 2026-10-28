@@ -2181,6 +2181,7 @@
   const P0_LOOK = { skin: '#e2ae8a', hair: '#24170f', style: 'short', beard: 'clean', heavy: 0.25, height: 1.0, iris: '#4f78a8', face: 0.3 };
   const P1_DUO_LOOK = { skin: '#c99872', hair: '#3a2416', style: 'buzz', beard: 'full', heavy: 0.6, height: 1.0, iris: '#5b3a20', face: 0.6 };
   const COMBO_CALL = ['', 'EN RYTHME !', 'ÇA DESCEND !', 'MACHINE !'];
+  const tr = (f, e, v) => (Rugby.I18n ? Rugby.I18n.tr(f, e, v) : f), PB = (s) => (Rugby.I18n ? Rugby.I18n.p(s) : s);
 
   class PintGame3D {
     constructor(container, opts) {
@@ -2191,7 +2192,7 @@
       this.duo = this.mode === 'duo';
       this.level = PINT.DIFF[opts.difficulty] ? opts.difficulty : 'normal';
       this.colors = ['#3B6CFF', '#E5484D'];
-      this.names = (opts.names || (this.duo ? ['Joueur 1', 'Joueur 2'] : ['Toi', 'Jean-Mi'])).map((n) => String(n));
+      this.names = (opts.names || (this.duo ? [PB('Joueur 1'), PB('Joueur 2')] : [PB('Toi'), 'Jean-Mi'])).map((n) => String(n));
       this.audio = opts.audio || null;
       this.onFinish = opts.onFinish || null;
       this.onQuit = opts.onQuit || null;
@@ -2222,9 +2223,9 @@
       this._initView(container);
 
       // HUD
-      const keys = this.duo ? (this.touch ? ['TOUCHE GAUCHE', 'TOUCHE DROITE'] : ['ESPACE', 'ENTRÉE']) : [this.touch ? 'TAPE L\'ÉCRAN' : 'ESPACE', ''];
+      const keys = (this.duo ? (this.touch ? ['TOUCHE GAUCHE', 'TOUCHE DROITE'] : ['ESPACE', 'ENTRÉE']) : [this.touch ? 'TAPE L\'ÉCRAN' : 'ESPACE', '']).map(PB);
       this.hud = new Rugby.PintHUD(container, { tune: PINT.TUNE, keys, colors: this.colors });
-      if (this.touch) { this.hud.root.classList.add('pq-touch'); this.hud.el.x.textContent = '✕ QUITTER'; }
+      if (this.touch) { this.hud.root.classList.add('pq-touch'); this.hud.el.x.textContent = PB('✕ QUITTER'); }
       this.hud.el.x.addEventListener('click', (e) => { e.stopPropagation(); this._back(); });
       this.hud.panelEl.addEventListener('click', (e) => this._panelClick(e));
       this._setPlates();
@@ -2353,8 +2354,8 @@
     _setPlates() {
       const reg = this.reg;
       this.hud.setPlayers([
-        { name: this.names[0], nick: this.duo ? (this.touch ? 'Moitié gauche' : 'Touche Espace') : 'Ailier · n°7', color: this.colors[0] },
-        { name: this.duo ? this.names[1] : reg.name, nick: this.duo ? (this.touch ? 'Moitié droite' : 'Touche Entrée') : reg.nick, color: this.colors[1] },
+        { name: this.names[0], nick: PB(this.duo ? (this.touch ? 'Moitié gauche' : 'Touche Espace') : 'Ailier · n°7'), color: this.colors[0] },
+        { name: this.duo ? this.names[1] : reg.name, nick: this.duo ? PB(this.touch ? 'Moitié droite' : 'Touche Entrée') : reg.nick, color: this.colors[1] },
       ]);
     }
     _mkVis() {
@@ -2575,12 +2576,12 @@
       let html;
       if (this.duo) {
         const fk = Object.keys(P.FORMATS);
-        html = `<div class="pq-head"><div><div class="pq-kick">3ème mi-temps · duel à deux</div><div class="pq-h gold">CHOISIS LA TOURNÉE</div>
-          <p class="pq-p">Au meilleur des 3 manches. J1 boit avec <kbd>ESPACE</kbd> (ou la moitié gauche de l'écran), J2 avec <kbd>ENTRÉE</kbd> (ou la moitié droite).</p></div></div>
+        html = `<div class="pq-head"><div><div class="pq-kick">${tr('3ème mi-temps · duel à deux', 'Third half · two-player duel')}</div><div class="pq-h gold">${tr('CHOISIS LA TOURNÉE', 'PICK THE ROUND')}</div>
+          <p class="pq-p">${tr('Au meilleur des 3 manches. J1 boit avec <kbd>ESPACE</kbd> (ou la moitié gauche de l\'écran), J2 avec <kbd>ENTRÉE</kbd> (ou la moitié droite).', 'Best of 3 rounds. P1 drinks with <kbd>SPACE</kbd> (or the left half of the screen), P2 with <kbd>ENTER</kbd> (or the right half).')}</p></div></div>
           <div class="pq-formats">${fk.map((k, i) => { const f = P.FORMATS[k]; return `<button class="pq-reg ${i === this.formatIdx ? 'sel' : ''}" data-act="pick" data-v="${i}" style="--rc:${['#E8B64C', '#3B6CFF', '#E5484D', '#F4EFE6'][i]}">
             <div class="rk"><span>FORMAT</span></div><div class="nm">${esc(f.name.toUpperCase())}</div><div class="sty">${esc(f.desc)}</div>
             <div class="fm">${f.drinks.map((d) => `<span>${DRINK_ICON[d]}</span>`).join('')}</div></button>`; }).join('')}</div>
-          <div class="pq-foot"><span><kbd>←</kbd><kbd>→</kbd> choisir · <kbd>ESPACE</kbd> ou <kbd>ENTRÉE</kbd> trinquer · <kbd>ÉCHAP</kbd> quitter</span></div>`;
+          <div class="pq-foot"><span>${tr('<kbd>←</kbd><kbd>→</kbd> choisir · <kbd>ESPACE</kbd> ou <kbd>ENTRÉE</kbd> trinquer · <kbd>ÉCHAP</kbd> quitter', '<kbd>←</kbd><kbd>→</kbd> choose · <kbd>SPACE</kbd> or <kbd>ENTER</kbd> cheers · <kbd>ESC</kbd> quit')}</span></div>`;
         this.hud.panel(html, 'side');
         return;
       }
@@ -2591,19 +2592,19 @@
         const beat = b.easy || b.normal || b.hard;
         const rew = P.rewardFor(r, this.level, !beat);
         return `<button class="pq-reg ${r.boss ? 'boss' : ''} ${i === this.regIdx ? 'sel' : ''} ${un ? '' : 'locked'}" data-act="pick" data-v="${i}" style="--rc:${r.kit.main}">
-          <div><div class="rk"><span>${r.boss ? 'LE BOSS' : 'HABITUÉ ' + (i + 1)}</span><span class="st">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span></div>
+          <div><div class="rk"><span>${r.boss ? tr('LE BOSS', 'THE BOSS') : tr('HABITUÉ ', 'REGULAR ') + (i + 1)}</span><span class="st">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</span></div>
           <div class="nm">${esc(r.name.toUpperCase())}</div><div class="nk">${esc(r.nick)}</div><div class="ro">${esc(r.role)}</div></div>
           <div><div class="sty">${esc(r.style)}</div><div class="fm">${r.format.map((d) => `<span>${DRINK_ICON[d]}</span>`).join('')}</div></div>
-          ${beat ? `<span class="bd">BATTU${b.hard ? ' · DIFFICILE' : ''}</span>` : ''}
+          ${beat ? `<span class="bd">${tr('BATTU', 'BEATEN')}${b.hard ? tr(' · DIFFICILE', ' · HARD') : ''}</span>` : ''}
           <span class="rw"><i></i>${un ? '+' + rew : ''}</span>
-          ${un ? '' : `<span class="lk">BATS ${esc(R[i - 1].name.toUpperCase())}</span>`}</button>`;
+          ${un ? '' : `<span class="lk">${tr('BATS', 'BEAT')} ${esc(R[i - 1].name.toUpperCase())}</span>`}</button>`;
       }).join('');
       const achs = P.ACHIEVEMENTS.map((a) => `<div class="${prog.ach[a.id] ? 'on' : ''}"><b>${esc(a.name)}</b>${esc(a.desc)}</div>`).join('');
-      html = `<div class="pq-head"><div><div class="pq-kick">3ème mi-temps · le comptoir du club</div><div class="pq-h gold">LES HABITUÉS</div>
-        <p class="pq-p">Six piliers de comptoir, chacun sa façon de boire. Bats-les un par un pour défier Jean-Mi, invaincu depuis 2009.</p></div>
-        <div class="pq-chips"><span class="pq-chip">Niveau <b>${LEVEL_FR[this.level]}</b></span><span class="pq-chip">Succès <b>${nAch}/${P.ACHIEVEMENTS.length}</b></span><span class="pq-chip">Duels <b>${prog.wins}/${prog.duels}</b></span></div></div>
+      html = `<div class="pq-head"><div><div class="pq-kick">${tr('3ème mi-temps · le comptoir du club', 'Third half · the club bar')}</div><div class="pq-h gold">${tr('LES HABITUÉS', 'THE REGULARS')}</div>
+        <p class="pq-p">${tr('Six piliers de comptoir, chacun sa façon de boire. Bats-les un par un pour défier Jean-Mi, invaincu depuis 2009.', 'Six pillars of the bar, each with his own way of drinking. Beat them one by one to challenge Jean-Mi, unbeaten since 2009.')}</p></div>
+        <div class="pq-chips"><span class="pq-chip">${tr('Niveau', 'Level')} <b>${LEVEL_FR[this.level]}</b></span><span class="pq-chip">${tr('Succès', 'Achievements')} <b>${nAch}/${P.ACHIEVEMENTS.length}</b></span><span class="pq-chip">Duels <b>${prog.wins}/${prog.duels}</b></span></div></div>
         <div class="pq-ladder">${cards}</div>
-        <div class="pq-foot"><span><kbd>←</kbd><kbd>→</kbd> choisir · <kbd>ESPACE</kbd> défier · <kbd>ÉCHAP</kbd> quitter</span><span>1re victoire : récompense ×2</span></div>
+        <div class="pq-foot"><span>${tr('<kbd>←</kbd><kbd>→</kbd> choisir · <kbd>ESPACE</kbd> défier · <kbd>ÉCHAP</kbd> quitter', '<kbd>←</kbd><kbd>→</kbd> choose · <kbd>SPACE</kbd> challenge · <kbd>ESC</kbd> quit')}</span><span>${tr('1re victoire : récompense ×2', 'First win: reward ×2')}</span></div>
         <div class="pq-achlist">${achs}</div>`;
       this.hud.panel(html, 'side');
       const sel = this.hud.panelEl.querySelector('.pq-reg.sel');
@@ -2613,33 +2614,39 @@
       const r = this.reg, esc = Rugby.PintHUD.esc, P = this.PINT;
       const b = this.prog.beaten[r.id] || {}, first = !(b.easy || b.normal || b.hard);
       const rew = P.rewardFor(r, this.level, first);
-      const html = `<div class="pq-kick">${r.boss ? 'Le boss du comptoir' : 'Défi au comptoir'} · ${LEVEL_FR[this.level]}</div>
+      const html = `<div class="pq-kick">${r.boss ? tr('Le boss du comptoir', 'The boss of the bar') : tr('Défi au comptoir', 'Challenge at the bar')} · ${LEVEL_FR[this.level]}</div>
         <div class="pq-h gold">${esc(r.name.toUpperCase())}</div>
         <div class="pq-vs"><div class="nk">${esc(r.nick)} · ${esc(r.role)}</div>
         ${r.traitName ? `<div><span class="trait">${esc(r.traitName)}</span></div>` : ''}</div>
-        <div class="pq-drinks">${this.match.format.map((d, i) => `<div><small>${i === 2 ? 'La belle' : 'Manche ' + (i + 1)}</small><b>${esc(P.DRINKS[d].name)}</b><span>${esc(P.DRINKS[d].vol)}</span></div>`).join('')}</div>
-        <div class="pq-foot"><span>Victoire : <b style="color:var(--gold2)">+${rew} crédits</b>${first ? ' (1re fois ×2)' : ''}</span><span class="pq-go">${this.touch ? 'TAPE' : 'ESPACE'} : C'EST PARTI</span></div>`;
+        <div class="pq-drinks">${this.match.format.map((d, i) => `<div><small>${i === 2 ? tr('La belle', 'The decider') : tr('Manche ', 'Round ') + (i + 1)}</small><b>${esc(P.DRINKS[d].name)}</b><span>${esc(P.DRINKS[d].vol)}</span></div>`).join('')}</div>
+        <div class="pq-foot"><span>${tr('Victoire', 'Win')} : <b style="color:var(--gold2)">+${rew} ${tr('crédits', 'credits')}</b>${first ? tr(' (1re fois ×2)', ' (first time ×2)') : ''}</span><span class="pq-go">${this.touch ? tr('TAPE', 'TAP') : tr('ESPACE', 'SPACE')} : ${tr('C\'EST PARTI', 'LET\'S GO')}</span></div>`;
       this.hud.panel(html, 'low');
     }
     _showReady() {
       const d = this.match.def, esc = Rugby.PintHUD.esc, duo = this.duo;
-      const k0 = this.touch ? (duo ? 'la moitié gauche' : 'l\'écran') : 'ESPACE';
+      const k0 = this.touch ? (duo ? tr('la moitié gauche', 'the left half') : tr('l\'écran', 'the screen')) : tr('ESPACE', 'SPACE');
       const tut = !this.prog.tut;
       const rules = `<div class="pq-rules">
-          <div><i class="r1"></i><span><b>Tape en rythme.</b> Garde l'aiguille dans la <em>zone dorée</em> (7 tapes/s) : PARFAIT. Trop vite : <b>hoquet</b>.</span></div>
+          ${tr(`<div><i class="r1"></i><span><b>Tape en rythme.</b> Garde l'aiguille dans la <em>zone dorée</em> (7 tapes/s) : PARFAIT. Trop vite : <b>hoquet</b>.</span></div>
           <div><i class="r3"></i><span><b>Combo.</b> 10, 20, 30 gorgées en rythme : tu bois jusqu'à <em>12 % plus vite</em>. Un raté casse le combo.</span></div>
           <div><i class="r6"></i><span><b>Souffle.</b> Boire vide tes poumons : lâche un instant pour respirer, sinon tu t'étouffes.</span></div>
           <div><i class="r2"></i><span><b>Grande inspiration.</b> Reprends quand le souffle est dans la <em>zone dorée</em> : poumons gonflés à bloc.</span></div>
           <div><i class="r5"></i><span><b>Départ.</b> Tape pile sur « BOIS ! » : départ canon. Avant : faux départ.</span></div>
-          <div><i class="r3"></i><span><b>Cul sec !</b> Dans les 20 derniers %, chaque gorgée en rythme compte <em>double</em>.</span></div>
+          <div><i class="r3"></i><span><b>Cul sec !</b> Dans les 20 derniers %, chaque gorgée en rythme compte <em>double</em>.</span></div>`, `<div><i class="r1"></i><span><b>Tap in rhythm.</b> Keep the needle in the <em>gold zone</em> (7 taps/s): PERFECT. Too fast: <b>hiccup</b>.</span></div>
+          <div><i class="r3"></i><span><b>Combo.</b> 10, 20, 30 gulps in rhythm: you drink up to <em>12% faster</em>. A miss breaks the combo.</span></div>
+          <div><i class="r6"></i><span><b>Breath.</b> Drinking empties your lungs: let go for a moment to breathe, or you choke.</span></div>
+          <div><i class="r2"></i><span><b>Deep breath.</b> Go again when your breath is in the <em>gold zone</em>: lungs full.</span></div>
+          <div><i class="r5"></i><span><b>Start.</b> Tap right on “DRINK!”: rocket start. Before it: false start.</span></div>
+          <div><i class="r3"></i><span><b>Down it!</b> In the last 20%, every gulp in rhythm counts <em>double</em>.</span></div>`)}
         </div>`;
-      const shotRules = `<div class="pq-rules"><div><i class="r4"></i><span><b>Une pression par shot</b>, quand le curseur traverse la zone bleue. Au centre doré : <em>PARFAIT</em>. Raté : ça brûle, tu perds du temps.</span></div>
-        <div><i class="r5"></i><span><b>Cinq shots</b>, de plus en plus rapides. Le premier qui retourne son dernier verre gagne.</span></div></div>`;
-      const html = `<div class="pq-kick">${this.match.round === 2 ? 'La belle · manche décisive' : 'Manche ' + (this.match.round + 1) + ' sur 3'}</div>
+      const shotRules = `<div class="pq-rules">${tr(`<div><i class="r4"></i><span><b>Une pression par shot</b>, quand le curseur traverse la zone bleue. Au centre doré : <em>PARFAIT</em>. Raté : ça brûle, tu perds du temps.</span></div>
+        <div><i class="r5"></i><span><b>Cinq shots</b>, de plus en plus rapides. Le premier qui retourne son dernier verre gagne.</span></div>`, `<div><i class="r4"></i><span><b>One press per shot</b>, as the marker crosses the blue zone. Gold centre: <em>PERFECT</em>. Miss: it burns and you lose time.</span></div>
+        <div><i class="r5"></i><span><b>Five shots</b>, faster and faster. The first to turn over the last glass wins.</span></div>`)}</div>`;
+      const html = `<div class="pq-kick">${this.match.round === 2 ? tr('La belle · manche décisive', 'The decider · final round') : tr('Manche {n} sur 3', 'Round {n} of 3', { n: this.match.round + 1 })}</div>
         <div class="pq-h gold">${esc(d.name.toUpperCase())} <span style="font-size:.5em;color:var(--muted);-webkit-text-fill-color:var(--muted)">${esc(d.vol)}</span></div>
         <p class="pq-p">${esc(d.tip)}</p>
         ${d.kind === 'shots' ? shotRules : tut ? rules : ''}
-        <div class="pq-foot"><span>${duo ? `J1 <kbd>${this.touch ? 'GAUCHE' : 'ESPACE'}</kbd> · J2 <kbd>${this.touch ? 'DROITE' : 'ENTRÉE'}</kbd>` : `Bois avec <kbd>${esc(k0)}</kbd>`}</span><span class="pq-go">${this.touch ? 'TAPE' : 'ESPACE'} : TRINQUER</span></div>`;
+        <div class="pq-foot"><span>${duo ? `${tr('J1', 'P1')} <kbd>${this.touch ? tr('GAUCHE', 'LEFT') : tr('ESPACE', 'SPACE')}</kbd> · ${tr('J2', 'P2')} <kbd>${this.touch ? tr('DROITE', 'RIGHT') : tr('ENTRÉE', 'ENTER')}</kbd>` : `${tr('Bois avec', 'Drink with')} <kbd>${esc(k0)}</kbd>`}</span><span class="pq-go">${this.touch ? tr('TAPE', 'TAP') : tr('ESPACE', 'SPACE')} : ${tr('TRINQUER', 'CHEERS')}</span></div>`;
       this.hud.panel(html, tut && d.kind !== 'shots' ? '' : 'low');
     }
     // the regular's personality between rounds: a line in a speech bubble (delayed a little)
@@ -2657,41 +2664,41 @@
       this.pub.score = {
         names: [String(n[0]).split(' ')[0], String(n[1]).split(' ')[0]],
         sc: this.match.score.slice(), round: this.match.round, drink: this.match.def.name,
-        note: this.phase === 'matchEnd' && w != null ? String(n[w]).split(' ')[0] + ' GAGNE' : null,
+        note: this.phase === 'matchEnd' && w != null ? String(n[w]).split(' ')[0] + tr(' GAGNE', ' WINS') : null,
       };
       this.pub.drawScore();
     }
     _showRoundEnd() {
       this._banter(this.lastWinner === 1 ? 'up' : 'down', 0.9);
       const w = this.lastWinner, n = this._names(), esc = Rugby.PintHUD.esc, sc = this.match.score, duo = this.duo;
-      const title = !duo && w === 0 ? 'MANCHE GAGNÉE !' : (esc(n[w]).toUpperCase() + ' PREND LA MANCHE');
+      const title = !duo && w === 0 ? tr('MANCHE GAGNÉE !', 'ROUND WON!') : (esc(n[w]).toUpperCase() + tr(' PREND LA MANCHE', ' TAKES THE ROUND'));
       const next = this.PINT.DRINKS[this.match.format[this.match.round + 1]] || this.match.def;
       const st = this.roundStats[this.roundStats.length - 1];
       const t = st.time[w] != null ? st.time[w].toFixed(2) + ' s' : '';
-      const html = `<div class="pq-kick">Manche ${this.match.round + 1} · ${esc(this.match.def.name)} · ${t}</div>
+      const html = `<div class="pq-kick">${tr('Manche', 'Round')} ${this.match.round + 1} · ${esc(this.match.def.name)} · ${t}</div>
         <div class="pq-h ${!duo && w === 1 ? 'red' : 'gold'}">${title}</div>
         <div class="pq-final"><span>${esc(n[0])}</span><b>${sc[0]}</b><i>–</i><b>${sc[1]}</b><span>${esc(n[1])}</span></div>
         ${this._statsHTML(st)}
-        <div class="pq-foot"><span>Ensuite : <b>${esc(next.name)}</b> · ${esc(next.vol)}${this.match.round + 1 === 2 ? ' — la belle !' : ''}</span><span class="pq-go">${this.touch ? 'TAPE' : 'ESPACE'} : CONTINUER</span></div>`;
+        <div class="pq-foot"><span>${tr('Ensuite', 'Next')} : <b>${esc(next.name)}</b> · ${esc(next.vol)}${this.match.round + 1 === 2 ? tr(' — la belle !', ' — the decider!') : ''}</span><span class="pq-go">${this.touch ? tr('TAPE', 'TAP') : tr('ESPACE', 'SPACE')} : ${tr('CONTINUER', 'CONTINUE')}</span></div>`;
       this.hud.panel(html, 'low');
     }
     _statsHTML(st) {
       const s = st.p[0];
       if (st.drink === 'shots') {
         const good = s.shotJudges.filter((j) => j === 'perfect' || j === 'good').length;
-        return `<div class="pq-stats"><div><b>${s.shotJudges.filter((j) => j === 'perfect').length}</b><small>Parfaits</small></div><div><b>${good}/5</b><small>Dans la zone</small></div>
-          <div><b>${s.time != null ? s.time.toFixed(2) : '—'}</b><small>Ton temps</small></div><div><b>${st.p[1].time != null ? st.p[1].time.toFixed(2) : '—'}</b><small>${this.duo ? 'J2' : 'Rival'}</small></div></div>`;
+        return `<div class="pq-stats"><div><b>${s.shotJudges.filter((j) => j === 'perfect').length}</b><small>${tr('Parfaits', 'Perfects')}</small></div><div><b>${good}/5</b><small>${tr('Dans la zone', 'In the zone')}</small></div>
+          <div><b>${s.time != null ? s.time.toFixed(2) : '—'}</b><small>${tr('Ton temps', 'Your time')}</small></div><div><b>${st.p[1].time != null ? st.p[1].time.toFixed(2) : '—'}</b><small>${this.duo ? tr('J2', 'P2') : tr('Rival', 'Rival')}</small></div></div>`;
       }
       const acc = s.perfects + s.goods + s.misses ? Math.round(100 * s.perfects / (s.perfects + s.goods + s.misses)) : 0;
-      return `<div class="pq-stats"><div><b>${acc}%</b><small>Parfaits</small></div><div><b>${s.maxCombo}</b><small>Meilleur combo</small></div>
-        <div><b>${s.inspires}</b><small>Inspirations</small></div><div><b>${s.perfectStart ? 'CANON' : s.falseStart ? 'FAUX' : 'OK'}</b><small>Départ</small></div></div>`;
+      return `<div class="pq-stats"><div><b>${acc}%</b><small>${tr('Parfaits', 'Perfects')}</small></div><div><b>${s.maxCombo}</b><small>${tr('Meilleur combo', 'Best combo')}</small></div>
+        <div><b>${s.inspires}</b><small>${tr('Inspirations', 'Deep breaths')}</small></div><div><b>${s.perfectStart ? tr('CANON', 'ROCKET') : s.falseStart ? tr('FAUX', 'FALSE') : 'OK'}</b><small>${tr('Départ', 'Start')}</small></div></div>`;
     }
     _showMatchEnd(res) {
       const n = this._names(), esc = Rugby.PintHUD.esc, sc = this.match.score, mw = this.match.winner, duo = this.duo, r = this.reg;
       let title, cls = 'gold', kick;
-      if (duo) { title = esc(n[mw]).toUpperCase() + ' GAGNE !'; kick = 'Fin du duel'; }
-      else if (mw === 0) { title = r.boss ? 'PATRON DU COMPTOIR !' : 'VICTOIRE !'; kick = `${esc(r.name)} est battu`; }
-      else { title = 'DÉFAITE…'; cls = 'red'; kick = `${esc(r.name)} ${esc(r.nick.toLowerCase())} garde son tabouret`; }
+      if (duo) { title = esc(n[mw]).toUpperCase() + tr(' GAGNE !', ' WINS!'); kick = tr('Fin du duel', 'End of the duel'); }
+      else if (mw === 0) { title = r.boss ? tr('PATRON DU COMPTOIR !', 'KING OF THE BAR!') : tr('VICTOIRE !', 'VICTORY!'); kick = tr('{n} est battu', '{n} is beaten', { n: esc(r.name) }); }
+      else { title = tr('DÉFAITE…', 'DEFEAT…'); cls = 'red'; kick = tr('{n} {k} garde son tabouret', '{n}, {k}, keeps his stool', { n: esc(r.name), k: esc(r.nick.toLowerCase()) }); }
       const rows = this.match.results.map((x) => `<div class="${x.winner ? 'w1' : 'w0'}"><small>${esc(this.PINT.DRINKS[x.drink].name)}</small><b>${esc(n[x.winner])}</b><span>${x.times[x.winner] != null ? x.times[x.winner].toFixed(2) + ' s' : ''}</span></div>`).join('');
       const next = !duo && mw === 0 && this.regIdx + 1 < this.PINT.REGULARS.length ? this.PINT.REGULARS[this.regIdx + 1] : null;
       const quote = !duo ? (mw === 0 ? r.lose : r.win) : '';
@@ -2701,14 +2708,14 @@
         ${quote ? `<div class="pq-quote">« ${esc(quote)} »<small>${esc(r.name)}</small></div>` : ''}
         <div class="pq-final"><span>${esc(n[0])}</span><b>${sc[0]}</b><i>–</i><b>${sc[1]}</b><span>${esc(n[1])}</span></div>
         <div class="pq-drinks">${rows}</div>
-        ${!duo ? `<div class="pq-reward"><i></i>+${res.reward}<small>crédits${res.first ? ' · 1re victoire ×2' : ''}</small></div>` : ''}
+        ${!duo ? `<div class="pq-reward"><i></i>+${res.reward}<small>${tr('crédits', 'credits')}${res.first ? tr(' · 1re victoire ×2', ' · first win ×2') : ''}</small></div>` : ''}
         ${res.achs && res.achs.length ? `<div class="pq-achs">${res.achs.map((a) => `<span>★ ${esc(a.name)} +${a.reward}</span>`).join('')}</div>` : ''}
-        ${res.unlocked ? `<div class="pq-unlock">Nouveau défi débloqué : ${esc(res.unlocked.name)}, ${esc(res.unlocked.nick.toLowerCase())}</div>` : ''}
-        ${res.record ? `<div class="pq-unlock" style="color:var(--gold2)">Record perso : ${esc(res.record)}</div>` : ''}
+        ${res.unlocked ? `<div class="pq-unlock">${tr('Nouveau défi débloqué', 'New challenge unlocked')} : ${esc(res.unlocked.name)}, ${esc(res.unlocked.nick.toLowerCase())}</div>` : ''}
+        ${res.record ? `<div class="pq-unlock" style="color:var(--gold2)">${tr('Record perso', 'Personal best')} : ${esc(res.record)}</div>` : ''}
         <div class="pq-actions">
-          <button class="pq-act pri" data-act="${next && res.first ? 'next' : 'again'}">${next && res.first ? 'DÉFIER ' + esc(next.name.toUpperCase()) : 'REVANCHE'}<kbd>ESPACE</kbd></button>
-          <button class="pq-act" data-act="lobby">${duo ? 'FORMATS' : 'LES HABITUÉS'}<kbd>ENTRÉE</kbd></button>
-          <button class="pq-act" data-act="quit">QUITTER<kbd>ÉCHAP</kbd></button></div>`;
+          <button class="pq-act pri" data-act="${next && res.first ? 'next' : 'again'}">${next && res.first ? tr('DÉFIER ', 'CHALLENGE ') + esc(next.name.toUpperCase()) : tr('REVANCHE', 'REMATCH')}<kbd>${tr('ESPACE', 'SPACE')}</kbd></button>
+          <button class="pq-act" data-act="lobby">${duo ? 'FORMATS' : tr('LES HABITUÉS', 'THE REGULARS')}<kbd>${tr('ENTRÉE', 'ENTER')}</kbd></button>
+          <button class="pq-act" data-act="quit">${tr('QUITTER', 'QUIT')}<kbd>${tr('ÉCHAP', 'ESC')}</kbd></button></div>`;
       this.hud.panel(html, mw === 0 ? 'right' : 'side end');
       this.hud.root.classList.add('ended');
     }
@@ -2778,7 +2785,7 @@
             if (ev.judge === 'miss' && Math.random() < 0.5) this._spill(i, 2);
             else if (Math.random() < 0.06) this._spill(i, 1);
             break;
-          case 'combo': this.hud.call(i, `${COMBO_CALL[ev.tier]} ×${this.PINT.TUNE.comboMul[ev.tier - 1].toFixed(2)}`, 'gold', 1.2); if (ev.tier === 3) this.excite = Math.max(this.excite, 0.7); break;
+          case 'combo': this.hud.call(i, `${PB(COMBO_CALL[ev.tier])} ×${this.PINT.TUNE.comboMul[ev.tier - 1].toFixed(2)}`, 'gold', 1.2); if (ev.tier === 3) this.excite = Math.max(this.excite, 0.7); break;
           case 'perfectstart': this.hud.call(i, 'DÉPART CANON !', 'gold', 1.3); this.hud.judge(i, 'start'); break;
           case 'falsestart': this.hud.call(i, 'FAUX DÉPART !', 'red', 1.4); this.hud.bubble(i, 'Oups…', 'red', 1); v.shakeT = 0.8; this._snd('error'); if (me) this._banter('mock', 1.1); break;
           case 'inspire': this.hud.call(i, 'GRANDE INSPIRATION', 'blue', 1.3); v.inhale = 1; break;
@@ -2819,7 +2826,7 @@
       else if (d.kind === 'shots') c = this.sim.t > 1 ? 'SHOT ! SHOT ! SHOT !' : null;
       else if (Math.abs(lead) < 0.05 && Math.min(p[0].level, p[1].level) < 0.65) c = 'ALLEZ ! ALLEZ ! ALLEZ !';
       else if (!this.duo && lead < -0.12) c = `${nick} ! ${nick} !`;
-      else if (lead > 0.12) c = this.duo ? 'J1 ! J1 ! J1 !' : 'ET BOIS ! ET BOIS !';
+      else if (lead > 0.12) c = this.duo ? tr('J1 ! J1 ! J1 !', 'P1! P1! P1!') : 'ET BOIS ! ET BOIS !';
       else if (this.duo && lead < -0.12) c = 'J2 ! J2 ! J2 !';
       if (c && c !== this.chant) { this._setChant(c, dur); this.chantCool = 2.2; }
       else this.chantCool = 0.4;
@@ -2840,7 +2847,7 @@
       this.hud.call(w, `${this._names()[w].toUpperCase()} · ${times[w].toFixed(2)} s`, w ? 'red' : 'blue', 2.2);
       this.culSaid = false;
       this.excite = 1; this._snd('burp'); this._snd('cheer');
-      this._setChant(this.duo ? (w ? 'J2 ! J2 ! J2 !' : 'J1 ! J1 ! J1 !') : (w === 0 ? 'ET C\'EST GAGNÉ !' : `${this.reg.name.split(' ')[0].toUpperCase()} ! ${this.reg.name.split(' ')[0].toUpperCase()} !`), 2.5);
+      this._setChant(this.duo ? (w ? tr('J2 ! J2 ! J2 !', 'P2! P2! P2!') : tr('J1 ! J1 ! J1 !', 'P1! P1! P1!')) : (w === 0 ? 'ET C\'EST GAGNÉ !' : `${this.reg.name.split(' ')[0].toUpperCase()} ! ${this.reg.name.split(' ')[0].toUpperCase()} !`), 2.5);
       this._confetti(this.match.over ? 320 : 120);
       // personal best (player 0 against the bar)
       if (!this.duo && w === 0 && times[0] != null) {

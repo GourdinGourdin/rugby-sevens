@@ -3,6 +3,7 @@
   'use strict';
   const R = root.Rugby, UI = R.UI, Save = R.Save;
   const $ = (id) => document.getElementById(id);
+  const tr = (f, e, v) => R.I18n.tr(f, e, v);
   let ctx = null, resetArmed = false;
 
   const segHTML = (key, opts) => `<div class="seg" role="radiogroup" data-key="${key}">${opts.map((o) => `<button role="radio" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>`;
@@ -10,61 +11,64 @@
   const sw = (key) => `<button class="switch" role="switch" data-sw="${key}" aria-checked="false"><i></i></button>`;
   const kb = (...k) => k.map((x) => `<kbd>${x}</kbd>`).join(' ');
 
-  const CONTROLS = [
-    ['Move', kb('←↑→↓') + ' / ' + kb('WASD') + ' (ZQSD on AZERTY)', 'Left stick'],
-    ['Sprint', kb('Shift'), 'RT'],
-    ['Pass / switch player', kb('Space'), 'A'],
-    ['Pass up / down the screen', kb('J') + ' ' + kb('K'), 'LB / RB'],
-    ['Sidestep', kb('E'), 'B'],
-    ['Hand-off', kb('F'), 'Y'],
-    ['Kick: hold for a punt, tap for a chip / dive tackle', kb('L'), 'X'],
-    ['Cross-field kick (while holding kick)', kb('J') + ' ' + kb('K'), 'LB / RB'],
-    ['Grubber kick', kb('G'), 'L3'],
-    ['Drop goal: hold, let go in the gold', kb('H'), 'hold LT'],
-    ['Lineout: call (your throw) / contest (theirs) front · middle · back', kb('J') + ' ' + kb('Space') + ' ' + kb('K'), 'LB / A / RB'],
-    ['Offload in the tackle', kb('Space'), 'A'],
-    ['Ruck: jackal / counter-ruck (defence)', kb('E') + ' ' + kb('F'), 'B / Y'],
-    ['Ruck: quick ball / secure (attack)', kb('Space') + ' ' + kb('F'), 'A / Y'],
-    ['Penalty: quick tap / kick to touch', kb('Space') + ' ' + kb('L'), 'A / X'],
-    ['Pause', kb('P') + ' / ' + kb('Esc'), 'Start'],
-    ['Mute sound', kb('M'), ''],
+  const CONTROLS = () => [
+    [tr('Se déplacer', 'Move'), kb('←↑→↓') + ' / ' + kb(tr('ZQSD', 'WASD')) + tr(' (WASD en QWERTY)', ' (ZQSD on AZERTY)'), tr('Stick gauche', 'Left stick')],
+    [tr('Sprinter', 'Sprint'), kb(tr('Maj', 'Shift')), 'RT'],
+    [tr('Passe / changer de joueur', 'Pass / switch player'), kb(tr('Espace', 'Space')), 'A'],
+    [tr('Passe vers le haut / le bas de l’écran', 'Pass up / down the screen'), kb('J') + ' ' + kb('K'), 'LB / RB'],
+    [tr('Crochet', 'Sidestep'), kb('E'), 'B'],
+    [tr('Raffut', 'Hand-off'), kb('F'), 'Y'],
+    [tr('Jeu au pied : maintenir pour une chandelle, taper pour un petit par-dessus / plaquage plongé', 'Kick: hold for a punt, tap for a chip / dive tackle'), kb('L'), 'X'],
+    [tr('Coup de pied par-dessus en travers (en maintenant le pied)', 'Cross-field kick (while holding kick)'), kb('J') + ' ' + kb('K'), 'LB / RB'],
+    [tr('Coup de pied rasant', 'Grubber kick'), kb('G'), 'L3'],
+    [tr('Drop : maintenir, relâcher dans l’or', 'Drop goal: hold, let go in the gold'), kb('H'), tr('maintenir LT', 'hold LT')],
+    [tr('Touche : annonce (ton lancer) / contre (le leur) devant · milieu · fond', 'Lineout: call (your throw) / contest (theirs) front · middle · back'), kb('J') + ' ' + kb(tr('Espace', 'Space')) + ' ' + kb('K'), 'LB / A / RB'],
+    [tr('Passe après contact', 'Offload in the tackle'), kb(tr('Espace', 'Space')), 'A'],
+    [tr('Ruck : gratter / contre-ruck (défense)', 'Ruck: jackal / counter-ruck (defence)'), kb('E') + ' ' + kb('F'), 'B / Y'],
+    [tr('Ruck : sortie rapide / sécuriser (attaque)', 'Ruck: quick ball / secure (attack)'), kb(tr('Espace', 'Space')) + ' ' + kb('F'), 'A / Y'],
+    [tr('Pénalité : jouer vite à la main / taper en touche', 'Penalty: quick tap / kick to touch'), kb(tr('Espace', 'Space')) + ' ' + kb('L'), 'A / X'],
+    [tr('Pause', 'Pause'), kb('P') + ' / ' + kb(tr('Échap', 'Esc')), 'Start'],
+    [tr('Couper le son', 'Mute sound'), kb('M'), ''],
   ];
 
   function build() {
     $('settingsBody').innerHTML = `
       <div class="st-grid">
+        <section class="cp-panel"><h3>${tr('LANGUE', 'LANGUAGE')}</h3>
+          ${rowHTML(tr('Langue', 'Language'), tr('Français ou anglais. Le changement est immédiat.', 'French or English. Switches instantly.'), R.I18n.switchHTML())}
+        </section>
         <section class="cp-panel"><h3>AUDIO</h3>
-          ${rowHTML('Sound', 'Effects, crowd and music. Off by default.', sw('sound'))}
-          ${rowHTML('Music volume', '', '<input type="range" id="stVol" min="0" max="1" step="0.05" aria-label="Music volume">')}
+          ${rowHTML(tr('Son', 'Sound'), tr('Effets, public et musique. Coupé par défaut.', 'Effects, crowd and music. Off by default.'), sw('sound'))}
+          ${rowHTML(tr('Volume de la musique', 'Music volume'), '', `<input type="range" id="stVol" min="0" max="1" step="0.05" aria-label="${tr('Volume de la musique', 'Music volume')}">`)}
         </section>
-        <section class="cp-panel"><h3>MATCH DEFAULTS</h3>
-          ${rowHTML('Difficulty', 'Used when you open a new match', segHTML('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]))}
-          ${rowHTML('Half length', '', segHTML('halfLength', [['120', '2 min'], ['180', '3 min'], ['300', '5 min']]))}
-          ${rowHTML('Game speed', '', segHTML('timeScale', [['0.6', 'Slow'], ['0.75', 'Normal'], ['1', 'Fast']]))}
-          ${rowHTML('Weather', 'Auto: about one match in five is played in the rain. A wet ball is harder to hold.', segHTML('weather', [['auto', 'Auto'], ['clear', 'Always dry'], ['rain', 'Always rain']]))}
-          ${rowHTML('Instant replays', 'Replay every try', sw('replays'))}
-          ${rowHTML('Commentary', 'Live lower-third lines', sw('commentary'))}
+        <section class="cp-panel"><h3>${tr('MATCH PAR DÉFAUT', 'MATCH DEFAULTS')}</h3>
+          ${rowHTML(tr('Difficulté', 'Difficulty'), tr('Utilisée à l’ouverture d’un nouveau match', 'Used when you open a new match'), segHTML('difficulty', [['easy', tr('Facile', 'Easy')], ['normal', 'Normal'], ['hard', tr('Difficile', 'Hard')]]))}
+          ${rowHTML(tr('Durée d’une mi-temps', 'Half length'), '', segHTML('halfLength', [['120', '2 min'], ['180', '3 min'], ['300', '5 min']]))}
+          ${rowHTML(tr('Vitesse du jeu', 'Game speed'), '', segHTML('timeScale', [['0.6', tr('Lent', 'Slow')], ['0.75', 'Normal'], ['1', tr('Rapide', 'Fast')]]))}
+          ${rowHTML(tr('Météo', 'Weather'), tr('Auto : environ un match sur cinq se joue sous la pluie. Un ballon mouillé glisse davantage.', 'Auto: about one match in five is played in the rain. A wet ball is harder to hold.'), segHTML('weather', [['auto', 'Auto'], ['clear', tr('Toujours sec', 'Always dry')], ['rain', tr('Toujours la pluie', 'Always rain')]]))}
+          ${rowHTML(tr('Ralentis', 'Instant replays'), tr('Revoir chaque essai', 'Replay every try'), sw('replays'))}
+          ${rowHTML(tr('Commentaires', 'Commentary'), tr('Bandeaux de commentaire en direct', 'Live lower-third lines'), sw('commentary'))}
         </section>
-        <section class="cp-panel"><h3>CAMERA &amp; GRAPHICS</h3>
-          ${rowHTML('Camera', 'Close follows the action, High shows more pitch', segHTML('camera', [['broadcast', 'Broadcast'], ['close', 'Close'], ['high', 'High']]))}
-          ${rowHTML('Graphics', 'Choose Low on slower devices', segHTML('quality', [['high', 'High'], ['low', 'Low']]))}
+        <section class="cp-panel"><h3>${tr('CAMÉRA &amp; GRAPHISMES', 'CAMERA &amp; GRAPHICS')}</h3>
+          ${rowHTML(tr('Caméra', 'Camera'), tr('Serrée suit l’action, Haute montre plus de terrain', 'Close follows the action, High shows more pitch'), segHTML('camera', [['broadcast', tr('Télé', 'Broadcast')], ['close', tr('Serrée', 'Close')], ['high', tr('Haute', 'High')]]))}
+          ${rowHTML(tr('Graphismes', 'Graphics'), tr('Choisis Bas sur les machines lentes', 'Choose Low on slower devices'), segHTML('quality', [['high', tr('Élevé', 'High')], ['low', tr('Bas', 'Low')]]))}
         </section>
-        <section class="cp-panel"><h3>DATA</h3>
-          ${rowHTML('Reset progress', 'Erases credits, your club, record, cup run and training. Settings are kept.', '<div id="stReset"></div>')}
+        <section class="cp-panel"><h3>${tr('DONNÉES', 'DATA')}</h3>
+          ${rowHTML(tr('Réinitialiser la progression', 'Reset progress'), tr('Efface crédits, club, bilan, saison et entraînement. Les réglages sont conservés.', 'Erases credits, your club, record, season and training. Settings are kept.'), '<div id="stReset"></div>')}
         </section>
       </div>
-      <section class="cp-panel st-controls"><h3>CONTROLS</h3>
-        <div class="tbl-wrap"><table class="ctl-table"><thead><tr><th class="l">Action</th><th class="l">Keyboard</th><th class="l">Gamepad</th></tr></thead><tbody>
-        ${CONTROLS.map((c) => `<tr><td class="l">${c[0]}</td><td class="l">${c[1]}</td><td class="l">${c[2] || '<span class="dim">–</span>'}</td></tr>`).join('')}</tbody></table></div>
-        <p class="dim">On touch screens the on-screen stick and buttons appear during matches. <button class="link" id="stTrain">Open Training</button></p>
+      <section class="cp-panel st-controls"><h3>${tr('COMMANDES', 'CONTROLS')}</h3>
+        <div class="tbl-wrap"><table class="ctl-table"><thead><tr><th class="l">Action</th><th class="l">${tr('Clavier', 'Keyboard')}</th><th class="l">${tr('Manette', 'Gamepad')}</th></tr></thead><tbody>
+        ${CONTROLS().map((c) => `<tr><td class="l">${c[0]}</td><td class="l">${c[1]}</td><td class="l">${c[2] || '<span class="dim">–</span>'}</td></tr>`).join('')}</tbody></table></div>
+        <p class="dim">${tr('Sur écran tactile, le stick et les boutons apparaissent pendant les matchs.', 'On touch screens the on-screen stick and buttons appear during matches.')} <button class="link" id="stTrain">${tr('Ouvrir l’entraînement', 'Open Training')}</button></p>
       </section>`;
     drawReset();
   }
 
   function drawReset() {
     $('stReset').innerHTML = resetArmed
-      ? `<span class="st-warn">Really erase everything?</span> <button class="btn-s danger" id="stYes">Yes, reset</button> <button class="btn-s" id="stNo">Cancel</button>`
-      : `<button class="btn-s danger" id="stArm">Reset progress</button>`;
+      ? `<span class="st-warn">${tr('Vraiment tout effacer ?', 'Really erase everything?')}</span> <button class="btn-s danger" id="stYes">${tr('Oui, réinitialiser', 'Yes, reset')}</button> <button class="btn-s" id="stNo">${tr('Annuler', 'Cancel')}</button>`
+      : `<button class="btn-s danger" id="stArm">${tr('Réinitialiser', 'Reset progress')}</button>`;
   }
 
   // reflect Save.data in the controls (also called when sound is toggled with M)
@@ -89,6 +93,7 @@
     init(c) {
       ctx = c;
       build();
+      R.I18n.onChange(() => { build(); sync(); });
       applyRenderer();
       const body = $('settingsBody');
       body.addEventListener('click', (e) => {
@@ -113,7 +118,7 @@
           Save.reset(); resetArmed = false; drawReset();
           if (R.Cup) R.Cup.abandon();
           if (R.Season) R.Season.abandon();
-          sync(); UI.toast('Progress reset');
+          sync(); UI.toast(tr('Progression réinitialisée', 'Progress reset'));
         } else if (b.id === 'stTrain') UI.show('training');
       });
       body.addEventListener('input', (e) => {

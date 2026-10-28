@@ -6,6 +6,8 @@
   'use strict';
   if (typeof document === 'undefined') return;
   const Rugby = root.Rugby = root.Rugby || {};
+  const P = (s) => (Rugby.I18n ? Rugby.I18n.p(s) : s);
+  const tr = (f, e, v) => (Rugby.I18n ? Rugby.I18n.tr(f, e, v) : f);
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -329,14 +331,14 @@
         <div class="pq-plate pq-glass pq-p${i}" style="--pc:${o.colors[i]}">
           <div class="pq-id"><div class="pq-av"></div><div class="pq-who"><div class="pq-name"></div><div class="pq-nick"></div></div><div class="pq-pips"><i></i><i></i></div></div>
           <div class="pq-meter"><div class="pq-tube"><b></b><span class="ticks"></span></div><span class="pq-pct">100%</span></div>
-          <span class="pq-tag">CUL SEC ×2</span>
+          <span class="pq-tag">${P('CUL SEC ×2')}</span>
         </div>`;
       const mod = (i) => `
         <div class="pq-mod pq-glass pq-m${i}">
           <div class="pq-ring">
             <svg viewBox="0 0 104 104"><path class="trk" d="${arcPath(0, GMAX)}"/><path class="hot" d="${arcPath(T.bloatOver, GMAX)}"/><path class="band" d="${arcPath(T.band[0], T.band[1])}"/>
               <path class="arc" d=""/><circle class="needle" r="5" cx="0" cy="0"/><circle class="flash" cx="52" cy="52" r="34"/></svg>
-            <div class="core"><div><div class="pq-judge">PRÊT</div><div class="pq-key">${esc(o.keys[i])}</div></div></div>
+            <div class="core"><div><div class="pq-judge">${P('PRÊT')}</div><div class="pq-key">${esc(o.keys[i])}</div></div></div>
           </div>
           <div class="pq-side">
             <div class="pq-beat">
@@ -344,7 +346,7 @@
               <div class="pq-trail">${'<i></i>'.repeat(12)}</div>
             </div>
             <div class="pq-shotbar"><div class="pq-lab"><span>Shot <span class="sn">1</span>/5</span><em class="sj"></em></div><div class="pq-strack"><span class="z"></span><span class="zp"></span><span class="mk"></span></div><div class="pq-sglasses">${'<i></i>'.repeat(5)}</div></div>
-            <div class="pq-bw"><div class="pq-lab"><span class="bl">Souffle</span><em class="bv"></em></div><div class="pq-breath"><b></b><span class="over"></span><span class="win"></span></div></div>
+            <div class="pq-bw"><div class="pq-lab"><span class="bl">${P('Souffle')}</span><em class="bv"></em></div><div class="pq-breath"><b></b><span class="over"></span><span class="win"></span></div></div>
           </div>
         </div>`;
       el.innerHTML = `
@@ -357,7 +359,7 @@
         <div class="pq-bubble b0"></div><div class="pq-bubble b1"></div>
         <div class="pq-hint pq-glass"></div>
         <div class="pq-panel pq-glass hidden"></div>
-        <div class="pq-toast pq-glass"><i></i><div><small>Succès débloqué</small><b></b><span></span></div></div>
+        <div class="pq-toast pq-glass"><i></i><div><small>${P('Succès débloqué')}</small><b></b><span></span></div></div>
         <button class="pq-btn pq-x" type="button" style="position:absolute;right:16px;top:auto;bottom:auto"></button>`;
       container.appendChild(el);
       const q = (s) => el.querySelector(s);
@@ -400,7 +402,7 @@
     }
     setRound(r) { // { idx, drink:{name, vol, kind, key}, score, total }
       const e = this.el;
-      e.round.textContent = r.belle ? 'La belle · manche 3' : 'Manche ' + (r.idx + 1);
+      e.round.textContent = r.belle ? P('La belle · manche 3') : P('Manche ') + (r.idx + 1);
       e.drink.innerHTML = `${esc(r.drink.name.toUpperCase())}<small>${esc(r.drink.vol)}</small>`;
       e.s0.textContent = r.score[0]; e.s1.textContent = r.score[1];
       for (let i = 0; i < 2; i++) {
@@ -411,13 +413,13 @@
         e.mods[i].c.classList.toggle('shots', shots);
         e.mods[i].trail.forEach((t) => (t.className = '')); e.mods[i].trailN = 0;
         e.mods[i].sg.forEach((t) => (t.className = ''));
-        e.mods[i].judge.textContent = shots ? 'VISE' : 'PRÊT'; e.mods[i].judge.className = 'pq-judge';
+        e.mods[i].judge.textContent = P(shots ? 'VISE' : 'PRÊT'); e.mods[i].judge.className = 'pq-judge';
       }
     }
     // a tap was judged: flash the ring, push to the trail
     judge(i, j, combo) {
       const m = this.el.mods[i];
-      const txt = { perfect: 'PARFAIT', good: 'BIEN', miss: 'RATÉ', start: 'GO !', resume: 'REPRISE', near: 'ÇA PIQUE', glou: 'GLOUGLOU' }[j] || '';
+      const txt = P({ perfect: 'PARFAIT', good: 'BIEN', miss: 'RATÉ', start: 'GO !', resume: 'REPRISE', near: 'ÇA PIQUE', glou: 'GLOUGLOU' }[j] || '');
       m.judge.textContent = txt; m.judge.className = 'pq-judge ' + j;
       void m.judge.offsetWidth; m.judge.classList.add('pop'); // restart the pop
       m.flashT = 0; m.flashCol = j === 'perfect' ? '#F5D58A' : j === 'good' ? '#7FA6FF' : j === 'miss' || j === 'near' ? '#E5484D' : '#F4EFE6';
@@ -430,17 +432,17 @@
     shotJudge(i, idx, j) {
       const m = this.el.mods[i];
       if (m.sg[idx]) m.sg[idx].className = 'done ' + j;
-      m.sj.textContent = { perfect: 'PARFAIT', good: 'BIEN', near: 'ÇA PIQUE', miss: 'RECRACHÉ' }[j] || '';
+      m.sj.textContent = P({ perfect: 'PARFAIT', good: 'BIEN', near: 'ÇA PIQUE', miss: 'RECRACHÉ' }[j] || '');
       m.sj.className = 'sj' + (j === 'near' || j === 'miss' ? ' bad' : '');
       this.judge(i, j === 'miss' ? 'miss' : j, 0);
-      m.judge.textContent = { perfect: 'PARFAIT', good: 'BIEN', near: 'ÇA PIQUE', miss: 'RATÉ' }[j];
+      m.judge.textContent = P({ perfect: 'PARFAIT', good: 'BIEN', near: 'ÇA PIQUE', miss: 'RATÉ' }[j]);
     }
-    big(text, dur, cls) { this.bigT = { text, t: 0, dur: dur || 1, cls: cls || '' }; }
-    call(i, text, cls, dur) { this.calls[i] = { text, cls: cls || 'gold', t: 0, dur: dur || 1.3 }; }
-    chant(text, dur) { if (!text) { this.chantT = null; return; } if (this.chantT && this.chantT.text === text) { this.chantT.dur = Math.max(this.chantT.dur, this.chantT.t + (dur || 2.5)); return; } this.chantT = { text, t: 0, dur: dur || 2.5 }; }
-    bubble(i, text, cls, dur) { this.bub[i] = { text, cls: cls || '', t: 0, dur: dur || 1.2 }; }
+    big(text, dur, cls) { text = P(text); this.bigT = { text, t: 0, dur: dur || 1, cls: cls || '' }; }
+    call(i, text, cls, dur) { text = P(text); this.calls[i] = { text, cls: cls || 'gold', t: 0, dur: dur || 1.3 }; }
+    chant(text, dur) { text = P(text); if (!text) { this.chantT = null; return; } if (this.chantT && this.chantT.text === text) { this.chantT.dur = Math.max(this.chantT.dur, this.chantT.t + (dur || 2.5)); return; } this.chantT = { text, t: 0, dur: dur || 2.5 }; }
+    bubble(i, text, cls, dur) { text = P(text); this.bub[i] = { text, cls: cls || '', t: 0, dur: dur || 1.2 }; }
     toast(a) { this.toasts.push(a); }
-    hint(t) { if (this.el.hint.textContent !== t) this.el.hint.textContent = t; }
+    hint(t) { t = P(t); if (this.el.hint.textContent !== t) this.el.hint.textContent = t; }
     panel(html, cls) {
       const p = this.el.panel;
       if (!html) { p.classList.add('hidden'); p.innerHTML = ''; return; }
@@ -494,8 +496,8 @@
         m.win.style.left = (T.inspire[0] / 1.25 * 100).toFixed(1) + '%'; m.win.style.width = ((T.inspire[1] - T.inspire[0]) / 1.25 * 100).toFixed(1) + '%';
         m.c.classList.toggle('breathing', !!p.breathing);
         m.c.classList.toggle('low', vm.phase === 'drinking' && b < 0.25 && !vm.shots);
-        const bv = p.choke ? 'KOF !' : vm.phase === 'drinking' && b < 0.25 ? 'RESPIRE !' : p.breathing ? 'INSPIRE…' : b > 1.01 ? 'GONFLÉ À BLOC' : '';
-        if (m.bv.textContent !== bv) { m.bv.textContent = bv; m.bv.className = 'bv' + (p.choke || bv === 'RESPIRE !' ? ' bad' : ''); }
+        const bv = P(p.choke ? 'KOF !' : vm.phase === 'drinking' && b < 0.25 ? 'RESPIRE !' : p.breathing ? 'INSPIRE…' : b > 1.01 ? 'GONFLÉ À BLOC' : '');
+        if (m.bv.textContent !== bv) { m.bv.textContent = bv; m.bv.className = 'bv' + (p.choke || bv === P('RESPIRE !') ? ' bad' : ''); }
         m.bw.style.display = vm.shots ? 'none' : '';
         // shots timing bar
         if (vm.shots) {

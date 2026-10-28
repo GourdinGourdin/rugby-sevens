@@ -5,6 +5,7 @@
 (function (root) {
   'use strict';
   const R = root.Rugby, THREE = root.THREE;
+  const TX = (s) => (root.Rugby && root.Rugby.I18n ? root.Rugby.I18n.x(s) : s);
   if (!R || !THREE) return;
   const F = R.F;
   const DEG = Math.PI / 180;
@@ -1069,7 +1070,7 @@
       ctx.beginPath(); ctx.arc(0, 0, 7 * sx, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `400 ${Math.round(7.5 * sx)}px ${DISPLAY}`;
-      ctx.fillText('7s', 0, 0.4 * sx);
+      ctx.fillText(TX('7s'), 0, 0.4 * sx);
       ctx.restore();
       // markings, painted (crisp line over a faint overspray halo — chalky edges, grass shows through)
       ctx.strokeStyle = ctx.createPattern(this.paint, 'repeat'); ctx.lineCap = 'butt';
@@ -2138,7 +2139,7 @@
           ctx.fillStyle = i % 2 ? kit.main : kit.stripe; ctx.fillRect(i * seg, 0, seg, h);
           ctx.fillStyle = i % 2 ? (luminance(kit.main) > 0.62 ? '#10141f' : '#ffffff') : kit.main;
           ctx.font = `400 96px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(i % 2 ? 'TRY!' : String(name).toUpperCase(), i * seg + seg / 2, h / 2 + 5, seg - 20);
+          ctx.fillText(i % 2 ? TX('TRY!') : String(name).toUpperCase(), i * seg + seg / 2, h / 2 + 5, seg - 20);
         }
         ctx.fillStyle = 'rgba(0,0,0,0.22)';
         for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h);
@@ -2156,7 +2157,7 @@
       ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = GOLD; ctx.fillRect(0, 0, w, 34);
       ctx.fillStyle = '#0A0E1A'; ctx.font = `400 30px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(g.state === 'try' ? 'T R Y !' : 'RUGBY SEVENS ARENA', w / 2, 19);
+      ctx.fillText(g.state === 'try' ? (TX('TRY!') === 'TRY!' ? 'T R Y !' : 'E S S A I !') : TX('RUGBY SEVENS ARENA'), w / 2, 19);
       for (const t of [0, 1]) {
         const k = kitOf(g, t), x = t === 0 ? 0 : w / 2;
         ctx.fillStyle = k.main; ctx.fillRect(x + 20, 58, 14, 120);
@@ -2935,7 +2936,7 @@
       this.offCurtain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.4).translate(0, 0.7, 0), basic({ map: curtainTex, color: 0xe5484d, blending: THREE.AdditiveBlending, opacity: 0.6 }));
       this.offCurtain.rotation.y = Math.PI / 2; this.offCurtain.renderOrder = 5;
       S.add(this.offCurtain);
-      this.offLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.labelTex('OFFSIDE LINE', '#E5484D'), transparent: true, depthTest: false, toneMapped: false }));
+      this.offLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.labelTex(TX('OFFSIDE LINE'), '#E5484D'), transparent: true, depthTest: false, toneMapped: false }));
       this.offLabel.scale.set(4.4, 1.1, 1); this.offLabel.renderOrder = 23;
       S.add(this.offLabel);
       // try zone highlight for the human's target in-goal + try-line curtain
@@ -3217,6 +3218,7 @@
 
     // ================= public API (same as 2D Renderer) =================
     popup(text, team, big) {
+      text = TX(text);
       const same = this.popups.find((p) => p.text === text);
       if (same) { same.t = Math.min(same.t, 0.2); return; }
       this.popups.push({ text, team, big, t: 0 });
@@ -3231,7 +3233,7 @@
       }
     }
 
-    banner(text, color) { this.bannerState = { text, color, t: 0 }; }
+    banner(text, color) { this.bannerState = { text: TX(text), color, t: 0 }; }
 
 
     draw(g, dt, ui) {
@@ -3597,9 +3599,9 @@
         ctx.globalAlpha = a;
         ctx.translate(22, bar + 18); ctx.scale(sc, sc);
         ctx.fillStyle = PAL.crimson; slant(ctx, 0, 0, 62, 26, 5); ctx.fill();
-        ctx.fillStyle = PAL.ivory; ctx.font = `400 20px ${DISPLAY}`; ctx.textBaseline = 'middle'; ctx.fillText('LIVE', 14, 14);
+        ctx.fillStyle = PAL.ivory; ctx.font = `400 20px ${DISPLAY}`; ctx.textBaseline = 'middle'; ctx.fillText(TX('LIVE'), 14, 14);
         ctx.fillStyle = 'rgba(10,14,26,0.82)'; slant(ctx, 66, 0, 220, 26, 5); ctx.fill();
-        ctx.fillStyle = PAL.ivory; ctx.fillText('RUGBY SEVENS ARENA', 82, 14);
+        ctx.fillStyle = PAL.ivory; ctx.fillText(TX('RUGBY SEVENS ARENA'), 82, 14);
       } else if (W.shot === 1) {
         const a = fadeIn(4.7, 0.35), x = 26 + (1 - a) * -40, y = h - bar - 96 * sc;
         ctx.globalAlpha = a;
@@ -3614,19 +3616,19 @@
         ctx.textAlign = 'center'; ctx.fillStyle = PAL.gold; ctx.fillText('v', tw + 35, 33);
         ctx.textAlign = 'left'; ctx.fillStyle = PAL.ivory; ctx.fillText(String(d1.name).toUpperCase(), tw + 64, 33, tw - 20);
         ctx.font = `600 13px ${BODY}`; ctx.fillStyle = 'rgba(244,239,230,0.7)'; ctx.textAlign = 'left';
-        ctx.fillText('THE TEAMS ARE OUT', 14, -12);
+        ctx.fillText(TX('THE TEAMS ARE OUT'), 14, -12);
       } else {
         const a = fadeIn(8.9, 0.5);
         ctx.globalAlpha = a;
         ctx.translate(w / 2, h * 0.42); ctx.scale(sc, sc);
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = PAL.gold; ctx.font = `600 15px ${BODY}`; ctx.fillText('K I C K - O F F', 0, -52);
+        ctx.fillStyle = PAL.gold; ctx.font = `600 15px ${BODY}`; ctx.fillText(TX('K I C K - O F F'), 0, -52);
         ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 18;
         ctx.fillStyle = PAL.ivory; ctx.font = `400 64px ${DISPLAY}`;
         ctx.fillText(`${String(d0.short || d0.name).toUpperCase()}  v  ${String(d1.short || d1.name).toUpperCase()}`, 0, 0, w / sc - 40);
         ctx.shadowBlur = 0;
         const wk = this.wetK || 0, tod = this.tod;
-        const cond = `${tod === 'night' ? 'Under the floodlights' : tod === 'dusk' ? 'Evening kick-off' : 'Afternoon kick-off'}${wk > 0.5 ? ' · Heavy rain' : wk > 0.02 ? ' · Showers' : ''}`;
+        const cond = `${TX(tod === 'night' ? 'Under the floodlights' : tod === 'dusk' ? 'Evening kick-off' : 'Afternoon kick-off')}${wk > 0.5 ? TX(' · Heavy rain') : wk > 0.02 ? TX(' · Showers') : ''}`;
         ctx.fillStyle = 'rgba(244,239,230,0.75)'; ctx.font = `500 16px ${BODY}`; ctx.fillText(cond, 0, 46);
         ctx.fillStyle = k0.main; ctx.fillRect(-120, 70, 116, 4); ctx.fillStyle = k1.main; ctx.fillRect(4, 70, 116, 4);
       }
@@ -3634,7 +3636,7 @@
       // skip hint
       ctx.save(); ctx.globalAlpha = 0.65 * Math.min(1, t / 1.2);
       ctx.fillStyle = PAL.ivory; ctx.font = `500 ${this.w < 600 ? 11 : 13}px ${BODY}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-      ctx.fillText(this.touchUI ? 'Tap to skip' : 'Press any key to skip', w - 22, h - bar / 2);
+      ctx.fillText(TX(this.touchUI ? 'Tap to skip' : 'Press any key to skip'), w - 22, h - bar / 2);
       ctx.restore();
       // dip on each cut, fade in at the start and out at the end — into the navy the line-up card sits on, so the handoff reads as one fade
       const dip = Math.max(t < 0.5 ? 1 - t / 0.5 : 0, W.cut > 0 ? 1 - (t - W.cut) / 0.28 : 0, (t - (W.T - 0.45)) / 0.45);
@@ -4363,7 +4365,7 @@
       ctx.fillStyle = '#ffffff'; ctx.font = `400 ${clockText.length > 5 ? 25 : 28}px ${DISPLAY}`; ctx.textAlign = 'center';
       ctx.fillText(clockText, x + 44, H / 2 + 2);
       ctx.font = `800 10px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : g.golden ? PAL.ink : GOLD;
-      ctx.fillText(g.timeUp ? 'TIME' : g.golden ? 'GP' : g.half === 1 ? '1H' : '2H', x + 76, H / 2 + 1);
+      ctx.fillText(TX(g.timeUp ? 'TIME' : g.golden ? 'GP' : g.half === 1 ? '1H' : '2H'), x + 76, H / 2 + 1);
       x += 96;
       // momentum: a tug-of-war bar under the two teams, glowing for the side on a roll
       if (g.momentum) {
@@ -4427,9 +4429,9 @@
       ctx.fillStyle = 'rgba(10,14,26,0.92)'; slant(ctx, X, Y, 132, 36, 7); ctx.fill();
       ctx.fillStyle = '#E5484D'; ctx.beginPath(); ctx.arc(X + 20, Y + 18, 6 + Math.sin(this.time * 6) * 1.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = `400 24px ${DISPLAY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText('REPLAY', X + 34, Y + 19);
+      ctx.fillText(TX('REPLAY'), X + 34, Y + 19);
       ctx.font = `700 10px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.textAlign = 'center';
-      ctx.fillText(this.touchUI ? 'TAP TO SKIP' : 'SPACE TO SKIP', this.w / 2, this.h - 22);
+      ctx.fillText(TX(this.touchUI ? 'TAP TO SKIP' : 'SPACE TO SKIP'), this.w / 2, this.h - 22);
       // letterbox bars for a cinematic feel
       ctx.fillStyle = 'rgba(0,0,0,0.85)';
       ctx.fillRect(0, 0, this.w, Math.max(0, 6)); ctx.fillRect(0, this.h - 6, this.w, 6);
@@ -4442,7 +4444,7 @@
       ctx.save();
       ctx.textBaseline = 'middle';
       // measure: keycaps for key names
-      const KEY = /^(SPACE|SHIFT|[A-Z])$/;
+      const KEY = /^(SPACE|SHIFT|ESPACE|MAJ|[A-Z])$/;
       const segs = [];
       let total = 0;
       parts.forEach((p, i) => {
@@ -4490,7 +4492,7 @@
         ctx.fillStyle = gr; ctx.fillRect(KX, KY, KW * h.kickCharge, 14);
         ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1; ctx.strokeRect(KX + 0.5, KY + 0.5, KW - 1, 13);
         ctx.fillStyle = '#fff'; ctx.font = `400 15px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText({ chip: 'CHIP', punt: 'PUNT', box: 'BOX KICK', cross: 'CROSS-FIELD KICK' }[this.kickLabel] || 'KICK POWER', p.x, KY + 8);
+        ctx.fillText(TX({ chip: 'CHIP', punt: 'PUNT', box: 'BOX KICK', cross: 'CROSS-FIELD KICK' }[this.kickLabel] || 'KICK POWER'), p.x, KY + 8);
       }
     }
 
@@ -4590,7 +4592,7 @@
       ctx.save();
       ctx.fillStyle = GOLD; slant(ctx, X + 20, Y - 18, 160, 34, 8); ctx.fill();
       ctx.fillStyle = '#0A0E1A'; ctx.font = `400 26px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('HALF TIME', X + 100, Y);
+      ctx.fillText(TX('HALF TIME'), X + 100, Y);
       ctx.fillStyle = 'rgba(10,14,26,0.93)'; rr(ctx, X, Y + 16, W, H - 16, 10); ctx.fill();
       ctx.fillStyle = k0.main; ctx.fillRect(X, Y + 16, 10, H - 16);
       ctx.fillStyle = k1.main; ctx.fillRect(X + W - 10, Y + 16, 10, H - 16);
@@ -4601,14 +4603,14 @@
       // first-half numbers, broadcast style: a bar per stat split in the two team colours
       const s = g.stats, poss = s[0].possession + s[1].possession || 1, terr = s[0].territory + s[1].territory || 1;
       const rows = [
-        ['POSSESSION', Math.round(s[0].possession / poss * 100), Math.round(s[1].possession / poss * 100), '%'],
-        ['TERRITORY', Math.round(s[0].territory / terr * 100), Math.round(s[1].territory / terr * 100), '%'],
-        ['METRES', Math.round(Math.max(0, s[0].metres)), Math.round(Math.max(0, s[1].metres)), ''],
-        ['TACKLES', s[0].tackles, s[1].tackles, ''],
-        ['LINE BREAKS', s[0].linebreaks, s[1].linebreaks, ''],
-        ['OFFLOADS', s[0].offloads, s[1].offloads, ''],
-        ['TURNOVERS WON', s[0].turnovers, s[1].turnovers, ''],
-        ['PENALTIES CONCEDED', s[0].conceded, s[1].conceded, ''],
+        [TX('POSSESSION'), Math.round(s[0].possession / poss * 100), Math.round(s[1].possession / poss * 100), '%'],
+        [TX('TERRITORY'), Math.round(s[0].territory / terr * 100), Math.round(s[1].territory / terr * 100), '%'],
+        [TX('METRES'), Math.round(Math.max(0, s[0].metres)), Math.round(Math.max(0, s[1].metres)), ''],
+        [TX('TACKLES'), s[0].tackles, s[1].tackles, ''],
+        [TX('LINE BREAKS'), s[0].linebreaks, s[1].linebreaks, ''],
+        [TX('OFFLOADS'), s[0].offloads, s[1].offloads, ''],
+        [TX('TURNOVERS WON'), s[0].turnovers, s[1].turnovers, ''],
+        [TX('PENALTIES CONCEDED'), s[0].conceded, s[1].conceded, ''],
       ];
       let ry = Y + 140;
       for (const [label, a, b, suf] of rows) {
@@ -4624,7 +4626,7 @@
         ry += 29;
       }
       ctx.font = `600 13px ${BODY}`; ctx.fillStyle = '#b9c4d8'; ctx.textAlign = 'center';
-      ctx.fillText(g.stateT > 2.5 ? (this.touchUI ? 'Tap to start the second half' : 'Press SPACE for the second half · ends swap') : 'Ends swap for the second half', this.w / 2, Y + H - 18);
+      ctx.fillText(TX(g.stateT > 2.5 ? (this.touchUI ? 'Tap to start the second half' : 'Press SPACE for the second half · ends swap') : 'Ends swap for the second half'), this.w / 2, Y + H - 18);
       ctx.restore();
     }
 
@@ -4636,11 +4638,11 @@
       ctx.fillStyle = GOLD; slant(ctx, X, Y, W, 6, 2); ctx.fill(); slant(ctx, X, Y + H - 6, W, 6, 2); ctx.fill();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `400 58px ${DISPLAY}`; ctx.fillStyle = GOLD;
-      ctx.fillText('GOLDEN POINT', this.w / 2, Y + 54);
+      ctx.fillText(TX('GOLDEN POINT'), this.w / 2, Y + 54);
       ctx.font = `400 30px ${DISPLAY}`; ctx.fillStyle = PAL.ivory;
       ctx.fillText(`${g.teams[0].name}  ${g.teams[0].score} – ${g.teams[1].score}  ${g.teams[1].name}`, this.w / 2, Y + 100);
       ctx.font = `600 13px ${BODY}`; ctx.fillStyle = '#b9c4d8';
-      ctx.fillText(g.stateT > 2.5 ? (this.touchUI ? 'Tap to kick off extra time' : 'Next score wins · press SPACE') : 'Next score wins', this.w / 2, Y + 144);
+      ctx.fillText(TX(g.stateT > 2.5 ? (this.touchUI ? 'Tap to kick off extra time' : 'Next score wins · press SPACE') : 'Next score wins'), this.w / 2, Y + 144);
       ctx.restore();
     }
 
@@ -4656,7 +4658,7 @@
         cross: ['J/K', 'Cross-kick'], crossSet: ['L', 'Let go'], dive: ['L', 'Dive'], switch: ['SPACE', 'Switch'], jackal: ['E', 'Jackal'], counter: ['F', 'Counter-ruck'],
         quick: ['SPACE', 'Quick ball'], secure: ['F', 'Secure'], tap: ['SPACE', 'Quick tap'], touch: ['L', 'Kick to touch'], strike: ['SPACE', 'Strike'] };
       const PAD = { SPACE: 'A', E: 'B', F: 'Y', L: 'X', 'J/K': 'LB/RB', G: 'L3' };
-      const items = list.slice(0, 3).map((k) => { const v = KB[k] || [k, k]; return [pad ? PAD[v[0]] || 'L-STICK' : v[0], v[1]]; });
+      const items = list.slice(0, 3).map((k) => { const v = KB[k] || [k, k]; return [pad ? PAD[v[0]] || TX('L-STICK') : TX(v[0]), TX(v[1])]; });
       const p = this.project(h.x, h.y, 3.35 - (this.rigs[h.id].fall || 0) * 1.6);
       if (!p.ok) return;
       const ctx = this.ctx;
@@ -4692,7 +4694,7 @@
       ctx.fillStyle = kitOf(g, cv.team).main; slant(ctx, X - 24, Y - 44, 12, 92, 12); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = `400 24px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const kn = cv.kicker && cv.kicker.name ? String(cv.kicker.name).split(' ').slice(-1)[0].toUpperCase() : '';
-      ctx.fillText(cv.human ? 'CONVERSION — PRESS SPACE IN THE GREEN' : `${g.teams[cv.team].name} CONVERSION${kn ? ' · ' + kn : ''}`, this.w / 2, Y - 22);
+      ctx.fillText(TX(cv.human ? 'CONVERSION — PRESS SPACE IN THE GREEN' : `${g.teams[cv.team].name} CONVERSION${kn ? ' · ' + kn : ''}`), this.w / 2, Y - 22);
       ctx.fillStyle = '#2a3142'; rr(ctx, X, Y, W, 20, 10); ctx.fill();
       const zw = (cv.zone * W) / 2;
       const gr = ctx.createLinearGradient(X + W / 2 - zw, 0, X + W / 2 + zw, 0);

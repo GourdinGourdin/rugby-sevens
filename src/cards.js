@@ -135,7 +135,7 @@
     const league = icon ? (FR() ? 'LÉGENDE' : 'ICON') : t && t.league === 'top14' ? 'TOP 14' : t && t.league === 'intl' ? 'TEST RUGBY' : '';
     const back = `<div class="rc-face rc-back"><div class="rc-bezel"></div><div class="rc-plate"><div class="rc-tex"></div>
         <div class="rc-bk"><div class="rc-bk-top"><div class="rc-bk-ovr"><b>${c.ovr}</b><span>${esc(posAbbr(c.pos))}</span></div><div class="rc-bk-id"><div class="rc-bk-name">${esc(c.name)}</div>
-        <div class="rc-bk-sub">${flag(c.nat)}<span>${esc(c.nat || '')}</span>${!icon && t ? crest(t) : ''}<span>${esc(icon ? (c.era || '') : t ? t.short || '' : '')}</span></div></div></div>
+        <div class="rc-bk-sub">${flag(c.nat)}<span>${esc(c.nat || '')}</span>${!icon && t && t.league !== 'intl' ? crest(t) : ''}<span>${esc(icon ? (c.era || '') : t ? t.short || '' : '')}</span></div></div></div>
         <ul class="rc-bars">${STATS.map(([k, l], i) => `<li style="--i:${i};--v:${(c[k] || 0) / 100}"><span>${l}</span><i><u></u></i><b>${c[k] ?? '–'}</b></li>`).join('')}</ul>
         ${c.blurb ? `<p class="rc-bk-blurb">${esc(c.blurb)}</p>` : `<p class="rc-bk-blurb">${esc(c.team || '')}</p>`}
         <div class="rc-bk-tier">${TIER_LABEL[tr]} · ${c.ovr} ${FR() ? 'GÉN' : 'OVR'}${c.lv ? ` · ${FR() ? 'NIV' : 'LV'} ${c.lv}` : ''}</div></div></div></div>`;
@@ -146,7 +146,7 @@
           <div class="rc-art">${bust(c, t)}<img class="rc-photo" data-pid="${esc(c.id || '')}" alt="" decoding="async" draggable="false"></div>
           ${LINES}
           <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(posAbbr(c.pos))}</div>
-            <div class="rc-nat">${flag(c.nat)}</div>${icon ? '' : `<div class="rc-club">${t ? crest(t) : ''}</div>`}${lvl}</div>
+            <div class="rc-nat">${flag(c.nat)}</div>${icon || (t && t.league === 'intl') ? '' : `<div class="rc-club">${t ? crest(t) : ''}</div>`}${lvl}</div>
           <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>
           <div class="rc-stats"><div class="rc-col">${STATS.slice(0, 3).map(cell).join('')}</div><div class="rc-col">${STATS.slice(3).map(cell).join('')}</div></div>
           ${league ? `<div class="rc-lg">${league}</div>` : ''}

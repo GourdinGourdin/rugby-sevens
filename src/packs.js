@@ -264,7 +264,7 @@
     o.style.setProperty('--hint', hintOf(bestCard));
     o.innerHTML = `<div class="po-glow"></div><div class="po-rays"></div><div class="po-stage"></div><div class="po-flash"></div>
       <div class="po-top"><div class="po-count"></div><div class="po-btns"><button class="po-btn" data-act="skip">Skip</button><button class="po-btn" data-act="all">Open all</button></div></div>
-      <div class="po-foot"></div><div class="po-hint">Click the pack to open it</div>`;
+      <div class="po-foot"></div><div class="po-hint">Clique ou Espace pour ouvrir</div>`;
     document.body.appendChild(o);
     const $ = (s) => o.querySelector(s);
     const stage = $('.po-stage'), flash = $('.po-flash'), hint = $('.po-hint'), foot = $('.po-foot'), count = $('.po-count');
@@ -288,12 +288,17 @@
       // keys landing on a focused button inside the overlay (recap actions, skip) are the button's own:
       // let the native click run instead of hijacking it
       if (e.target && e.target.closest && e.target.closest('.po button')) return;
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
+      if (e.repeat) return;
       onClick({ target: o, stopPropagation() {} });
     };
+    // a button focused behind the overlay (the store's Open button) would click itself on Space keyup and buy again
+    const onKeyUp = (e) => { if ((e.code === 'Space' || e.code === 'Enter') && !(e.target && e.target.closest && e.target.closest('.po button'))) { e.preventDefault(); e.stopPropagation(); } };
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     o.addEventListener('click', onClick);
     addEventListener('keydown', onKey, true);
-    const close = () => { removeEventListener('keydown', onKey, true); o.classList.add('out'); setTimeout(() => o.remove(), 260); };
+    addEventListener('keyup', onKeyUp, true);
+    const close = () => { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); o.classList.add('out'); setTimeout(() => o.remove(), 260); };
 
     // phone fit for the recap (cards.css keeps the desktop grid): smaller cards, three to a row,
     // so all cards + actions sit in one 390x844 screen without scrolling

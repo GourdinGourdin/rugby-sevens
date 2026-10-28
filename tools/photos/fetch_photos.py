@@ -131,7 +131,7 @@ def main():
             if rep['coverage'] < 0.12:
                 print(f'-- {cid}: cut-out too small, skipped'); os.remove(os.path.join(OUT_DIR, cid + '.webp')); continue
             credits[cid] = dict(name=c['name'], **info, **rep)
-            json.dump(credits, open(credits_path, 'w'), ensure_ascii=False, indent=1)
+            json.dump(credits, open(credits_path, 'w'), ensure_ascii=False, separators=(',', ':'))
             print(f'ok {cid}: {info["license"]} · {info["author"][:40]}')
             time.sleep(1.0)
         except Exception as e:

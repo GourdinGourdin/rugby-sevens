@@ -1,18 +1,1 @@
-{
-  "name": "SEVENS — Rugby Sevens",
-  "short_name": "SEVENS",
-  "description": "A fast, realistic rugby sevens game: Top 14 clubs, the top 10 nations, legends, packs and a pint duel at the club bar.",
-  "lang": "en",
-  "start_url": "./index.html",
-  "scope": "./",
-  "display": "fullscreen",
-  "orientation": "any",
-  "background_color": "#05070c",
-  "theme_color": "#0A0D14",
-  "categories": ["games", "sports"],
-  "icons": [
-    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
-}
+{"name":"SEVENS — Rugby Sevens","short_name":"SEVENS","description":"A fast, realistic rugby sevens game: Top 14 clubs, the top 10 nations, legends, packs and a pint duel at the club bar.","lang":"en","start_url":"./index.html","scope":"./","display":"fullscreen","orientation":"any","background_color":"#05070c","theme_color":"#0A0D14","categories":["games","sports"],"icons":[{"src":"assets/icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"assets/icons/icon-512.png","sizes":"512x512","type":"image/png"},{"src":"assets/icons/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}

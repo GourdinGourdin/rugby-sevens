@@ -1,16 +1,16 @@
 # Match graphics: research, decisions, results
 
 Why the match looked "like a 2007 game", what TV sports and modern games do differently, and what was built in
-`src/render3d.js` (three.js r128, no build step). Before/after frames are in `docs/graphics/` (same seed, same moment,
+`src/render3d.js` (three.js r128, no build step). Result frames are in `docs/graphics/` (same seed, same moment,
 France v England, `tools/lab/match.html?t=6&a=17&b=18`).
 
-| | before | after |
-|---|---|---|
-| Day, broadcast camera | `before-day.jpg` | `after-day.jpg` |
-| Floodlit night | `before-night.jpg` | `after-night.jpg` |
-| Rain (intensity 0.9) | `before-rain.jpg` | `after-rain.jpg` |
-| Close-up (low touchline) | `before-closeup.jpg` | `after-closeup.jpg` |
-| Dusk, replay with depth of field | | `after-dusk.jpg`, `after-replay-dof.jpg` |
+| | after |
+|---|---|
+| Day, broadcast camera | `after-day.jpg` |
+| Floodlit night | `after-night.jpg` |
+| Rain (intensity 0.9) | `after-rain.jpg` |
+| Close-up (low touchline) | `after-closeup.jpg` |
+| Dusk, replay with depth of field | `after-dusk.jpg`, `after-replay-dof.jpg` |
 
 ## 1. Diagnosis
 

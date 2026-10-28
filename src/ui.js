@@ -317,7 +317,7 @@
   function hubHeroes() {
     if (!R.Portraits || !R.Portraits.hero) return;
     const ask = (sel, o) => { const img = document.querySelector(sel); if (img && !img.classList.contains('ready')) heroWant.set(sel, o); };
-    ask('[data-hero="play"]', { pose: 'Sprint_Loop', t: 0.18, yaw: -0.75, ball: true, name: 'Hero Sprint', nat: 'FIJ', pos: 'WG', style: 'short', w: 640, h: 820, num: 7 });
+    ask('[data-hero="play"]', { pose: 'Sprint_Loop', t: 0.18, yaw: -0.75, ball: true, name: 'Hero Sprint', nat: 'FIJ', pos: 'WG', style: 'short', w: 760, h: 980, num: 7, bg: false });
     const best = R.Save.owned().map((id) => R.cardById(id)).filter(Boolean).sort((a, b) => b.ovr - a.ovr)[0];
     const t = best && best.teamId && R.teamById(best.teamId);
     ask('[data-hero="club"]', { pose: 'Idle_Loop', t: 0.6, yaw: -0.25, name: best ? best.name : 'Club Captain', nat: best ? best.nat : 'FRA', pos: best ? best.pos : 'FL', w: 420, h: 640, zoom: 1.02,
@@ -337,7 +337,7 @@
         heroWant.delete(sel);
         img.onload = () => img.classList.add('ready');
         img.src = url;
-        img.closest('.tile').classList.add('has-hero');
+        const host = img.closest('.tile, .hs-art'); if (host) host.classList.add('has-hero');
         setTimeout(pump, 30);
       } else setTimeout(pump, 700);   // portraits not ready yet — keep the tile on the retry list
     };
@@ -353,8 +353,10 @@
       const pickR = (r) => pool.filter((c) => c.rarity === r).sort((a, b) => b.ovr - a.ovr)[0];
       const three = owned.length >= 3 ? [owned[1], owned[0], owned[2]] : [pickR('silver'), pickR('icon'), pickR('gold')];
       fan.innerHTML = three.filter(Boolean).map((c) => R.Cards.html(c, '', {})).join('');
-      fan.closest('.tile').classList.add('has-fan');
+      const fh = fan.closest('.tile, .hs-art'); if (fh) fh.classList.add('has-fan');
     }
+    const dt = document.querySelector('[data-hs-date]');
+    if (dt) dt.textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     const boot = $('boot');
     let finished = false;
     const finish = () => {
@@ -392,14 +394,17 @@
       ctx = c;
       R.UI.syncSettings = () => { for (const f of syncers) f(); };
       for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => { ctx.audio.init(); ctx.audio.play('menu'); hidePlayMenu(); show(current === 'teams' && pick.mode === 'cup' && b.dataset.go === 'hub' ? 'cup' : b.dataset.go); });
-      const playTile = $('playTile'), playMenu = $('playMenu');
-      const hidePlayMenu = () => { if (playMenu) { playMenu.classList.add('hidden'); playTile && playTile.setAttribute('aria-expanded', 'false'); } };
-      if (playTile) playTile.onclick = () => { ctx.audio.init(); ctx.audio.play('menu'); playMenu.classList.toggle('hidden'); playTile.setAttribute('aria-expanded', !playMenu.classList.contains('hidden')); };
-      // close on outside click and on Escape, like any proper dialog
-      if (playMenu) {
-        playMenu.addEventListener('click', hidePlayMenu);   // backdrop click or a choice: both close it
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !playMenu.classList.contains('hidden')) hidePlayMenu(); });
+      // hub team sheet: JOUER unfolds its game modes in place; hovering a row swaps the art on the right
+      const playTile = $('playTile'), playRow = playTile && playTile.closest('.hs-row'), hub = $('hub');
+      const hidePlayMenu = () => { if (playRow) { playRow.classList.remove('open'); playTile.setAttribute('aria-expanded', 'false'); } };
+      if (playTile) playTile.onclick = () => { ctx.audio.init(); ctx.audio.play('menu'); const o = !playRow.classList.contains('open'); playRow.classList.toggle('open', o); playTile.setAttribute('aria-expanded', o); hub.dataset.stage = 'play'; };
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && playRow && playRow.classList.contains('open') && current === 'hub') { e.stopImmediatePropagation(); hidePlayMenu(); } }, true);
+      for (const r of document.querySelectorAll('#hub [data-stage-to]')) {
+        const set = () => { hub.dataset.stage = r.dataset.stageTo; };
+        r.addEventListener('mouseenter', set); r.addEventListener('focusin', set);
       }
+      const sheet = hub.querySelector('.hs-sheet');
+      if (sheet) sheet.addEventListener('mouseleave', () => { hub.dataset.stage = 'play'; });
       $('teamGrid').addEventListener('click', (e) => { const t = e.target.closest('.team'); if (t) choose(t.dataset.id); });
       $('sideA').onclick = () => { pick.side = 'A'; updateSides(); };
       $('sideB').onclick = () => { pick.side = 'B'; updateSides(); };

@@ -42,6 +42,16 @@ Files here: `before-*.jpg` (commit 76b0a47) and `after-*.jpg` (this fix), same s
 
 Fixed: a glass still in hand when the next glass is served now settles back onto its table spot over 0.22 s instead of hanging in the air.
 
+## Pass 3 (2026-10-28, grip and drink contact)
+
+| # | Where | Bug | Status |
+|---|---|---|---|
+| 20 | drinking, every format | The hand was open beside the glass: the wrist sat 4 cm behind the glass axis but the knuckle line is 11.8 cm down the hand, so the fingers started past the front wall and curled round air. | **Fixed**: `_gripOff` puts the wrist 10.4 cm behind the axis (palm on the side wall just short of the knuckles), curl `_gripCurl` = 1/(r + 1.1 cm) wraps the front wall. The same offset drives the IK target and `_glassFromHand`. |
+| 21 | drinking | Head back and mouth open while the glass still hung 10–20 cm in front of the face (head and glass both followed `s.drink` linearly). | **Fixed**: one drink progress: the glass leads (gk = 1-(1-d)^2), the head and spine lag (hk = d^2), the glass tilt follows (tilt·d). The rim target is the new `lipAnchor` (lower lip), read after the spine/neck/head turns. After the IK, the miss between the wanted and the held rim is fed back into the wrist target (up to 3 re-solves). Anything left at the lip (arm at full stretch) is closed by turning the neck toward the rim (≤0.3 rad). Rim-to-lip at the peak ≤ 2 mm for demi, pinte, girafe and shots, both drinkers. |
+| 22 | drinking | The free hand hung open by the glass. | **Fixed**: on the hip while the other hand has the glass (gestures blend over it); the girafe's base is steadied by the free hand once it is off the table. |
+
+`tools/qa/pub.js` now skips the boot intro (it covered every capture).
+
 ## Remaining / out of scope
 
 - **Faces / skin read plastic** — owned by the athlete3d.js helper (not touched here).

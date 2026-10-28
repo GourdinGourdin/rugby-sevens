@@ -1676,7 +1676,7 @@
           const src = b.kickFrom || (b.kickType === 'drop' && b.drop ? { x: b.drop.kicker.x, team: b.drop.team } : null);
           if (src && src.team === b.lastTeam) {
             const kd = this.dir(src.team), own22 = this.ownLine(src.team) + kd * 22;
-            if ((src.x - own22) * kd > 0) { this.startRestart(1 - b.lastTeam, src.x, b.y < 0 ? 4 : 66, 'LINEOUT', { fromKick: true }); return; }
+            if ((src.x - own22) * kd > 0) { this.ev('directtouch', { team: src.team, x: src.x }); this.startRestart(1 - b.lastTeam, src.x, b.y < 0 ? 4 : 66, 'LINEOUT', { fromKick: true }); return; }
           }
         }
         this.startRestart(1 - b.lastTeam, b.x, b.y < 0 ? 4 : 66, 'LINEOUT', { fromKick: true });

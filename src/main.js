@@ -497,6 +497,7 @@
         if (renderer.celebrate && e.team === 0 && !game.autopilot) { const c = game.teamDefs[e.team].colors; renderer.celebrate(e.x, [c.primary, c.secondary || '#ffffff', '#ffffff']); }
       }
       if (e.type === 'chargedown' && !game.autopilot) { renderer.shake = 0.5; rumble(0.5, 160); }
+      if (e.type === 'directtouch' && !game.autopilot) renderer.banner(tr('DIRECT EN TOUCHE — touche au point du coup de pied', 'OUT ON THE FULL — lineout back where it was kicked'), '#E5484D');
       if (e.type === 'fifty22' && !game.autopilot) renderer.banner(e.team === 0 ? '50:22 — YOUR THROW!' : '50:22 — THEIR THROW', e.team === 0 ? game.teamDefs[0].colors.primary : '#E5484D');
       if (e.type === 'sidestep') renderer.burst(e.x, e.y, 5, '#d9f0c0');
       if (e.type === 'possession' && !game.autopilot) renderer.banner(e.team === 0 ? 'YOUR BALL — ATTACK!' : 'DEFEND!', e.team === 0 ? game.teamDefs[0].colors.primary : '#ff5a5f');

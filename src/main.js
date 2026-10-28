@@ -243,7 +243,7 @@
     // an exhibition match plays behind the menus
     const pool = R.ALL_TEAMS.length ? R.ALL_TEAMS : [null, null];
     const a = pool[Math.floor(Math.random() * pool.length)], b = pool.filter((t) => t !== a)[Math.floor(Math.random() * (pool.length - 1))];
-    game = new Game({ autopilot: true, halfLength: 9999, timeScale: 0.75, teams: a && b ? [a, awayKit(a, b)] : undefined });
+    game = new Game({ autopilot: true, weather: 'clear', halfLength: 9999, timeScale: 0.75, teams: a && b ? [a, awayKit(a, b)] : undefined });
     UI.show(screen);
   }
 

@@ -3243,7 +3243,7 @@
         this.clearWear();
         // each fixture gets its own light: day, dusk or floodlit night (stable for a pairing)
         const h = hashStr(`${g.teamDefs[0].id}|${g.teamDefs[1].id}`);
-        this.setTimeOfDay(this.menuMode ? 'dusk' : this.forceTod || ['day', 'dusk', 'night'][h % 3]);
+        this.setTimeOfDay(this.menuMode ? 'day' : this.forceTod || ['day', 'dusk', 'night'][h % 3]);
         this.snapWeather = true;
         if (this.walk && this.walk.game !== base) this.walkoutEnd();
         if (this.peopleWanted && !this.people) { this.peopleWanted = false; try { this.bakePeople(); } catch (e) { console.warn('pitch-side people failed', e); } }

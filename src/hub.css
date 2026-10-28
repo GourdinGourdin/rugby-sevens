@@ -103,7 +103,7 @@
 }
 
 /* ---------- 2026-10-28 owner pass: a bright match-day backdrop (real in-game daylight frame), no hero player ---------- */
-#hub { background: #0A0E1A url('../assets/site/match-day.jpg') center / cover no-repeat; }
+#hub { background: transparent; }
 #hub::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
   background: linear-gradient(90deg, rgba(10, 14, 26, .88) 0%, rgba(10, 14, 26, .7) 34%, rgba(10, 14, 26, .12) 62%, rgba(10, 14, 26, 0) 100%),
               linear-gradient(0deg, rgba(10, 14, 26, .75) 0%, rgba(10, 14, 26, 0) 28%); }

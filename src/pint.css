@@ -333,5 +333,6 @@
 #pubBody.pub-calm *, #pubBody.pub-calm .pub-pic { animation: none !important; transition: none !important; }
 .pd-art { isolation: isolate; }
 .pd-art::before { content: ''; position: absolute; inset: -30px; z-index: -1;
-  background: url('../assets/site/pint.jpg') 50% 32% / 260% auto no-repeat; filter: blur(9px) saturate(1.15) brightness(.8); }
+  background: url('../assets/site/pub-bar.jpg') 50% 40% / cover no-repeat; filter: brightness(.82); }
+.pd-art::before { inset: 0; }
 .pd-art .pub-pic { z-index: 0; }

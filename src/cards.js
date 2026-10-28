@@ -36,7 +36,10 @@
   const posAbbr = (p) => (FR() && POS_FR[p]) || p;
   const COUNTRY_EN = { FRA: 'France', ENG: 'England', IRL: 'Ireland', SCO: 'Scotland', WAL: 'Wales', RSA: 'South Africa', NZL: 'New Zealand', AUS: 'Australia', ARG: 'Argentina', JPN: 'Japan', FIJ: 'Fiji', ITA: 'Italy', GEO: 'Georgia', TGA: 'Tonga', SAM: 'Samoa', URU: 'Uruguay', MDA: 'Moldova', COD: 'DR Congo' };
   const POSITION_EN = { PR: 'Prop', HK: 'Hooker', LK: 'Lock', FL: 'Flanker', N8: 'Number 8', SH: 'Scrum-half', FH: 'Fly-half', CE: 'Centre', WG: 'Wing', FB: 'Full-back' };
+  // real national flags (assets/flags/<NAT>.svg, from flagcdn.com, public domain); drawn fallback for anything else
+  const REAL_FLAGS = new Set(['FRA', 'NZL', 'RSA', 'ARG', 'ENG', 'FIJ', 'AUS', 'SCO', 'IRL', 'JPN', 'ITA', 'GEO', 'WAL', 'TGA', 'SAM', 'URU', 'MDA', 'COD']);
   function flag(nat) {
+    if (REAL_FLAGS.has(nat)) return `<img class="flag" src="assets/flags/${nat}.svg" alt="${esc(nat)}" draggable="false" style="object-fit:cover">`;
     const body = FLAGS[nat] || `<rect width="60" height="40" fill="#556"/><text x="30" y="25" font-size="12" text-anchor="middle" fill="#fff" font-family="sans-serif" font-weight="700">${esc(nat || '?')}</text>`;
     return `<svg class="flag" viewBox="0 0 60 40" preserveAspectRatio="none">${body}</svg>`;
   }

@@ -1162,8 +1162,7 @@
           // base plate and a raked stanchion back to a ground anchor behind the dead-ball side
           const d = x < 60 ? -1 : 1;
           const bp = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.56, 0.1, 16), steel); bp.position.set(x, 0.05, y); bp.castShadow = true; grp.add(bp);
-          strut(grp, new THREE.Vector3(x, 4.6, y), new THREE.Vector3(x + d * 3.2, 0.02, y), 0.045);
-          const an = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.08, 12), steel); an.position.set(x + d * 3.2, 0.04, y); grp.add(an);
+          // (no raked stay: real goal posts stand on their own)
           // a small flag on the top of each upright
           const fg = new THREE.PlaneGeometry(0.5, 0.35, 4, 1).translate(0.27, 0, 0);
           const f = new THREE.Mesh(fg, flagMat);
@@ -1411,7 +1410,7 @@
       const shaftMat = () => new THREE.ShaderMaterial({
         uniforms: { uOp: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
         vertexShader: 'varying float vK; varying vec3 vN; varying vec3 vV; void main() { vK = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
-        fragmentShader: 'uniform float uOp; varying float vK; varying vec3 vN; varying vec3 vV; void main() { float f = abs(dot(vN, vV)) * inversesqrt(max(dot(vN, vN) * dot(vV, vV), 1e-8)); float k = clamp(vK, 0.0, 1.0); gl_FragColor = vec4(vec3(1.0, 0.97, 0.9) * (uOp * k * sqrt(k) * f * f), 1.0); }',
+        fragmentShader: 'uniform float uOp; varying float vK; varying vec3 vN; varying vec3 vV; void main() { float f = abs(dot(vN, vV)) * inversesqrt(max(dot(vN, vN) * dot(vV, vV), 1e-8)); float k = clamp(vK, 0.0, 1.0); float near = smoothstep(18.0, 55.0, length(vV)); gl_FragColor = vec4(vec3(1.0, 0.97, 0.9) * (uOp * k * sqrt(k) * f * f * near), 1.0); }' /* a low camera inside a cone saw its walls as huge slabs: fade the shaft out up close */,
       });
       const I = new THREE.Matrix4();
       for (const [x, z] of [[-26, -38], [146, -38], [-26, 108], [146, 108]]) {
@@ -1465,7 +1464,7 @@
       this.drawAds();
       const ledGeo = (len, u0) => { const g = new THREE.PlaneGeometry(len, 0.9); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + uv.getX(i) * len / 28.8); return g; };
       for (const [len, x, z, ry] of [[62, 26, -5.2, 0], [62, 94, -5.2, 0], [138, 60, 75.2, Math.PI], [80, -6, 35, Math.PI / 2], [80, 126, 35, -Math.PI / 2]]) {
-        const m = mat4(x, 0.5, z, ry, -0.18);
+        const m = mat4(x, 0.5, z, ry).multiply(mat4(0, 0, 0, 0, -0.18)); // yaw first, then lean back (the end boards used to roll along their length)
         M.add('led', ledGeo(len, x / 28.8), m);
         box('metal', len, 0.94, 0.36, m.clone().multiply(mat4(0, 0, -0.26)), '#14171d');
       }

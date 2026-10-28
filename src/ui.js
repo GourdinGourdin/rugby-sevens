@@ -368,9 +368,13 @@
     let finished = false;
     const finish = () => {
       if (finished) return; finished = true;
-      if (boot) boot.classList.add('done');
-      // welcome gift / daily reward once the hub is on screen
-      setTimeout(() => { if (R.Daily && current === 'hub' && !$('hub').classList.contains('hidden')) R.Daily.check(); }, 700);
+      const reveal = () => {
+        if (boot) boot.classList.add('done');
+        // welcome gift / daily reward once the hub is on screen
+        setTimeout(() => { if (R.Daily && current === 'hub' && !$('hub').classList.contains('hidden')) R.Daily.check(); }, 700);
+      };
+      // the boot intro always plays to the end (or until skipped); reveal once both it and loading are done
+      if (R.Intro && R.Intro.ready) R.Intro.ready(reveal); else reveal();
     };
     if (R.Athlete && R.Athlete.ready) {
       R.Athlete.ready().then(() => { requestAnimationFrame(() => { hubHeroes(); setTimeout(finish, 120); }); }, finish);

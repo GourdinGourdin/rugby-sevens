@@ -113,7 +113,7 @@
     { id: 'jeanmi', name: 'Jean-Mi', nick: 'Le Pilier', role: 'Pilier, capitaine, légende du comptoir', stars: 5, reward: 60, boss: true,
       bio: 'Vingt saisons en première ligne, invaincu au comptoir depuis 2009. Il t\'attend, la moustache pleine de mousse.',
       style: 'Rapide, précis, départs canon', format: ['pinte', 'shots', 'girafe'],
-      bot: { tempo: 6.75, jitter: 0.09, breathAt: 0.12, refill: 0.88, careless: 0.04, react: 0.08, start: 0.12, startSd: 0.04, inspire: 0.92, bubbleRead: 0.92, shotSigma: 0.036, form: 0.04 },
+      bot: { tempo: 6.65, jitter: 0.13, breathAt: 0.12, refill: 0.88, careless: 0.1, react: 0.11, start: 0.16, startSd: 0.05, inspire: 0.78, bubbleRead: 0.85, shotSigma: 0.05, form: 0.05 },
       trait: { gulp: 1.02 }, traitName: 'Gosier en pente',
       look: { skin: '#d9a07e', hair: '#8a4f2c', style: 'bald', beard: 'full', heavy: 1, height: 0.98, iris: '#5b3a20', face: 0.9, nose: 0.8 },
       kit: { main: '#E5484D', hoop: '#0A0E1A', trim: '#F4EFE6', pattern: 'hoops' }, num: 3,

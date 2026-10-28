@@ -1961,7 +1961,7 @@
         // hand flat on the chest (choking, coughing)
         blend(at(chestP, -sg * 0.0, 0.1, 0.16), handPose(rootQ, 0, -0.1, -1, -sg * 0.7, 0.7, 0, P), 5, s.chest);
         // facepalm: palm over the eyes, fingers up into the hair
-        blend(at(headP, sg * 0.03, -0.02, 0.15), handPose(rootQ, sg * 0.2, 0, -1, -sg * 0.25, 1, 0, P), 9, s.face);
+        blend(at(headP, sg * 0.02, -0.03, 0.27), handPose(rootQ, sg * 0.15, 0, -1, -sg * 0.2, 1, 0.2, P), 7, s.face);
         // "come on then": an open hand, palm up, held out low beside him (never into the lens)
         blend(at(chestP, sg * 0.26, -0.12, 0.34), handPose(rootQ, 0, 1, 0.15, sg * 0.25, 0, 1, P), 6, s.point);
         // wiping the barrel top: flat hand in a slow oval near his own glass

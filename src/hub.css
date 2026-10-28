@@ -112,3 +112,26 @@
 /* owner pass: no filler copy on the hub — titles only */
 #hub .sv-tag, #hub .hs-txt small, #hub .hs-txt em, #hub .hs-modes button > span, #hub .hs-sheet-head span:last-child,
 #hub .hs-bench-l, #hub .hs-foot { display: none !important; }
+
+/* ---------- owner pass 3: no coloured edge strokes, centred box copy, readable language switch ---------- */
+#hub .hs-modes button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 58px; padding: 0 16px; text-align: center;
+  border: 0 !important; border-radius: 10px; background: rgba(5, 7, 13, .62); backdrop-filter: blur(8px); box-shadow: none; }
+#hub .hs-modes button::before { display: none; }
+#hub .hs-modes button i { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: rgba(244, 239, 230, .1); color: var(--hs-ivory); font-size: 20px; line-height: 1; padding-top: 2px; }
+#hub .hs-modes button b { line-height: 1; }
+#hub .hs-modes button:hover, #hub .hs-modes button:focus-visible { transform: none; background: var(--hs-ivory); color: var(--hs-navy); }
+#hub .hs-modes button:hover i, #hub .hs-modes button:focus-visible i { background: var(--hs-navy); color: var(--hs-ivory); }
+#hub .hs-modes button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+#hub .hs-bench button { justify-content: center; border: 0; border-radius: 10px; background: rgba(5, 7, 13, .62); backdrop-filter: blur(8px); }
+#hub .hs-bench button:hover { background: var(--hs-ivory); color: var(--hs-navy); }
+#hub .hs-bench button i { border-radius: 6px; }
+
+#hub .hub-obj { border: 0 !important; border-radius: 12px; background: rgba(5, 7, 13, .66); }
+#hub .hub-obj .ob { display: flex; flex-direction: column; justify-content: center; text-align: center; border: 0; border-radius: 10px; background: rgba(244, 239, 230, .05); }
+#hub .hub-obj .ob * { text-align: center; justify-content: center; }
+
+#hub .hs-top .lang-sw { height: 40px; padding: 3px; border: 0; border-radius: 999px; background: rgba(5, 7, 13, .62); backdrop-filter: blur(8px); }
+#hub .hs-top .lang-sw button { min-width: 40px; border-radius: 999px; color: var(--hs-ivory); opacity: .7; background: transparent; font: 800 12px/1 Inter, sans-serif; letter-spacing: .1em; }
+#hub .hs-top .lang-sw button:hover { opacity: 1; color: var(--hs-ivory); }
+#hub .hs-top .lang-sw button.on { opacity: 1; background: var(--hs-ivory); color: var(--hs-navy); }

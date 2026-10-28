@@ -40,7 +40,7 @@ Files here: `before-*.jpg` (commit 76b0a47) and `after-*.jpg` (this fix), same s
 | 18 | decor | Neon pink/blue clashed with the gold HUD behind the scoreboard. | **Fixed**: gold neon with crimson underline, opaque navy scoreboard plate. |
 | 19 | decor | Taps were thin brass sticks, flat brick and wood. | **Fixed**: flanged font, frosted T-bar, lathe handles with enamel badges, curved spouts, grilled drip trays; chipped, mottled brick with recessed joints and soot; pores and plank sheen on wood. |
 
-Still open: after the cul sec the freed hand can show open fingers for a few frames while the glass goes back to the table (`after strip-4`).
+Fixed: a glass still in hand when the next glass is served now settles back onto its table spot over 0.22 s instead of hanging in the air.
 
 ## Remaining / out of scope
 

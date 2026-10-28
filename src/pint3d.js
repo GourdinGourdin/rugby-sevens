@@ -1892,8 +1892,17 @@
       }
       // ---- the glass
       if (glass !== this.held) {
-        // a new glass (next round, next shot): the old one is left where the game puts it, the hand reaches for this one
+        // a new glass (next round, next shot): an old glass still in the hand is set back on its spot, the hand reaches for this one
+        if (this.held && this.attached && this.heldRest) this.drop = { g: this.held.g, rest: this.heldRest.clone(), q: this.root.getWorldQuaternion(new THREE.Quaternion()), t: 0 };
         this.held = glass; this.attached = false;
+      }
+      if (glass) (this.heldRest || (this.heldRest = new THREE.Vector3())).copy(restP);
+      if (this.drop) {
+        const d = this.drop; d.t = Math.min(1, d.t + dt / 0.22);
+        const k = d.t * d.t * (3 - 2 * d.t);
+        d.g.position.lerp(d.rest, k); d.g.quaternion.slerp(d.q.setFromEuler(this._e.set(0, this.root.rotation.y, 0)), k);
+        d.g.updateMatrixWorld(true);
+        if (d.t >= 1) this.drop = null;
       }
       const wantHold = !!glass && s.grip > 0.5 && (s.hold > 0.02 || s.drink > 0.02);
       const yawQ = tmp.q1.setFromEuler(this._e.set(0, this.root.rotation.y, 0));

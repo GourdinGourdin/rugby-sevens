@@ -47,7 +47,7 @@
   // ---------- club crest: a shield in the club colours ----------
   // real club emblems (assets/crests/<id>.svg|png, from Wikipedia); the drawn shield is the fallback
   const REAL_CRESTS = { toulouse: 'svg', bordeaux: 'svg', larochelle: 'svg', lyon: 'png', toulon: 'png', racing: 'svg', stadefrancais: 'png',
-    montpellier: 'svg', clermont: 'svg', castres: 'png', bayonne: 'svg', perpignan: 'png', vannes: 'svg' };
+    montpellier: 'svg', clermont: 'svg', castres: 'png', bayonne: 'svg', perpignan: 'png', vannes: 'svg', pau: 'png' };
   function crest(team) {
     if (!team) return '';
     if (REAL_CRESTS[team.id]) return `<img class="crest crest-real" src="assets/crests/${team.id}.${REAL_CRESTS[team.id]}" alt="${esc(team.short || '')}" draggable="false" style="object-fit:contain">`;

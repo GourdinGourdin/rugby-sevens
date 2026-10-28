@@ -336,3 +336,8 @@
   background: url('../assets/site/pub-bar.jpg') 50% 40% / cover no-repeat; filter: brightness(.82); }
 .pd-art::before { inset: 0; }
 .pd-art .pub-pic { z-index: 0; }
+/* duo: one shared back-bar behind both drinkers */
+.pub-duo-vs { isolation: isolate; overflow: hidden; }
+.pub-duo-vs::before { content: ''; position: absolute; inset: 0; z-index: -1; background: url('../assets/site/pub-bar.jpg') 50% 40% / cover no-repeat; filter: brightness(.82); }
+.pub-duo-p .pd-art::before { display: none; }
+.pub-duo-p .pd-art { overflow: visible; }

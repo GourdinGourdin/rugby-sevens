@@ -259,3 +259,72 @@
   .pq-hud .pq-reward { font-size: 26px; }
   .pq-hud .pq-foot { font-size: 11.5px; }
 }
+
+/* ==== 2026-10-28 redesign: one challenger above the fold, the ladder in a "Changer" overlay ==== */
+.pub-body { max-width: 1240px; gap: 14px; padding-bottom: 12px; }
+.pub-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.pub-bar-t { display: flex; align-items: center; gap: 22px; min-width: 0; }
+.pub-bar .pub-title { margin: 0; font-size: 34px; white-space: nowrap; }
+.pub-bar .pub-title span { display: inline; }
+.pub-bar .pub-prog { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 12px; font: 800 10px var(--body); letter-spacing: .2em; text-transform: uppercase; color: var(--pm); }
+.pub-bar .pub-track { margin: 0; width: 130px; gap: 4px; }
+.pub-bar .pub-track i { height: 6px; }
+.pub-bar .pub-prog b { font: 800 17px/1 var(--brand); color: var(--pv); letter-spacing: -.02em; }
+.pub-bar .pub-prog b small { font-size: 11px; color: var(--pm); }
+.pub-bar .pub-tabs { align-self: center; padding: 4px; gap: 4px; border-radius: 12px; }
+.pub-bar .pub-tabs button { padding: 8px 16px; border-radius: 9px; font-size: 12.5px; }
+
+.pub-screen .pub-detail { position: relative; display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); height: min(680px, calc(100vh - 170px)); min-height: 520px;
+  border-radius: 24px; border: 1px solid rgba(232, 182, 76, .28);
+  background: radial-gradient(60% 80% at 22% 30%, color-mix(in srgb, var(--rc) 30%, transparent), transparent 70%), linear-gradient(120deg, #151d33, #0c1220 62%, #0A0E1A); }
+.pub-detail > .pd-art { position: relative; min-height: 0; height: 100%; }
+.pub-detail > .pd-art::after { background: linear-gradient(90deg, transparent 62%, #0d1322), linear-gradient(180deg, transparent 72%, rgba(10, 14, 26, .85)); }
+.pub-detail > .pd-art .pub-pic { width: 128%; top: -3%; }
+.pd-rank { position: absolute; left: 18px; bottom: 18px; z-index: 2; font: 800 11px var(--body); letter-spacing: .18em; text-transform: uppercase; color: var(--pg2); padding: 7px 11px; border-radius: 99px; background: rgba(10, 14, 26, .7); border: 1px solid rgba(232, 182, 76, .35); }
+.pub-detail > .pd-copy { padding: 30px 38px 30px 18px; display: flex; flex-direction: column; gap: 10px; min-height: 0; justify-content: center; }
+.pd-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pd-top .pub-kick { font-size: 14px; letter-spacing: 2px; }
+.pd-top .pub-kick i { font-style: normal; color: rgba(244, 239, 230, .18); }
+.pd-change { display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(232, 182, 76, .45); background: rgba(232, 182, 76, .08); border-radius: 12px; padding: 9px 14px; font: 800 12.5px var(--body) !important; letter-spacing: .12em; text-transform: uppercase; color: var(--pg2) !important; transition: .15s; }
+.pd-change:hover { background: rgba(232, 182, 76, .16); border-color: var(--pg); }
+.pub-detail .pd-name { font-size: clamp(44px, 4.6vw, 68px); margin-top: 4px; }
+.pub-detail .pd-nick { font-size: 17px; }
+.pub-detail .pd-quote { font-size: 15.5px; padding: 12px 16px; margin: 4px 0 6px; }
+.pub-detail .pd-lab { margin-top: 4px; }
+.pub-detail .pd-drink { padding: 10px 12px; }
+.pub-detail .pd-drink b { font-size: 15px; }
+.pub-detail .pd-foot { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--pl); flex-wrap: nowrap; }
+.pub-detail .pd-go { padding: 20px 46px; font-size: 22px !important; letter-spacing: .06em; border-radius: 16px; box-shadow: 0 16px 40px rgba(232, 182, 76, .3), inset 0 1px 0 rgba(255, 255, 255, .5); }
+.pd-rew span { font-size: 12px; }
+
+/* picker overlay */
+.pub-pick { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 32px; background: rgba(5, 7, 14, .72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: pubFade .2s; }
+.pub-pick-in { width: min(1180px, 100%); padding: 22px 24px 24px; border-radius: 24px; border: 1px solid rgba(232, 182, 76, .3);
+  background: linear-gradient(160deg, #151d33, #0A0E1A); box-shadow: 0 40px 120px rgba(0, 0, 0, .6); animation: pubIn .28s cubic-bezier(.2, .9, .3, 1.1); }
+.pub-pick-head { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.pub-pick-head > div:first-child { flex: 1; }
+.pub-pick-head h2 { margin: 4px 0 0; font: 900 28px/1 var(--brand); letter-spacing: -.02em; text-transform: uppercase; color: var(--pv); }
+.pub-lvl { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: rgba(10, 14, 26, .7); border: 1px solid var(--pl); }
+.pub-lvl button { border: 0; background: none; padding: 6px 12px; border-radius: 8px; font: 700 12px var(--body) !important; color: var(--pm) !important; }
+.pub-lvl button.on { background: linear-gradient(180deg, var(--pg2), var(--pg)); color: var(--pn) !important; }
+.pub-x { width: 38px; height: 38px; border-radius: 11px; border: 1px solid var(--pl2); background: rgba(244, 239, 230, .05); font-size: 16px; }
+.pub-x:hover { border-color: var(--pg); }
+.pub-pick .pub-ladder { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.pub-pick .pub-ladder::before { display: none; }
+.pub-pick .pub-reg.boss .pr-art { aspect-ratio: 3 / 3.3; flex: none; }
+.pub-pick .pr-name { font-size: 15px; }
+@keyframes pubFade { from { opacity: 0; } }
+
+.pub-screen .pub-duo { height: min(680px, calc(100vh - 170px)); min-height: 520px; }
+.pub-duo-vs .pd-art { height: 100%; }
+.pub-fmt { flex-direction: row; align-items: center; gap: 10px; }
+.pub-fmt .pf-glasses { margin: 0; }
+.pub-duo-play { justify-content: center; padding: 28px; gap: 14px; }
+.pub-duo-play .pd-go { padding: 18px 40px; font-size: 20px !important; }
+
+/* in-game top scoreboard: an opaque navy plate with a gold rule, so the gold neon behind it reads as decor, not clutter */
+.pq-hud .pq-center { background: linear-gradient(180deg, rgba(17, 26, 46, .96), rgba(10, 14, 26, .94)); border: 1px solid rgba(232, 182, 76, .35);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(245, 213, 138, .22); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.pq-hud .pq-center::after { content: ''; display: block; height: 2px; margin: 6px auto -4px; width: 60%; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.pq-hud .pq-score b.s0 { color: #9DB6FF; } .pq-hud .pq-score b.s1 { color: #FF9EA1; }
+.pq-hud .pq-plate { border-color: rgba(232, 182, 76, .18); }

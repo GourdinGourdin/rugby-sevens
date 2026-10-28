@@ -1,5 +1,5 @@
-// "3ème mi-temps" menu screen (#pint): the ladder of bar regulars with 3D portraits, the selected challenger
-// (bio, drinks, level, reward), the two-player duel and a short how-to. DOM only; the game itself is
+// "3ème mi-temps" menu screen (#pint): the selected challenger (3D portrait, quote, drinks, reward, DÉFIER),
+// a "Changer" overlay with the ladder of regulars and the difficulty toggle, and the two-player duel. DOM only; the game itself is
 // src/pint3d.js, started through main.js startPint(mode, level, { opponent, format }).
 (function (root) {
   'use strict';
@@ -78,52 +78,51 @@
   }
 
   // ---------------------------------------------------------------- screen
+  // One screen, no scroll at 1440x900: compact header (title, progress, 1P/2P switch), the selected challenger
+  // (big portrait, name, nickname, quote, the round's glasses, reward, DÉFIER) and a "Changer" picker overlay
+  // that holds the ladder of regulars and the small difficulty toggle (default Normal).
+  let picker = false;
   function render() {
     loadPrefs();
     const pr = prog();
     if (st.sel < 0 || !P.isUnlocked(pr, st.sel)) st.sel = P.currentIdx(pr);
     const body = $('pubBody');
     if (!body) return;
-    const nBeaten = P.REGULARS.filter((r) => P.isBeaten(pr, r.id)).length, nAch = Object.keys(pr.ach).length;
+    const nBeaten = P.REGULARS.filter((r) => P.isBeaten(pr, r.id)).length;
     body.innerHTML = `${DEFS}
-      <div class="pub-hero">
-        <div class="pub-hero-copy">
-          <div class="pub-kick">Le comptoir du club · après le coup de sifflet</div>
-          <h1 class="pub-title">3ème <span>mi-temps</span></h1>
-          <p class="pub-lede">Bats les six habitués du comptoir, puis Jean-Mi, invaincu depuis 2009.</p>
-        </div>
-        <div class="pub-hero-side">
-          <div class="pub-prog"><div class="pub-prog-top"><span>Le comptoir</span><b>${nBeaten}<small>/${P.REGULARS.length}</small></b></div>
-            <div class="pub-track">${P.REGULARS.map((r) => `<i class="${P.isBeaten(pr, r.id) ? 'on' : ''}"></i>`).join('')}</div></div>
-          <div class="pub-stats"><div><b>${pr.wins}</b><small>Victoires</small></div><div><b>${pr.duels}</b><small>Duels</small></div><div><b>${nAch}<small>/${P.ACHIEVEMENTS.length}</small></b><small>Succès</small></div></div>
+      <div class="pub-bar">
+        <div class="pub-bar-t">
+          <div class="pub-prog"><span>Le comptoir</span><div class="pub-track">${P.REGULARS.map((r) => `<i class="${P.isBeaten(pr, r.id) ? 'on' : ''}"></i>`).join('')}</div><b>${nBeaten}<small>/${P.REGULARS.length}</small></b></div></div>
+        <div class="pub-tabs" role="tablist">
+          <button class="${st.mode === 'ladder' ? 'on' : ''}" data-pub-mode="ladder" role="tab">1 joueur</button>
+          <button class="${st.mode === 'duo' ? 'on' : ''}" data-pub-mode="duo" role="tab">2 joueurs</button>
         </div>
       </div>
-      <div class="pub-tabs" role="tablist">
-        <button class="${st.mode === 'ladder' ? 'on' : ''}" data-pub-mode="ladder" role="tab"><span>1 joueur</span>Les habitués</button>
-        <button class="${st.mode === 'duo' ? 'on' : ''}" data-pub-mode="duo" role="tab"><span>2 joueurs</span>Duel au comptoir</button>
-      </div>
-      ${st.mode === 'duo' ? duoHTML() : ladderHTML(pr)}
-      ${howtoHTML()}
-      ${achHTML(pr)}`;
+      ${st.mode === 'duo' ? duoHTML() : detailHTML(pr)}
+      ${picker && st.mode === 'ladder' ? pickerHTML(pr) : ''}`;
     pump();
   }
 
-  function ladderHTML(pr) {
+  function pickerHTML(pr) {
     const cur = P.currentIdx(pr);
     const cards = P.REGULARS.map((r, i) => {
-      const un = P.isUnlocked(pr, i), b = pr.beaten[r.id] || {}, beat = P.isBeaten(pr, r.id);
+      const un = P.isUnlocked(pr, i), beat = P.isBeaten(pr, r.id);
       const cls = ['pub-reg', r.boss ? 'boss' : '', i === st.sel ? 'sel' : '', un ? '' : 'locked', beat ? 'beaten' : '', i === cur && !beat ? 'cur' : ''].join(' ');
       return `<button class="${cls}" data-pub-reg="${i}" style="--rc:${r.kit.main};--rh:${r.kit.hoop}" ${un ? '' : 'aria-disabled="true"'} aria-label="${esc(r.name)}">
         <span class="pr-art">${portrait(r.id, Object.assign({ yaw: i % 2 ? -0.42 : 0.12, t: 0.2 + i * 0.37 }, r))}<span class="pr-fade"></span>
           ${un ? '' : `<span class="pr-lock"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="4.5" y="10" width="15" height="11" rx="2.5" fill="currentColor"/></svg></span>`}
           ${beat ? `<span class="pr-stamp">Battu</span>` : i === cur ? `<span class="pr-next">${r.boss ? 'Le boss' : 'À défier'}</span>` : ''}
           <span class="pr-rank">${r.boss ? '★' : i + 1}</span></span>
-        <span class="pr-info"><span class="pr-name">${esc(r.name)}</span><span class="pr-nick">${esc(r.nick)}</span>
-          <span class="pr-meta"><span class="pr-stars">${'★'.repeat(r.stars)}<i>${'★'.repeat(5 - r.stars)}</i></span>
-          ${beat ? `<span class="pr-lv">${LEVELS.map((l) => `<i class="${b[l] ? 'on' : ''}" title="${P.LEVEL_FR[l]}"></i>`).join('')}</span>` : ''}</span></span>
+        <span class="pr-info"><span class="pr-name">${esc(r.name)}</span><span class="pr-nick">${esc(r.nick)}</span></span>
       </button>`;
     }).join('');
-    return `<div class="pub-ladder" role="list">${cards}</div>${detailHTML(pr)}`;
+    return `<div class="pub-pick" data-pub-close>
+      <div class="pub-pick-in" role="dialog" aria-label="Choisir un adversaire">
+        <div class="pub-pick-head"><div><div class="pub-kick">Les habitués du comptoir</div><h2>Choisis ton adversaire</h2></div>
+          <div class="pub-lvl" title="Niveau">${LEVELS.map((l) => `<button class="${st.level === l ? 'on' : ''}" data-pub-level="${l}">${P.LEVEL_FR[l]}</button>`).join('')}</div>
+          <button class="pub-x" data-pub-close aria-label="Fermer">✕</button></div>
+        <div class="pub-ladder" role="list">${cards}</div>
+      </div></div>`;
   }
 
   function detailHTML(pr) {
@@ -131,69 +130,43 @@
     const fmt = st.format && P.FORMATS[st.format] && beat ? P.FORMATS[st.format] : null;
     const drinks = fmt ? fmt.drinks : r.format;
     const rew = P.rewardFor(r, st.level, !beat);
-    const best = drinks.filter((d, k) => drinks.indexOf(d) === k && pr.best[d] != null).map((d) => `${P.DRINKS[d].name} ${pr.best[d].toFixed(2)} s`);
-    const formats = [['', 'Sa tournée', r.format]].concat(Object.keys(P.FORMATS).map((k) => [k, P.FORMATS[k].name, P.FORMATS[k].drinks]));
+    const formats = [['', 'Sa tournée']].concat(Object.keys(P.FORMATS).map((k) => [k, P.FORMATS[k].name]));
     return `<div class="pub-detail" style="--rc:${r.kit.main};--rh:${r.kit.hoop}">
-      <div class="pd-who">
-        <div class="pd-art">${portrait(r.id + ':big', Object.assign({ yaw: -0.2, t: 1.1, smile: 0.5 }, r))}</div>
-        <div class="pd-copy">
-          <div class="pub-kick">${r.boss ? 'Le boss du comptoir' : 'Habitué n°' + (i + 1)} · ${'★'.repeat(r.stars)}</div>
-          <h2 class="pd-name">${esc(r.name)}</h2>
-          <div class="pd-nick">${esc(r.nick)}</div>
-          <blockquote class="pd-quote">« ${esc(r.taunt)} »</blockquote>
-          <div class="pd-tags"><span>${esc(r.style)}</span>${r.traitName ? `<span class="gold">${esc(r.traitName)}</span>` : ''}</div>
-        </div>
-      </div>
-      <div class="pd-play">
+      <div class="pd-art">${portrait(r.id + ':big', Object.assign({ yaw: -0.2, t: 1.1, smile: 0.5 }, r))}
+        <span class="pd-rank">${r.boss ? '★ Le boss' : 'Habitué n°' + (i + 1)}</span></div>
+      <div class="pd-copy">
+        <div class="pd-top"><div class="pub-kick">${'★'.repeat(r.stars)}<i>${'★'.repeat(5 - r.stars)}</i>${st.level !== 'normal' ? ` · ${P.LEVEL_FR[st.level]}` : ''}</div>
+          <button class="pd-change" data-pub-pick>Changer <kbd>C</kbd></button></div>
+        <h2 class="pd-name">${esc(r.name)}</h2>
+        <div class="pd-nick">${esc(r.nick)}</div>
+        <blockquote class="pd-quote">« ${esc(r.taunt)} »</blockquote>
         <div class="pd-lab">La tournée <small>au meilleur des 3 verres</small></div>
         <div class="pd-drinks">${drinks.map((d, k) => `<div class="pd-drink ${P.DRINKS[d].kind}">${glass(d, 34)}<div><small>${k === 2 ? 'La belle' : 'Verre ' + (k + 1)}</small><b>${esc(P.DRINKS[d].name)}</b><span>${esc(P.DRINKS[d].vol)}</span></div></div>`).join('')}</div>
-        ${beat ? `<div class="pd-lab">À la carte <small>tu l'as battu : choisis les verres</small></div>
-          <div class="pd-formats">${formats.map(([k, n]) => `<button class="${(st.format || '') === k ? 'on' : ''}" data-pub-fmt="${k}">${esc(n)}</button>`).join('')}</div>`
-          : `<div class="pd-note">Bats-le une fois pour choisir les verres à la carte.</div>`}
-        <div class="pd-lab">Niveau</div>
-        <div class="pd-levels">${LEVELS.map((l) => `<button class="${st.level === l ? 'on' : ''}" data-pub-level="${l}"><b>${P.LEVEL_FR[l]}</b><small>×${P.LEVEL_REWARD[l].toString().replace('.', ',')}</small></button>`).join('')}</div>
+        ${beat ? `<div class="pd-formats">${formats.map(([k, n]) => `<button class="${(st.format || '') === k ? 'on' : ''}" data-pub-fmt="${k}">${esc(n)}</button>`).join('')}</div>` : ''}
         <div class="pd-foot">
-          <div class="pd-rew"><i class="coin"></i><b>+${rew}</b><span>${beat ? 'crédits par victoire' : '1re victoire ×2'}<br><em>défaite : +${P.LOSS_REWARD}</em></span></div>
-          <button class="pd-go" data-pub-go>Défier ${esc(r.name.split(' ')[0])}<kbd>Entrée</kbd></button>
+          <div class="pd-rew"><i class="coin"></i><b>+${rew}</b><span>${beat ? 'par victoire' : '1re victoire ×2'}</span></div>
+          <button class="pd-go" data-pub-go>Défier<kbd>Entrée</kbd></button>
         </div>
-        ${best.length ? `<div class="pd-best">Records perso : ${best.map(esc).join(' · ')}</div>` : ''}
       </div>
     </div>`;
   }
 
   function duoHTML() {
-    const touch = !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
     const players = DUO.map((d, i) => `<div class="pub-duo-p p${i}" style="--rc:${d.kit.main};--rh:${d.kit.hoop}">
         <div class="pd-art">${portrait('duo' + i, Object.assign({ yaw: i ? -0.45 : 0.45, t: 0.8 + i }, d))}</div>
-        <div class="pdp-copy"><small>J${i + 1}</small><b>${esc(d.name)}</b><kbd>${touch ? esc(d.touch) : esc(d.key)}</kbd></div></div>`);
+        <div class="pdp-copy"><small>J${i + 1}</small><b>${esc(d.name)}</b><kbd>${esc(d.key)}</kbd></div></div>`);
     const formats = Object.keys(P.FORMATS).map((k) => { const f = P.FORMATS[k];
-      return `<button class="pub-fmt ${st.duoFormat === k ? 'on' : ''}" data-pub-duo="${k}"><span class="pf-glasses">${f.drinks.map((d) => glass(d, 26)).join('')}</span>
-        <b>${esc(f.name)}</b><small>${esc(f.desc)}</small></button>`; }).join('');
+      return `<button class="pub-fmt ${st.duoFormat === k ? 'on' : ''}" data-pub-duo="${k}"><span class="pf-glasses">${f.drinks.map((d) => glass(d, 22)).join('')}</span>
+        <b>${esc(f.name)}</b></button>`; }).join('');
     return `<div class="pub-duo">
       <div class="pub-duo-vs">${players[0]}<div class="pub-vs">VS</div>${players[1]}</div>
       <div class="pub-duo-play">
-        <div class="pd-lab">Choisis la tournée <small>au meilleur des 3 verres</small></div>
+        <div class="pd-lab">La tournée <small>au meilleur des 3 verres</small></div>
         <div class="pub-fmts">${formats}</div>
         <div class="pd-foot"><div class="pd-note">J1 <kbd>Espace</kbd> · J2 <kbd>Entrée</kbd></div>
           <button class="pd-go" data-pub-go>Trinquer<kbd>Entrée</kbd></button></div>
       </div>
     </div>`;
-  }
-
-  function howtoHTML() {
-    const steps = [
-      ['tap', 'Bois en rythme', 'Tape <kbd>Espace</kbd> vers 7 fois/s : l\'aiguille dans la zone dorée, c\'est PARFAIT.'],
-      ['combo', 'Enchaîne', '10, 20, 30 gorgées en rythme : tu bois jusqu\'à 12 % plus vite.'],
-      ['breath', 'Respire', 'Lâche un instant, reprends dans la zone dorée : grande inspiration.'],
-      ['cul', 'Cul sec !', 'Dans les 20 derniers %, chaque gorgée en rythme compte double.'],
-    ];
-    return `<div class="pub-howto"><div class="pub-sec">Comment on boit ici</div><div class="ph-grid">${steps.map(([k, t, d], i) =>
-      `<div class="ph-step"><i class="ph-ico ${k}">${i + 1}</i><div><b>${t}</b><p>${d}</p></div></div>`).join('')}</div></div>`;
-  }
-
-  function achHTML(pr) {
-    return `<div class="pub-ach"><div class="pub-sec">Succès du comptoir <small>${Object.keys(pr.ach).length}/${P.ACHIEVEMENTS.length}</small></div>
-      <div class="pa-grid">${P.ACHIEVEMENTS.map((a) => `<div class="pa ${pr.ach[a.id] ? 'on' : ''}"><i></i><div><b>${esc(a.name)}</b><span>${esc(a.desc)}</span></div><em>+${a.reward}</em></div>`).join('')}</div></div>`;
   }
 
   // ---------------------------------------------------------------- actions
@@ -214,13 +187,13 @@
       return;
     }
     if (i !== st.sel) st.format = '';
-    st.sel = i; render();
-    const el = document.querySelector(`[data-pub-reg="${i}"]`);
-    if (el && el.scrollIntoView && root.innerWidth < 700) try { el.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* ignore */ }
+    st.sel = i; picker = false; render();
   }
   function onClick(e) {
-    const t = e.target.closest('[data-pub-reg],[data-pub-mode],[data-pub-level],[data-pub-fmt],[data-pub-duo],[data-pub-go]');
+    const t = e.target.closest('[data-pub-reg],[data-pub-mode],[data-pub-level],[data-pub-fmt],[data-pub-duo],[data-pub-go],[data-pub-pick],[data-pub-close]');
     if (!t) return;
+    if (t.hasAttribute('data-pub-close')) { if (t === e.target || t.classList.contains('pub-x')) { picker = false; render(); } return; }
+    if (t.hasAttribute('data-pub-pick')) { picker = true; render(); return; }
     if (t.dataset.pubReg != null) select(+t.dataset.pubReg);
     else if (t.dataset.pubMode) { st.mode = t.dataset.pubMode; savePrefs(); render(); }
     else if (t.dataset.pubLevel) { st.level = t.dataset.pubLevel; savePrefs(); render(); }
@@ -232,6 +205,8 @@
     const scr = $('pint');
     if (!scr || scr.classList.contains('hidden') || !$('pintStage').classList.contains('hidden') || e.repeat) return;
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (picker && e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); picker = false; render(); return; }
+    if (st.mode === 'ladder' && !picker && e.code === 'KeyC') { e.preventDefault(); picker = true; render(); return; }
     if (st.mode === 'ladder' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { e.preventDefault(); select(st.sel + (e.code === 'ArrowLeft' ? -1 : 1)); }
     else if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (e.target && e.target.closest && e.target.closest('button') && !e.target.closest('[data-pub-go]')) return; e.preventDefault(); go(); }
   }
@@ -242,7 +217,7 @@
       $('pubBody').addEventListener('click', onClick);
       addEventListener('keydown', onKey);
     },
-    render() { st.sel = -1; st.format = ''; render(); },
+    render() { st.sel = -1; st.format = ''; picker = false; render(); },
   });
   R.PintUI = { render, state: st };
 })(globalThis);

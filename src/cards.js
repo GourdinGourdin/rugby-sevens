@@ -45,8 +45,12 @@
   }
 
   // ---------- club crest: a shield in the club colours ----------
+  // real club emblems (assets/crests/<id>.svg|png, from Wikipedia); the drawn shield is the fallback
+  const REAL_CRESTS = { toulouse: 'svg', bordeaux: 'svg', larochelle: 'svg', lyon: 'png', toulon: 'png', racing: 'svg', stadefrancais: 'png',
+    montpellier: 'svg', clermont: 'svg', castres: 'png', bayonne: 'svg', perpignan: 'png', vannes: 'svg' };
   function crest(team) {
     if (!team) return '';
+    if (REAL_CRESTS[team.id]) return `<img class="crest crest-real" src="assets/crests/${team.id}.${REAL_CRESTS[team.id]}" alt="${esc(team.short || '')}" draggable="false" style="object-fit:contain">`;
     const c = team.colors || {}, p = c.primary || '#444', s = c.secondary || '#fff';
     const txt = (team.short || '').slice(0, 3), tc = c.text || (p.toLowerCase() === s.toLowerCase() ? '#fff' : s);
     return `<svg class="crest" viewBox="0 0 40 46"><path d="M20 1L38 7V22C38 34 30 41 20 45C10 41 2 34 2 22V7Z" fill="${p}" stroke="${s}" stroke-width="2.4"/>
@@ -142,7 +146,7 @@
           <div class="rc-art">${bust(c, t)}<img class="rc-photo" data-pid="${esc(c.id || '')}" alt="" decoding="async" draggable="false"></div>
           ${LINES}
           <div class="rc-left"><div class="rc-ovr">${c.ovr}</div><div class="rc-pos">${esc(posAbbr(c.pos))}</div>
-            <div class="rc-nat">${flag(c.nat)}</div><div class="rc-club">${icon ? ICON_BADGE : t ? crest(t) : ''}</div>${lvl}</div>
+            <div class="rc-nat">${flag(c.nat)}</div>${icon ? '' : `<div class="rc-club">${t ? crest(t) : ''}</div>`}${lvl}</div>
           <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>
           <div class="rc-stats"><div class="rc-col">${STATS.slice(0, 3).map(cell).join('')}</div><div class="rc-col">${STATS.slice(3).map(cell).join('')}</div></div>
           ${league ? `<div class="rc-lg">${league}</div>` : ''}

@@ -376,7 +376,7 @@
         // the athlete's mask texture decodes lazily: build the render in the background while the walkout
         // banners play, so the hero is there at the reveal even on a cold session (never a blank walkout).
         let heroUrl = null, heroMounted = false, revealed = false;
-        const wantHero = it >= 2 && !reduced() && R.Portraits && R.Portraits.hero && (!R.Portraits.supported || R.Portraits.supported());
+        const wantHero = false && it >= 2 && !reduced() && R.Portraits && R.Portraits.hero && (!R.Portraits.supported || R.Portraits.supported());
         const heroP = (async () => {
           if (!wantHero) return null;
           try {
@@ -403,9 +403,9 @@
         const posts = it >= 2 ? '<div class="wo-posts"><i></i><i></i><b></b></div><div class="wo-tryline"></div>' : '';
         stage.innerHTML = `<div class="wo-layer wo-herolayer"></div><div class="wo-world">${lights}${posts}${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
           <div class="wo-layer"><div class="wo-wave wv-nat"><div class="wo-kicker">Nation</div><div class="wo-unfurl" style="--f1:${nc[0]};--f2:${nc[1]}"><div class="wo-sheen"></div>${R.Cards.flag(c.nat)}</div><div class="wo-big">${esc(nat)}</div></div></div>
-          <div class="wo-layer"><div class="wo-wave wv-club" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-kicker">${icon ? tr('Légende', 'Icon') : t && t.league === 'intl' ? tr('Sélection', 'National side') : 'Club'}</div>
+          <div class="wo-layer"><div class="wo-wave wv-club" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-kicker">${icon ? tr('Icône', 'Icon') : t && t.league === 'intl' ? tr('Sélection', 'National side') : 'Club'}</div>
             <div class="wo-engage">${tr('<span>Flexion</span><span>Liez</span><span>Jeu !</span>', '<span>Crouch</span><span>Bind</span><span>Set!</span>')}</div>
-            <div class="wo-crest">${icon ? `<div class="wo-era">${esc(c.era || 'ICON')}</div>` : t ? R.Cards.crest(t) : ''}</div><div class="wo-big">${esc(icon ? tr('Légende', 'Icon') : t ? t.name : c.team || '')}</div></div></div>
+            <div class="wo-crest">${icon ? `<div class="wo-era">${esc(c.era || 'ICON')}</div>` : t ? R.Cards.crest(t) : ''}</div><div class="wo-big">${esc(icon ? tr('Icône', 'Icon') : t ? t.name : c.team || '')}</div></div></div>
           <div class="wo-layer"><div class="wo-wave wv-pos"><div class="wo-kicker">${tr('Poste', 'Position')}</div>
             <div class="wo-shirt" style="--s1:${icon ? '#111A2E' : cols[0]};--s2:${icon ? '#E8B64C' : cols[1]}"><svg viewBox="0 0 200 210"><path d="M62 8 L138 8 L196 40 L178 92 L152 80 L152 204 L48 204 L48 80 L22 92 L4 40 Z" fill="var(--s1)" stroke="var(--s2)" stroke-width="6"/><path d="M80 8 Q100 22 120 8" fill="none" stroke="var(--s2)" stroke-width="6"/></svg><div class="wo-num">${num}</div></div>
             <div class="wo-big">${esc(R.Cards.POSITION[c.pos] || c.pos)}</div></div></div>

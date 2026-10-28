@@ -13,6 +13,11 @@
 
   const h0 = (str) => [...str].reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) >>> 0, 7);
   function photoOf(id) { return (R.PHOTOS && R.PHOTOS[id]) || null; }
+  // neutral "no photo" silhouette (FC-style head and shoulders) for cards without a real photo
+  const BLANK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><defs>'
+    + '<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9c4ba"/><stop offset="1" stop-color="#6f7686"/></linearGradient></defs>'
+    + '<g fill="url(#g)" opacity=".85"><ellipse cx="150" cy="170" rx="62" ry="76"/>'
+    + '<path d="M20 400 C24 320 64 286 112 270 Q150 292 188 270 C236 286 276 320 280 400Z"/><path d="M124 236 L176 236 L180 276 Q150 294 120 276Z"/></g></svg>');
   function supported() { return !failed && !!(THREE && R.Athlete && R.Athlete.available() && R.Kit); }
 
   // national colours for icons and players without a club, from the international squads
@@ -293,8 +298,7 @@
     const id = img.dataset.pid;
     const photo = photoOf(id);
     if (photo) { img.classList.add('is-real'); apply(img, photo); return; }
-    if (cache.has(id)) { apply(img, cache.get(id)); return; }
-    if (!supported()) return;
+    img.classList.add('is-blank'); apply(img, BLANK); return;
     if (!waiting.has(id)) { waiting.set(id, []); queue.push(id); }
     waiting.get(id).push(img);
     // cards on screen first: the ones in an open pack or a walkout jump the queue
@@ -305,6 +309,7 @@
   // portrait for a card id, rendered now if needed (used by the walkout)
   function urlFor(id) {
     if (photoOf(id)) return photoOf(id);
+    return BLANK;
     if (cache.has(id)) return cache.get(id);
     if (!supported() || !R.Athlete.isReady()) return null;
     const card = R.cardById && R.cardById(id);

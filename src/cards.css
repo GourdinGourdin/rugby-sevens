@@ -376,3 +376,38 @@
 .po-foot .btn { border-radius: 14px; }
 @media (max-width: 760px) { .wo-hero { transform: translateX(-50%) !important; opacity: .35 !important; height: 70vh; } .po-stage.has-hero .wo-cardwrap { transform: none; } }
 
+
+/* walkout waves (rugby): floodlights, posts + try line, NATION flag, CLUB scrum call + crest, POSTE shirt number */
+.wo-lights i { position: absolute; top: 4vh; width: 16vmin; height: 9vmin; border-radius: 6px; opacity: .12; transition: opacity .25s, box-shadow .25s;
+  background: repeating-linear-gradient(90deg, #F4EFE6 0 22%, transparent 22% 26%), repeating-linear-gradient(0deg, #F4EFE6 0 40%, transparent 40% 50%); }
+.wo-lights i::after { content: ''; position: absolute; left: 50%; top: 100%; width: 60vmin; height: 90vh; margin-left: -30vmin; opacity: 0; transition: opacity .4s;
+  background: linear-gradient(180deg, rgba(244,239,230,.22), transparent 80%); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); }
+.wo-lights i:nth-child(1) { left: 4vw; transform: rotate(-12deg); } .wo-lights i:nth-child(2) { right: 4vw; transform: rotate(12deg); }
+.wo-lights i:nth-child(3) { left: 22vw; top: 1vh; transform: rotate(-6deg) scale(.7); } .wo-lights i:nth-child(4) { right: 22vw; top: 1vh; transform: rotate(6deg) scale(.7); }
+.wo-lights i.on { opacity: 1; box-shadow: 0 0 40px 10px rgba(244,239,230,.55), 0 0 120px 30px color-mix(in srgb, var(--hint) 40%, transparent); }
+.wo-lights i.on::after { opacity: 1; }
+.wo-posts { position: absolute; left: 50%; bottom: 12vh; width: 34vmin; height: 62vh; margin-left: -17vmin; opacity: 0; transition: opacity .6s; }
+.wo-posts i { position: absolute; bottom: 0; width: 1.1vmin; height: 100%; background: linear-gradient(90deg, #F4EFE6, #c9c2b4); box-shadow: 0 0 18px rgba(244,239,230,.35); }
+.wo-posts i:first-child { left: 0; } .wo-posts i:nth-child(2) { right: 0; }
+.wo-posts b { position: absolute; left: 0; right: 0; bottom: 30%; height: 1.1vmin; background: #F4EFE6; }
+.wo-posts.on { opacity: .16; }
+.wo-tryline { position: absolute; left: -5%; right: -5%; bottom: 12vh; height: 6px; background: #F4EFE6; opacity: 0; transform: perspective(400px) rotateX(70deg) scaleX(.2); transition: opacity .5s, transform .7s cubic-bezier(.2,.8,.2,1); box-shadow: 0 0 24px rgba(244,239,230,.6); }
+.wo-tryline.on { opacity: .5; transform: perspective(400px) rotateX(70deg) scaleX(1); }
+.wo-wave { display: flex; flex-direction: column; align-items: center; gap: 14px; opacity: 0; text-align: center; }
+.wo-wave .wo-kicker { color: #E8B64C; display: flex; align-items: center; gap: 14px; }
+.wo-wave .wo-kicker::before, .wo-wave .wo-kicker::after { content: ''; width: clamp(28px, 10vw, 80px); height: 2px; background: linear-gradient(90deg, transparent, #E8B64C); }
+.wo-wave .wo-kicker::after { transform: scaleX(-1); }
+.wo-unfurl { position: relative; overflow: hidden; padding: 14px; border-radius: 4px; transform-origin: left center; background: linear-gradient(100deg, var(--f1), var(--f2)); box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+.wo-unfurl .flag { display: block; width: clamp(180px, 28vmin, 300px); height: auto; aspect-ratio: 3 / 2; border-radius: 2px; }
+.wo-engage { display: flex; gap: clamp(14px, 3vw, 40px); font-family: 'Unbounded', var(--display); font-weight: 900; text-transform: uppercase; font-size: clamp(20px, 3.4vw, 40px); color: #F4EFE6; }
+.wo-engage span { opacity: 0; } .wo-engage span:last-child { color: #E5484D; }
+.wo-crest { opacity: 0; filter: drop-shadow(0 14px 30px rgba(0,0,0,.6)) drop-shadow(0 0 30px color-mix(in srgb, var(--f1) 60%, transparent)); }
+.wo-crest .crest { width: clamp(110px, 18vmin, 180px); height: auto; }
+.wo-era { font-family: 'Unbounded', var(--display); font-weight: 900; font-size: clamp(40px, 7vw, 80px); color: #E8B64C; }
+.wv-club .wo-big, .wv-pos .wo-big { opacity: 0; }
+.wo-shirt { position: relative; width: clamp(150px, 22vmin, 230px); filter: drop-shadow(0 20px 40px rgba(0,0,0,.55)); }
+.wo-shirt svg { display: block; width: 100%; height: auto; }
+.wo-num { position: absolute; left: 0; right: 0; top: 30%; font-family: var(--display); font-size: clamp(70px, 11vmin, 120px); line-height: 1; color: #F4EFE6; -webkit-text-stroke: 3px var(--s2); opacity: 0; }
+.wv-pos .wo-big { font-size: clamp(48px, 9vw, 110px); }
+.po.wo-shake .po-stage { animation: wo-shake .09s linear infinite; }
+@keyframes wo-shake { 0% { transform: translate(0, 0); } 25% { transform: translate(2px, -1px); } 50% { transform: translate(-2px, 2px); } 75% { transform: translate(1px, 1px); } }

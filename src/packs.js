@@ -273,12 +273,14 @@
 
     let clickWait = null; // resolve function for "click to continue"
     let skipPre = null;   // resolve function to skip a walkout build-up
+    let stepAdv = null;   // jump to the next walkout wave (click / Space / Enter)
     let openAll = false;
     const next = () => new Promise((ok) => { clickWait = ok; });
     const onClick = (e) => {
       const b = e.target.closest('[data-act]');
       if (b) { e.stopPropagation(); if (b.dataset.act === 'all') { openAll = true; if (skipPre) skipPre(); if (clickWait) clickWait(); } else if (b.dataset.act === 'skip' && skipPre) skipPre(); return; }
       if (e.target.closest('.rc-flippable')) return;
+      if (stepAdv) { stepAdv(); return; }
       if (skipPre) { skipPre(); return; }
       if (clickWait) { const f = clickWait; clickWait = null; f(); }
     };
@@ -298,7 +300,7 @@
     o.addEventListener('click', onClick);
     addEventListener('keydown', onKey, true);
     addEventListener('keyup', onKeyUp, true);
-    const close = () => { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); o.classList.add('out'); setTimeout(() => o.remove(), 260); };
+    const close = () => { stepAdv = null; removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); o.classList.add('out'); setTimeout(() => o.remove(), 260); };
 
     // phone fit for the recap (cards.css keeps the desktop grid): smaller cards, three to a row,
     // so all cards + actions sit in one 390x844 screen without scrolling
@@ -392,10 +394,19 @@
         };
         heroP.then((u) => { heroUrl = u || null; mountHero(); });
         stage.classList.remove('has-hero');
-        stage.innerHTML = `<div class="wo-layer wo-herolayer"></div><div class="wo-world">${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
-          <div class="wo-layer"><div class="wo-banner b1"><div class="wo-flag" style="--f1:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[0]};--f2:${(NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'])[1]}"><div class="wo-sheen"></div><div class="wo-kicker">Nationality</div>${R.Cards.flag(c.nat)}<div class="wo-big">${esc(nat)}</div></div></div></div>
-          <div class="wo-layer"><div class="wo-banner b2"><div class="wo-flag" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-sheen"></div><div class="wo-kicker">${icon ? 'Legend' : t && t.league === 'intl' ? 'Team' : 'Club'}</div>${icon ? '' : t ? R.Cards.crest(t) : ''}<div class="wo-big">${esc(icon ? (c.era || 'Icon') : t ? t.name : c.team || '')}</div></div></div></div>
-          <div class="wo-layer"><div class="wo-post"><div class="wo-kicker">Position</div><div class="wo-big">${esc(R.Cards.POSITION[c.pos] || c.pos)}</div></div></div>
+        const num = ({ PR: 1, HK: 2, LK: 4, FL: 6, N8: 8, SH: 9, FH: 10, CE: 12, WG: 11, FB: 15 })[c.pos] || 7;
+        const nc = NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'];
+        // the stadium: floodlight pylons, goal posts and a try line (gold+), lit up wave by wave
+        const lights = it >= 1 ? `<div class="wo-lights">${'<i></i>'.repeat(it >= 2 ? 4 : 2)}</div>` : '';
+        const posts = it >= 2 ? '<div class="wo-posts"><i></i><i></i><b></b></div><div class="wo-tryline"></div>' : '';
+        stage.innerHTML = `<div class="wo-layer wo-herolayer"></div><div class="wo-world">${lights}${posts}${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
+          <div class="wo-layer"><div class="wo-wave wv-nat"><div class="wo-kicker">Nation</div><div class="wo-unfurl" style="--f1:${nc[0]};--f2:${nc[1]}"><div class="wo-sheen"></div>${R.Cards.flag(c.nat)}</div><div class="wo-big">${esc(nat)}</div></div></div>
+          <div class="wo-layer"><div class="wo-wave wv-club" style="--f1:${cols[0]};--f2:${cols[1]}"><div class="wo-kicker">${icon ? 'Légende' : t && t.league === 'intl' ? 'Sélection' : 'Club'}</div>
+            <div class="wo-engage"><span>Flexion</span><span>Liez</span><span>Jeu !</span></div>
+            <div class="wo-crest">${icon ? `<div class="wo-era">${esc(c.era || 'ICON')}</div>` : t ? R.Cards.crest(t) : ''}</div><div class="wo-big">${esc(icon ? 'Légende' : t ? t.name : c.team || '')}</div></div></div>
+          <div class="wo-layer"><div class="wo-wave wv-pos"><div class="wo-kicker">Poste</div>
+            <div class="wo-shirt" style="--s1:${icon ? '#111A2E' : cols[0]};--s2:${icon ? '#E8B64C' : cols[1]}"><svg viewBox="0 0 200 210"><path d="M62 8 L138 8 L196 40 L178 92 L152 80 L152 204 L48 204 L48 80 L22 92 L4 40 Z" fill="var(--s1)" stroke="var(--s2)" stroke-width="6"/><path d="M80 8 Q100 22 120 8" fill="none" stroke="var(--s2)" stroke-width="6"/></svg><div class="wo-num">${num}</div></div>
+            <div class="wo-big">${esc(R.Cards.POSITION[c.pos] || c.pos)}</div></div></div>
           <div class="wo-layer"><div class="wo-burst t-${R.Cards.tier(c)}"></div><div class="wo-shock"></div><div class="wo-cardwrap"><div class="wo-halo"></div>${R.Cards.html(c, r.isNew ? '<div class="badge">NEW</div>' : `<div class="badge dupe">+${R.DUPE_REFUND[c.rarity]} ◉</div>`, { flippable: true })}
             <div class="wo-name">${esc(c.name)}</div><div class="wo-meta">${esc(c.team || '')}</div></div></div>`;
         const q = (s) => stage.querySelector(s);
@@ -404,13 +415,16 @@
         const timed = (fn, ms) => new Promise((ok) => { const id = setTimeout(() => { if (!skipped) fn(); ok(); }, ms); cancel.push(() => { clearTimeout(id); ok(); }); });
 
         const reveal = async () => {
-          skipPre = null;
+          skipPre = null; stepAdv = null;
           // bounded wait for the walkout hero (usually already resolved during the build-up)
           try { await Promise.race([heroP, wait(skipped || openAll ? 900 : 2500)]); } catch (e) { /* ignore */ }
           mountHero();
           revealed = true;
-          for (const el of stage.querySelectorAll('.wo-banner, .wo-post, .wo-ring, .wo-beat')) el.getAnimations().forEach((a) => a.cancel());
-          for (const el of stage.querySelectorAll('.wo-banner, .wo-post')) el.style.opacity = '0';
+          for (const el of stage.querySelectorAll('.wo-wave, .wo-wave *, .wo-ring, .wo-beat')) el.getAnimations().forEach((a) => a.cancel());
+          for (const el of stage.querySelectorAll('.wo-wave')) el.style.opacity = '0';
+          // the stadium stays lit behind the card
+          stage.querySelectorAll('.wo-lights i, .wo-posts, .wo-tryline').forEach((el) => el.classList.add('on'));
+          o.classList.remove('wo-shake');
           if (it >= 1) fire(it >= 3 ? 1 : it === 2 ? 0.7 : 0.35);
           audio.play('reveal_' + c.rarity);
           anim(q('.wo-burst'), [{ opacity: 0, transform: 'scale(.15) rotate(-20deg)' }, { opacity: 1, transform: 'scale(1.08) rotate(0deg)', offset: 0.35 }, { opacity: it >= 2 ? 0.8 : 0.55, transform: 'scale(1) rotate(8deg)' }], { duration: it >= 2 ? 1400 : 900, easing: 'cubic-bezier(.2,.9,.2,1)' });
@@ -428,27 +442,61 @@
           if (it >= 3) confetti(icon ? ['#f5d77a', '#fff6d6', '#b8891d', '#ffffff'] : [cols[0], cols[1], '#f5c542', '#ffffff']);
           done();
         };
-        if (it < 2 || reduced() || openAll) { await reveal(); return; }
+        if (it < 1 || reduced() || openAll) { await reveal(); return; }
 
-        // walkout build-up: tunnel rings, (drumroll), nationality, club, position — click skips straight to the card
+        // walkout build-up in waves: floodlights → NATION (flag unfurls on an anthem beat) → CLUB (crouch, bind, set:
+        // the crest engages like a scrum) → POSTE (the shirt back turns to show the number) → card.
+        // Silver gets a short, lights-only version; gold the full one; elite/icon slower, with a haka beat and shake.
+        // Click / Space / Enter jumps to the next wave; the Skip button goes straight to the card.
         skipPre = () => { skipped = true; cancel.forEach((f) => f()); reveal(); };
-        const S = it >= 3 ? 1.25 : 1;
+        let hurry = null;
+        stepAdv = () => { if (hurry) { const h = hurry; hurry = null; h(); } };
+        // hold a wave for ms, or until the player advances
+        const hold = (ms) => new Promise((ok) => { const id = setTimeout(() => { hurry = null; ok(); }, ms); hurry = () => { clearTimeout(id); ok(); }; cancel.push(() => { clearTimeout(id); ok(); }); });
+        const S = it >= 3 ? 1.25 : it === 2 ? 1 : 0.6;
+        const out = (el) => anim(el, [{ opacity: 1, transform: 'none', filter: 'blur(0)' }, { opacity: 0, transform: `scale(${it >= 3 ? 1.4 : 0.92})`, filter: 'blur(6px)' }], { duration: 200, easing: 'ease-in' });
+        const beat = (n, gap, str = 0.5) => { for (let k = 0; k < n; k++) anim(q('.wo-beat'), [{ opacity: str, transform: 'scale(1.1)' }, { opacity: 0, transform: 'scale(.95)' }], { duration: Math.min(380, gap * 0.9), delay: k * gap, easing: 'ease-out', fill: 'none' }); };
+
+        // wave 0: the floodlights come on one pylon at a time (and the tunnel rings for gold+)
+        stage.querySelectorAll('.wo-lights i').forEach((l, k) => cancel.push(((id) => () => clearTimeout(id))(setTimeout(() => l.classList.add('on'), 120 + k * 170 * S))));
         stage.querySelectorAll('.wo-ring').forEach((rg, k) => anim(rg, [{ opacity: 0.85, transform: 'scale(.03)' }, { opacity: 0, transform: 'scale(1.7)' }], { duration: 750, delay: k * 130, easing: 'ease-in' }));
-        $('.po-rays').style.opacity = it >= 3 ? '.55' : '.35';
-        if (it >= 3) { let tt = 200, gap = 520; while (tt < 4200) { anim(q('.wo-beat'), [{ opacity: 0.5, transform: 'scale(1.1)' }, { opacity: 0, transform: 'scale(.95)' }], { duration: Math.min(400, gap * 0.9), delay: tt, easing: 'ease-out', fill: 'none' }); tt += gap; gap = Math.max(110, gap * 0.82); } }
-        const banner = (el, ms) => [anim(el, [{ opacity: 0, transform: 'translateX(-110%) rotate(-2deg)' }, { opacity: 1, transform: 'translateX(0) rotate(-2deg)' }], { duration: 300 }),
-          timed(() => anim(el, [{ opacity: 1, transform: 'translateX(0) rotate(1deg)' }, { opacity: 0, transform: 'translateX(110%) rotate(1deg)' }], { duration: 220, easing: 'ease-in' }), ms)];
-        await timed(() => {}, 750 * S);
-        if (skipped) return;
+        $('.po-rays').style.opacity = it >= 3 ? '.55' : it === 2 ? '.35' : '0';
+        if (it >= 2) setTimeout(() => { if (!skipped) stage.querySelectorAll('.wo-posts, .wo-tryline').forEach((el) => el.classList.add('on')); }, 500);
+        await hold(it >= 2 ? 800 * S : 350); if (skipped) return;
+
+        // wave 1: NATION — flag unfurls, anthem-style beats (a building haka rhythm for elite/icon)
         audio.play('card_flip');
-        await Promise.all(banner(q('.b1'), 950 * S)); if (skipped) return;
-        await timed(() => {}, 120);
-        await Promise.all(banner(q('.b2'), 950 * S)); if (skipped) return;
-        await timed(() => {}, 120);
-        anim(q('.wo-post'), [{ opacity: 0, transform: 'scale(1.35)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 300 });
-        await timed(() => anim(q('.wo-post'), [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: `scale(${it >= 3 ? 1.5 : 0.92})` }], { duration: 180, easing: 'ease-in' }), 750 * S);
-        if (skipped) return;
-        await timed(() => {}, 200);
+        const wn = q('.wv-nat');
+        anim(wn, [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' });
+        anim(q('.wo-unfurl'), [{ clipPath: 'inset(0 100% 0 0)', transform: 'perspective(600px) rotateY(35deg) skewY(4deg)' }, { clipPath: 'inset(0 0 0 0)', transform: 'perspective(600px) rotateY(-8deg) skewY(-2deg)', offset: 0.6 }, { clipPath: 'inset(0 0 0 0)', transform: 'perspective(600px) rotateY(0) skewY(0)' }], { duration: 900 * S, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        if (it >= 3) { o.classList.add('wo-shake'); let tt = 0, gap = 480; while (tt < 1300 * S) { const d = tt; cancel.push(((id) => () => clearTimeout(id))(setTimeout(() => { if (!skipped) beat(1, 0, 0.6); }, d))); tt += gap; gap = Math.max(130, gap * 0.78); } }
+        else if (it === 2) beat(3, 420 * S, 0.4);
+        await hold(1300 * S); if (skipped) return;
+        o.classList.remove('wo-shake');
+        await out(wn);
+
+        // wave 2: CLUB — "Flexion · Liez · Jeu !" then the crest engages
+        const wc = q('.wv-club'), words = wc.querySelectorAll('.wo-engage span'), crest = q('.wo-crest');
+        anim(wc, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+        const call = it >= 2 ? 300 * S : 0;
+        if (call) words.forEach((w, k) => anim(w, [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: k === 2 ? 1 : 0.35, transform: 'scale(1)' }], { duration: call, delay: k * call }));
+        else wc.querySelector('.wo-engage').style.display = 'none';
+        anim(crest, [{ opacity: 0, transform: 'translateX(-60%) scale(1.8) rotate(-8deg)' }, { opacity: 0, transform: 'translateX(-60%) scale(1.8) rotate(-8deg)', offset: 0.01 }, { opacity: 1, transform: 'translateX(0) scale(.92) rotate(0)', offset: 0.75 }, { opacity: 1, transform: 'scale(1)' }], { duration: 420, delay: call * 3, easing: 'cubic-bezier(.6,0,.3,1.4)' });
+        anim(wc.querySelector('.wo-big'), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: call * 3 + 260 });
+        if (it >= 2) setTimeout(() => { if (!skipped) { fire(it >= 3 ? 0.45 : 0.25); beat(1, 0, 0.7); } }, call * 3 + 320);
+        await hold(call * 3 + 1100 * S); if (skipped) return;
+        await out(wc);
+
+        // wave 3: POSTE — the shirt back swings round to show the number
+        const wp = q('.wv-pos');
+        anim(wp, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+        anim(q('.wo-shirt'), [{ transform: 'perspective(700px) rotateY(-90deg)' }, { transform: 'perspective(700px) rotateY(12deg)', offset: 0.7 }, { transform: 'perspective(700px) rotateY(0)' }], { duration: 600, easing: 'ease-out' });
+        anim(q('.wo-num'), [{ opacity: 0, transform: 'scale(2)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 300, delay: 420, easing: 'cubic-bezier(.3,1.5,.6,1)' });
+        anim(wp.querySelector('.wo-big'), [{ opacity: 0, letterSpacing: '.4em' }, { opacity: 1, letterSpacing: '.02em' }], { duration: 400, delay: 500 });
+        if (it >= 3) setTimeout(() => { if (!skipped) o.classList.add('wo-shake'); }, 700);
+        await hold(1100 * S); if (skipped) return;
+        await out(wp);
+        await hold(it >= 2 ? 180 : 60);
         if (!skipped) reveal();
       });
     }

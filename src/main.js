@@ -130,7 +130,8 @@
     const cands = [away.colors.secondary, '#ffffff', '#16181d', '#13213f', '#b01c2e', '#f2c230', '#1f7a3a'].filter(Boolean);
     const alt = cands.reduce((a, c) => (gap(c) > gap(a) ? c : a));
     const trim = [away.colors.primary, '#ffffff', '#111111'].reduce((a, c) => (cdist(c, alt) > cdist(a, alt) ? c : a));
-    return Object.assign({}, away, { colors: Object.assign({}, away.colors, { primary: alt, secondary: trim, socks: alt, shorts: cdist(alt, '#111111') > 200 ? '#111111' : '#ffffff' }) });
+    // _kit: null — the renderers cache the derived kit on the team object; the copy must not inherit the home strip's cache
+    return Object.assign({}, away, { _kit: null, colors: Object.assign({}, away.colors, { primary: alt, secondary: trim, socks: alt, shorts: cdist(alt, '#111111') > 200 ? '#111111' : '#ffffff' }) });
   }
 
   // ---------- match lifecycle ----------

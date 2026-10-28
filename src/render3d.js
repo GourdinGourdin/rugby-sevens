@@ -2354,6 +2354,54 @@
       return true;
     }
 
+    // foot locking: a planted foot stays where it touched down (two-bone leg IK pulls the ankle back onto its lock),
+    // which removes the residual skate of blended gaits; released when lifted or stretched too far, eased out
+    footLock(r, a, dt, on) {
+      const T3 = THREE, L = r.flock || (r.flock = { L: { lk: null, ox: 0, oz: 0 }, R: { lk: null, ox: 0, oz: 0 } });
+      const v = this._fl || (this._fl = { H: new T3.Vector3(), K: new T3.Vector3(), A: new T3.Vector3(), T: new T3.Vector3(), q: new T3.Quaternion(), q2: new T3.Quaternion(), u: new T3.Vector3(), w: new T3.Vector3(), n: new T3.Vector3() });
+      const sc = PS * ((a.look && a.look.height) || 1), plantH = 0.105 * sc;
+      r.root.updateMatrixWorld(true);
+      for (const s of ['L', 'R']) {
+        const f = L[s], th = a.bone['thigh_' + s], sh = a.bone['shin_' + s], ft = a.bone['foot_' + s];
+        ft.getWorldPosition(v.A);
+        if (on && v.A.y < plantH) {
+          if (!f.lk) f.lk = { x: v.A.x + f.ox, z: v.A.z + f.oz };
+          f.ox = f.lk.x - v.A.x; f.oz = f.lk.z - v.A.z;
+          if (f.ox * f.ox + f.oz * f.oz > 0.04 * sc * sc) { f.lk = null; }
+        } else {
+          f.lk = null;
+          const k = Math.max(0, 1 - dt * 9); f.ox *= k; f.oz *= k;
+        }
+        // the correction fades out as the foot lifts into its swing (continuous: no knee snap at release)
+        const lift = clamp(1 - (v.A.y - plantH) / (0.12 * sc), 0, 1);
+        if ((Math.abs(f.ox) + Math.abs(f.oz)) * lift < 0.002) continue;
+        th.getWorldPosition(v.H); sh.getWorldPosition(v.K);
+        v.T.set(v.A.x + f.ox * lift, v.A.y, v.A.z + f.oz * lift);
+        const L1 = v.H.distanceTo(v.K), L2 = v.K.distanceTo(v.A);
+        const d = Math.min(v.H.distanceTo(v.T), (L1 + L2) * 0.999);
+        // knee plane: keep the current bend direction
+        v.u.subVectors(v.T, v.H).normalize();
+        v.n.subVectors(v.K, v.H); v.n.addScaledVector(v.u, -v.n.dot(v.u));
+        // leg nearly straight: the knee plane is undefined — keep the last one (or the facing) instead of skipping a frame
+        if (v.n.lengthSq() < 4e-4 * L1 * L1) { if (f.n) v.n.copy(f.n); else v.n.set(Math.cos(r.heading), 0, -Math.sin(r.heading)); v.n.addScaledVector(v.u, -v.n.dot(v.u)); }
+        v.n.normalize();
+        (f.n || (f.n = new T3.Vector3())).copy(v.n);
+        const x = (d * d + L1 * L1 - L2 * L2) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - x * x));
+        const K2 = v.w.copy(v.H).addScaledVector(v.u, x).addScaledVector(v.n, h);
+        // thigh: swing its segment from the old knee onto the new one (world rotation, applied in the parent frame)
+        const rot = (bone, from, to) => {
+          v.q.setFromUnitVectors(from.normalize(), to.normalize());
+          bone.getWorldQuaternion(v.q2); v.q2.premultiply(v.q);
+          const pq = bone.parent.getWorldQuaternion(new T3.Quaternion());
+          bone.quaternion.copy(pq.invert().multiply(v.q2));
+          bone.updateMatrixWorld(true);
+        };
+        rot(th, v.K.clone().sub(v.H), K2.clone().sub(v.H));
+        sh.getWorldPosition(v.K); ft.getWorldPosition(v.A);
+        rot(sh, v.A.clone().sub(v.K), v.T.clone().sub(v.K));
+      }
+    }
+
     // mocap-driven animation: locomotion blend by visible ground speed, full-body states, upper-body layers, procedural touches
     animateAthlete(g, p, r, dt) {
       const a = r.ath, b = g.ball, K = !!r.k2;
@@ -2638,6 +2686,7 @@
       // the chest-bump leap: both feet leave the turf for a beat
       if (r.hopT > 0) { r.hopT -= dt; y += Math.sin(clamp(1 - r.hopT / 0.45, 0, 1) * Math.PI) * 0.42 * scale; }
       r.root.position.y = y;
+      if (K) this.footLock(r, a, dt, (!mode || mode === 'loReady' || mode === 'dejected') && !p.held && p.dive <= 0 && dt > 0 && !(r.hopT > 0));
     }
 
     // jersey texture per player. Torso: u wraps the body (front u=0.25, back u=0.75), v 0.25..1 hem..collar.

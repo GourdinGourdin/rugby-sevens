@@ -133,3 +133,44 @@ pipelines and visual QA, which is what the gate formalises here. ML-generated sk
 would also be unlicensable CC0 and per-pixel noisy — exactly the look we just removed. If ML
 ever enters, the plausible place is upscaling/mip generation of a *validated* hand-made mask —
 not the runtime look.
+
+## Animation (match) — research, decisions, licences (2026-10-28)
+
+Audit, numbers and before/after frames: `docs/qa/anim/BUGS.md`, `docs/qa/anim/before-*.jpg` / `after-*.jpg`.
+
+**What modern sports games do** (EA FC / Madden motion matching, Big Ant Rugby 25, Ubisoft's motion-matching talks,
+Daniel Holden's inertialization and "Learned Motion Matching", Unreal/Unity blend-space docs):
+1. *Speed-matched locomotion*: each gait clip is tagged with the ground speed it was captured at; a 1-D blend space
+   picks the two gaits that bracket the actual speed and plays them on one shared, foot-aligned phase at
+   `speed / clipSpeed`, so the planted foot moves at exactly the ground speed (no skating).
+2. *Foot locking / 2-bone leg IK* for residual slip and hard stops; *lean into turns*, turn-in-place.
+3. *Layering*: upper-body layer (carry, pass, catch, hand-off) over the legs; full-body one-shots for contact.
+4. *Transitions*: cross-fades sized to the pose distance, or inertialization — never a pop.
+5. *Root motion vs engine*: the simulation owns the position; clips are cleaned in place and the renderer adds only
+   visual offsets (lift, separation of bodies on the turf).
+6. *Render interpolation* between fixed sim steps (here the existing `lead` extrapolation of the 120 Hz sim).
+
+**Decisions.** Real mocap where a free, redistributable take exists; key-framed clips solved with 2-bone IK on the
+same skeleton where none does (no free library has rugby tackles, rucks, scrums or lineouts).
+- `tools/athlete/clips2_build.js` parses CMU ASF/AMC and retargets T-pose to T-pose (per-bone world rotation delta,
+  then each limb segment swung onto the actor's exact segment direction so hands/feet land where the actor's did),
+  scales hip height by leg length, normalises yaw, removes travel, finds locomotion cycles by pose similarity and
+  measures their ground speed. `clips2_list.js` = the takes; `clips2_keys.js` = the key-framed poses (tackle wrap,
+  carrier drive, forward fall, prone ball presentation, tackler on the turf, try dive, dive tackle, ruck bind, jackal,
+  scrum bind, lineout throw/jump/lift, pass left/right, catch, kick hold, hand-off, cheer, hands-on-hips).
+  Output `src/data/athlete_clips2.js` (~140 KB; `Rugby.ATHLETE_CLIPS2.install/equip`). Lab: `tools/lab/clips.html`
+  (`__clab.sheet([...clips], n, 'side'|'front')`).
+- render3d `equipAthlete` swaps the Quaternius jog/sprint (a bounding stylised run whose stance foot moves at
+  ~5.9 m/s, played as a 3.6 m/s gait) for CMU walk 1.32 / jog 3.28 / run 7.24 m/s (model units) — measured.
+- `animateAthlete` maps engine state to clips (mode table); one-shots (kick, fall, dives, lineout throw, get-up)
+  fade in over 0.08–0.2 s and hand back to locomotion with 0.25–0.35 s fades. athlete3d.js is untouched.
+- Rebuild: fetch the takes listed in `clips2_list.js` from `http://mocap.cs.cmu.edu/subjects/<s>/` into a folder, then
+  `node tools/athlete/clips2_build.js <folder>`. The CMU files are not committed.
+
+**Licences.**
+- CMU Graphics Lab Motion Capture Database — free for all uses including commercial products; credited
+  "mocap.cs.cmu.edu, created with funding from NSF EIA-0196217" (in `athlete_clips2.js` `credits`). Takes: 35_01 walk,
+  35_17 jog, 143_01 run, 10_02 kick, 140_01 get-up from the front.
+- Quaternius Universal Animation Library — CC0 (idle, back fall, roll, kept).
+- Rejected: Bandai-Namco Research Motion Dataset (CC BY-NC 4.0, no commercial use); Mixamo (licence forbids
+  redistributing raw animation files in an open repo); AMASS/SMPL-derived sets (non-commercial research licences).

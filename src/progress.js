@@ -188,7 +188,7 @@
     let strip = hub.querySelector('.hub-obj');
     if (!strip) {
       strip = document.createElement('section'); strip.className = 'hub-obj';
-      const slot = hub.querySelector('[data-obj-slot]'); if (slot) slot.appendChild(strip); else hub.querySelector('.hub-grid').after(strip);
+      const slot = hub.querySelector('[data-obj-slot]'); const grid = hub.querySelector('.hub-grid'); if (slot) slot.appendChild(strip); else if (grid) grid.after(strip); else hub.appendChild(strip);
       strip.addEventListener('click', (e) => { const b = e.target.closest('[data-claim]'); if (b) { e.stopPropagation(); claim(b.dataset.claim); } const o = e.target.closest('[data-owed]'); if (o) openOwedPack(); });
     }
     const left = (() => { const n = new Date(), t = new Date(n); t.setHours(24, 0, 0, 0); const h = Math.floor((t - n) / 3.6e6), m = Math.floor(((t - n) % 3.6e6) / 6e4); return `${h}h ${String(m).padStart(2, '0')}m`; })();

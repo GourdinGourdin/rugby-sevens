@@ -804,14 +804,14 @@
       }
     }
     // ---- still scene: the players frozen a stride before contact, one slow push-in onto the ball ----
-    const APOSE = TC - 0.15;                      // tackler dropping his shoulder, ~1.5 m apart
+    const APOSE = TC - 0.09;                      // tackler dropping his shoulder, under a metre apart
     const Z1 = 3.3;                               // push-in ends (real s)
     const smoother = (k) => k * k * k * (k * (6 * k - 15) + 10);
-    const camP0 = new THREE.Vector3(0.1, 0.8, 7.4), camL0 = new THREE.Vector3(0.1, 0.82, 0);
+    const camP0 = new THREE.Vector3(0.2, 0.8, 7.4), camL0 = new THREE.Vector3(0.3, 0.82, 0);
     const camP = v3(), camL = v3(), bTipA = v3(), bTipB = v3(), bAx = v3();
     const scr = (v) => { const p = v.clone().project(cam); return [(p.x * 0.5 + 0.5) * W, (-p.y * 0.5 + 0.5) * H]; };
     let posed = false;
-    const fly = { x: 0, y: 0, s: 0, r: 0 };
+    const fly = { x: 0, y: 0, s: 0, r: 0, sy: 1 };
     function render(t) {
       resize();
       if (!posed) { simulate(APOSE); posed = true; }
@@ -822,7 +822,7 @@
       // so the tackler stays in frame until the close-up
       const kL = Math.pow(k, 2.6), kP = Math.pow(k, 2.2);
       camL.copy(camL0).lerp(b.p, kL);
-      camP.copy(b.p).add(tmpV.set(0.08, 0.05, 0.62));
+      camP.copy(b.p).add(tmpV.set(-0.4, 0.06, 0.44));   // a touch behind the ball: the tackler stays in the back of the shot
       camP.lerpVectors(camP0, camP, kP);
       cam.position.copy(camP); cam.lookAt(camL);
       if (root.__introCam) { cam.position.fromArray(root.__introCam, 0); cam.lookAt(tmpV.fromArray(root.__introCam, 3)); }
@@ -856,6 +856,10 @@
       fly.x = (A0[0] + B0[0]) / 2; fly.y = (A0[1] + B0[1]) / 2;
       fly.s = Math.hypot(B0[0] - A0[0], B0[1] - A0[1]) / 0.9;
       fly.r = Math.atan2(A0[1] - B0[1], A0[0] - B0[0]) * 180 / Math.PI;   // the 3D band sits at the -axis tip
+      // the ball's projected width (it is foreshortened from this angle): the mark is squashed to match
+      tmpV2.set(0, 1, 0).applyQuaternion(cam.quaternion); tmpV2.addScaledVector(bAx, -tmpV2.dot(bAx)).normalize();
+      const C0 = scr(b.p), E0 = scr(tmpV2.multiplyScalar(BALL_B).add(b.p));
+      fly.sy = clamp(2 * Math.hypot(E0[0] - C0[0], E0[1] - C0[1]) / (0.48 * fly.s), 0.5, 2.5);
       // no 180-degree folding: the band of the mark must land on the 3D ball band
     }
     // the ball turns into the logo: a Brand mark laid on the 3D ball's silhouette crossfades in as the frame goes navy,
@@ -865,16 +869,16 @@
     flyEl.innerHTML = R.Brand ? R.Brand.mark({ cls: 'in3-flymark' }) : '';
     function morph(t) {
       const lockMark = logo.querySelector('.sv-mark');
-      const m0 = sm(FADE0, FADE1, t), mv = smoother(clamp((t - MARK0) / (MARK1 - MARK0), 0, 1));
-      let tx = fly.x, ty = fly.y, ts = fly.s, tr = fly.r + 34;
+      const m0 = sm(FADE0 + 0.22, FADE1, t), mv = smoother(clamp((t - MARK0) / (MARK1 - MARK0), 0, 1));
+      let tx = fly.x, ty = fly.y, ts = fly.s, tr = fly.r, sy = fly.sy;
       if (lockMark && mv > 0) {
         const rc = lockMark.getBoundingClientRect();
         tx = lerp(fly.x, rc.left + rc.width / 2, mv); ty = lerp(fly.y, rc.top + rc.height / 2, mv);
-        ts = lerp(fly.s, rc.width, mv); tr = lerp(fly.r + 34, Math.round((fly.r + 34) / 360) * 360, mv);
+        ts = lerp(fly.s, rc.width, mv); tr = lerp(fly.r, Math.round((fly.r + 34) / 360) * 360 - 34, mv); sy = lerp(fly.sy, 1, mv);
       }
       const done = t >= LOGO1;   // the flying mark stays on top until the lockup (and its own mark) is fully in
       flyEl.style.opacity = done ? 0 : m0.toFixed(3);
-      flyEl.style.transform = `translate(${(tx - ts / 2).toFixed(1)}px, ${(ty - ts / 2).toFixed(1)}px) rotate(${tr.toFixed(2)}deg)`;
+      flyEl.style.transform = `translate(${(tx - ts / 2).toFixed(1)}px, ${(ty - ts / 2).toFixed(1)}px) rotate(${tr.toFixed(2)}deg) scale(1, ${sy.toFixed(3)}) rotate(34deg)`;
       flyEl.style.width = flyEl.style.height = ts.toFixed(1) + 'px';
       if (lockMark) lockMark.style.opacity = done ? 1 : 0;
     }

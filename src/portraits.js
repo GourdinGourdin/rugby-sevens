@@ -15,9 +15,12 @@
   function photoOf(id) { return (R.PHOTOS && R.PHOTOS[id]) || null; }
   // neutral "no photo" silhouette (FC-style head and shoulders) for cards without a real photo
   const BLANK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400"><defs>'
-    + '<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9c4ba"/><stop offset="1" stop-color="#6f7686"/></linearGradient></defs>'
-    + '<g fill="url(#g)" opacity=".85"><ellipse cx="150" cy="170" rx="62" ry="76"/>'
-    + '<path d="M20 400 C24 320 64 286 112 270 Q150 292 188 270 C236 286 276 320 280 400Z"/><path d="M124 236 L176 236 L180 276 Q150 294 120 276Z"/></g></svg>');
+    + '<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6d2ca"/><stop offset=".55" stop-color="#a9adb6"/><stop offset="1" stop-color="#7a808d"/></linearGradient>'
+    + '<radialGradient id="h" cx=".38" cy=".22" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+    + '<filter id="s" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation=".8"/></filter></defs>'
+    // one continuous head, neck and shoulders shape (no seams), a soft key light top-left, edges feathered a touch
+    + '<g filter="url(#s)"><path fill="url(#g)" d="M150 70C192 70 214 104 213 150C212 194 194 224 174 240L176 262C218 272 262 290 279 330L292 400H8L21 330C38 290 82 272 124 262L126 240C106 224 88 194 87 150C86 104 108 70 150 70Z"/>'
+    + '<path fill="url(#h)" d="M150 70C192 70 214 104 213 150C212 194 194 224 174 240L176 262C218 272 262 290 279 330L292 400H8L21 330C38 290 82 272 124 262L126 240C106 224 88 194 87 150C86 104 108 70 150 70Z"/></g></svg>');
   function supported() { return !failed && !!(THREE && R.Athlete && R.Athlete.available() && R.Kit); }
 
   // national colours for icons and players without a club, from the international squads

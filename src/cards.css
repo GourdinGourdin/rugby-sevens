@@ -31,7 +31,8 @@
 .rc-bezel { position: absolute; inset: 0; clip-path: var(--shape); background: var(--bezel); background-size: 260% 260%; background-position: var(--mx, 30%) var(--my, 20%); background-blend-mode: soft-light, normal; }
 .rc-bezel::after { /* bevel: light top-left edge, dark bottom edge */ content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.55), transparent 30%, transparent 70%, rgba(0,0,0,.35)); mix-blend-mode: overlay; }
 .rc-plate { position: absolute; inset: 2.3% 3.2%; clip-path: var(--shape); background: var(--plate); background-blend-mode: var(--plate-blend, normal); overflow: hidden; color: var(--ink); }
-.rc-plate::after { /* inner shadow under the rim */ content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 calc(var(--u) * 3) rgba(0,0,0,.28); }
+.rc-plate::after { /* bevel: inner shadow under the rim, a lit top lip and a darker foot */ content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  box-shadow: inset 0 0 calc(var(--u) * 3) rgba(0,0,0,.28), inset 0 calc(var(--u) * .7) calc(var(--u) * .5) rgba(255,255,255,.32), inset 0 calc(var(--u) * -1.2) calc(var(--u) * 1.4) rgba(0,0,0,.14); }
 .rc-tex { position: absolute; inset: 0; pointer-events: none; background: var(--tex, none); background-size: var(--tex-size, auto); mix-blend-mode: var(--tex-blend, normal); opacity: var(--tex-o, 1); }
 .rc-fx { position: absolute; display: none; pointer-events: none; }
 
@@ -41,23 +42,33 @@
 .rc-lines .l-in { stroke: var(--line-in); }
 .rc-lines .l-rule, .rc-lines .l-div { stroke: var(--rule); stroke-linecap: round; }
 
-/* player: big, top right, faded into the metal at the waist */
+/* player: big, top right, faded into the metal at the waist and (softly) at the sides, so a cut-out never shows a hard edge */
 .rc-art { position: absolute; left: 21%; right: -1%; top: 2.2%; height: 59.5%;
-  -webkit-mask-image: linear-gradient(to bottom, #000 74%, transparent 99%); mask-image: linear-gradient(to bottom, #000 74%, transparent 99%); }
-.rc-art::before { /* soft studio light behind the player */ content: ''; position: absolute; left: 8%; right: 0; top: 4%; bottom: 0; border-radius: 50%; background: radial-gradient(closest-side, var(--spot, rgba(255,255,255,.55)), transparent); }
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 99%), linear-gradient(to right, transparent 0, #000 7%, #000 95%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, #000 70%, transparent 99%), linear-gradient(to right, transparent 0, #000 7%, #000 95%, transparent 100%); mask-composite: intersect; }
+.rc-art::before { /* soft studio light behind the player + a contact shadow pooling under the shoulders */ content: ''; position: absolute; left: 4%; right: -2%; top: 2%; bottom: -4%; pointer-events: none;
+  background: radial-gradient(46% 16% at 52% 100%, var(--ground, rgba(40,20,0,.32)), transparent 100%),
+    radial-gradient(closest-side, var(--spot, rgba(255,255,255,.55)), transparent); }
+.rc-art::after { /* colour grade: the metal's tone bleeds into the lower photo so the player sits in the card */ content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(to bottom, transparent 48%, var(--grade, rgba(0,0,0,0)) 100%); mix-blend-mode: soft-light; }
 .rc-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; opacity: 0; transition: opacity .35s ease; pointer-events: none;
   filter: drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 1.6) rgba(0,0,0,.32)); }
 /* ph-on is added by cards.js once the photo has actually decoded; until then the bust covers the slot */
 .rc.ph-on .rc-photo { opacity: 1; }
 .rc.ph-on .rc-bust { opacity: 0; }
 .rc-icon .rc-photo { filter: grayscale(1) contrast(1.12) brightness(1.04) drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 1.6) rgba(0,0,0,.32)); }
+/* no photo: the grey FC-style silhouette sits a little back in the plate */
+.rc-photo.is-blank { object-position: 50% 6%; opacity: 0; filter: drop-shadow(0 calc(var(--u) * .6) calc(var(--u) * 1.2) rgba(0,0,0,.18)); }
+.rc.ph-on .rc-photo.is-blank { opacity: .92; }
 .rc-bust { position: absolute; inset: 0; transition: opacity .35s; width: 100%; height: 100%; display: block; filter: drop-shadow(0 calc(var(--u) * 1.5) calc(var(--u) * 2) rgba(0,0,0,.3)); }
 
 /* left column: rating, position, flag, club */
 .rc-left { position: absolute; left: 9.5%; top: 9.5%; width: 17%; display: flex; flex-direction: column; align-items: center; z-index: 2; }
 .rc-ovr { font-size: calc(var(--w) * .19); line-height: .78; letter-spacing: -.01em; color: var(--rating, var(--ink)); text-shadow: var(--emboss); }
-.rc-pos { margin-top: calc(var(--u) * 1.2); font-size: calc(var(--w) * .07); letter-spacing: .05em; color: var(--ink); text-shadow: var(--emboss); }
-.rc-nat { margin-top: calc(var(--u) * 3.4); line-height: 0; }
+.rc-pos { position: relative; margin-top: calc(var(--u) * 1.2); padding-bottom: calc(var(--u) * 1.7); font-size: calc(var(--w) * .07); letter-spacing: .05em; color: var(--ink); text-shadow: var(--emboss); }
+.rc-pos::after { content: ''; position: absolute; left: 50%; bottom: 0; width: calc(var(--u) * 9); margin-left: calc(var(--u) * -4.5); height: max(1px, calc(var(--u) * .35)); border-radius: 1px; background: var(--rule); box-shadow: 0 max(.5px, calc(var(--u) * .3)) 0 rgba(255,255,255,.35); }
+.rc-nat { margin-top: calc(var(--u) * 2.4); line-height: 0; }
 .rc-nat .flag { width: calc(var(--u) * 13); height: calc(var(--u) * 8.7); border-radius: calc(var(--u) * .7); box-shadow: 0 0 0 max(1px, calc(var(--u) * .35)) var(--badge-ring, rgba(255,255,255,.75)), 0 calc(var(--u) * .5) calc(var(--u) * 1.2) rgba(0,0,0,.3); }
 .rc-club { margin-top: calc(var(--u) * 2.6); line-height: 0; }
 .rc-club .crest { width: calc(var(--u) * 11); height: calc(var(--u) * 12.6); filter: drop-shadow(0 calc(var(--u) * .5) calc(var(--u) * .8) rgba(0,0,0,.35)); }
@@ -82,6 +93,16 @@
   background: linear-gradient(115deg, transparent calc(var(--mx, 30%) - 26%), rgba(255,255,255,.55) var(--mx, 30%), transparent calc(var(--mx, 30%) + 26%)),
     radial-gradient(circle at var(--mx, 28%) var(--my, 14%), rgba(255,255,255,.7) 0%, rgba(255,255,255,.12) 28%, transparent 55%); }
 .rc.is-tilting .rc-glare { opacity: 1; }
+/* holo foil: a crimson → gold → ivory → cobalt band that slides with the cursor, only through a fine diamond screen
+   (so it reads as printed foil, not a colour wash). It sits on the metal under the photo, like a real foil card.
+   Faint at rest on gold+, full while tilting. */
+.rc-plate::before { content: ''; position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color-dodge; opacity: var(--holo-rest, 0); transition: opacity .3s;
+  background: linear-gradient(125deg, transparent 0%, rgba(229,72,77,.6) 22%, rgba(232,182,76,.65) 36%, rgba(244,239,230,.75) 48%, rgba(59,108,255,.6) 62%, transparent 80%) 0 0 / 260% 260%;
+  background-position: calc(100% - var(--mx, 30%)) calc(100% - var(--my, 20%));
+  -webkit-mask-image: var(--holo-mask); mask-image: var(--holo-mask); -webkit-mask-size: calc(var(--u) * 5) calc(var(--u) * 5); mask-size: calc(var(--u) * 5) calc(var(--u) * 5); }
+.rc { --holo-mask: repeating-linear-gradient(45deg, #000 0 1px, rgba(0,0,0,.35) 1px 3px), repeating-linear-gradient(-45deg, #000 0 1px, rgba(0,0,0,.35) 1px 3px); }
+.rc.is-tilting .rc-plate::before { opacity: var(--holo, .4); }
+.rc-bronze { --holo: .16; } .rc-silver { --holo: .3; } .rc-gold { --holo: .45; --holo-rest: .08; } .rc-elite { --holo: .6; --holo-rest: .14; } .rc-icon { --holo: .5; --holo-rest: .1; }
 
 /* sparkles (gold, gold rare, icon) */
 .rc-sparks { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
@@ -100,26 +121,34 @@
 .rc-bronze { --ink: #3b200f; --ink-soft: #64391d; --rule: rgba(84,42,16,.38); --line-in: rgba(255,236,218,.55); --spot: rgba(255,232,210,.6); --emboss: 0 max(.5px, calc(var(--u) * .3)) 0 rgba(255,226,200,.55);
   --bezel: var(--tx-brush), linear-gradient(135deg, #f8d6b8 0%, #b8744a 16%, #f1c5a2 32%, #8a4c2c 50%, #e7b08a 66%, #9d5d38 84%, #f6d2b2 100%);
   --plate: var(--tx-brush), var(--tx-grain-soft), linear-gradient(158deg, #f4d3b6 0%, #e6b28f 32%, #d4976f 64%, #c98a63 82%, #dfa883 100%); --plate-blend: soft-light, overlay, normal;
-  --tex: linear-gradient(122deg, transparent 0 44%, rgba(255,240,226,.22) 44% 57%, transparent 57%), linear-gradient(58deg, transparent 0 64%, rgba(110,52,22,.1) 64%); }
+  --tex: linear-gradient(122deg, transparent 0 44%, rgba(255,240,226,.22) 44% 57%, transparent 57%), linear-gradient(58deg, transparent 0 64%, rgba(110,52,22,.1) 64%),
+    repeating-linear-gradient(135deg, rgba(110,52,22,.07) 0 1px, transparent 1px 4px);
+  --ground: rgba(70,30,8,.34); --grade: rgba(190,110,60,.55); }
 /* silver: cool white chrome with diagonal facets */
 .rc-silver { --ink: #18202f; --ink-soft: #3a4558; --rule: rgba(24,32,47,.3); --line-in: rgba(255,255,255,.9); --spot: rgba(255,255,255,.75); --emboss: 0 max(.5px, calc(var(--u) * .3)) 0 rgba(255,255,255,.75);
   --bezel: var(--tx-brush), linear-gradient(135deg, #ffffff 0%, #9aa3b2 16%, #f4f6f9 32%, #7c8697 50%, #e9ecf1 66%, #a1aab8 84%, #ffffff 100%);
   --plate: var(--tx-brush), var(--tx-grain-soft), linear-gradient(160deg, #fdfdfe 0%, #e7eaef 30%, #cfd4dc 58%, #edf0f4 80%, #c3c9d2 100%); --plate-blend: soft-light, overlay, normal;
   --tex: linear-gradient(116deg, transparent 0 27%, rgba(255,255,255,.85) 27% 36%, transparent 36% 49%, rgba(255,255,255,.55) 49% 52%, transparent 52%),
     linear-gradient(64deg, transparent 0 57%, rgba(120,130,148,.2) 57% 100%), linear-gradient(26deg, rgba(255,255,255,.55) 0 20%, transparent 20%),
-    linear-gradient(150deg, transparent 0 78%, rgba(255,255,255,.4) 78% 86%, transparent 86%); }
+    linear-gradient(150deg, transparent 0 78%, rgba(255,255,255,.4) 78% 86%, transparent 86%),
+    repeating-linear-gradient(60deg, rgba(255,255,255,.2) 0 1px, transparent 1px 7px), repeating-linear-gradient(-60deg, rgba(90,100,120,.07) 0 1px, transparent 1px 7px);
+  --ground: rgba(20,28,44,.3); --grade: rgba(150,165,190,.5); }
 /* gold: rich polished gold, light streaks, glow and sparkles */
 .rc-gold { --ink: #3a2503; --ink-soft: #5f4210; --rule: rgba(74,48,4,.35); --line-in: rgba(255,250,215,.85); --spot: rgba(255,250,220,.7); --spark: #ffe28a; --emboss: 0 max(.5px, calc(var(--u) * .3)) 0 rgba(255,246,200,.6);
   --bezel: var(--tx-grain), linear-gradient(135deg, #fff8cc 0%, #d9a532 15%, #fff1a8 30%, #a8720e 48%, #f6d468 64%, #c58d1a 82%, #fff4bf 100%);
   --plate: var(--tx-grain-soft), linear-gradient(160deg, #fff3be 0%, #f6d978 24%, #e8b947 50%, #f3cf63 72%, #d9a233 100%); --plate-blend: soft-light, normal;
   --tex: radial-gradient(70% 40% at 74% 16%, rgba(255,255,236,.7), transparent 70%),
     linear-gradient(116deg, transparent 0 30%, rgba(255,255,240,.6) 30% 37%, transparent 37% 50%, rgba(255,255,240,.35) 50% 53%, transparent 53%),
-    linear-gradient(62deg, transparent 0 60%, rgba(150,96,10,.16) 60%); }
+    linear-gradient(62deg, transparent 0 60%, rgba(150,96,10,.16) 60%),
+    repeating-conic-gradient(from 0deg at 74% 14%, rgba(255,252,226,0) 0deg 5deg, rgba(255,252,226,.16) 5deg 6deg);
+  --ground: rgba(80,48,0,.32); --grade: rgba(220,160,40,.55); }
 /* gold rare (90+): deeper gold, turning sunburst, more sparkles */
 .rc-elite { --ink: #2c1a01; --ink-soft: #533808; --rule: rgba(60,36,0,.4); --line-in: rgba(255,246,200,.95); --spot: rgba(255,248,214,.75); --spark: #fff0b0; --emboss: 0 max(.5px, calc(var(--u) * .3)) 0 rgba(255,240,180,.6);
-  --bezel: var(--tx-grain), linear-gradient(135deg, #fffbe0 0%, #e3a923 14%, #fff2a6 28%, #8f5e06 46%, #ffe27a 60%, #b8800f 78%, #fff6c8 100%);
-  --plate: var(--tx-grain-soft), linear-gradient(160deg, #ffeeaa 0%, #f2c64a 26%, #d99a1f 52%, #efc24c 76%, #c4860f 100%); --plate-blend: soft-light, normal;
-  --tex: radial-gradient(75% 45% at 62% 22%, rgba(255,252,226,.8), transparent 70%), linear-gradient(116deg, transparent 0 32%, rgba(255,255,236,.5) 32% 38%, transparent 38%); }
+  --bezel: var(--tx-grain), linear-gradient(135deg, #fffbe0 0%, #d89a14 12%, #fff0a0 26%, #5e3c02 44%, #ffe27a 58%, #9c6a06 76%, #fff6c8 100%);
+  --plate: var(--tx-grain-soft), linear-gradient(160deg, #ffeaa0 0%, #eeb83a 24%, #c98a12 52%, #e9b53e 76%, #a8700a 100%); --plate-blend: soft-light, normal;
+  --tex: radial-gradient(75% 45% at 62% 22%, rgba(255,252,226,.85), transparent 70%), linear-gradient(116deg, transparent 0 32%, rgba(255,255,236,.5) 32% 38%, transparent 38%),
+    linear-gradient(64deg, transparent 0 62%, rgba(90,50,0,.18) 62%);
+  --ground: rgba(70,36,0,.38); --grade: rgba(230,150,20,.6); }
 .rc-elite .rc-fx { display: block; left: 58%; top: 26%; width: 240%; aspect-ratio: 1; transform: translate(-50%, -50%); mix-blend-mode: soft-light;
   background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,0) 0deg 5deg, rgba(255,255,255,.75) 5deg 7deg, rgba(255,255,255,0) 7deg 13deg);
   -webkit-mask-image: radial-gradient(circle closest-side, #000 18%, transparent 72%); mask-image: radial-gradient(circle closest-side, #000 18%, transparent 72%); animation: rc-rays 48s linear infinite; }
@@ -129,7 +158,7 @@
   --bezel: var(--tx-grain), linear-gradient(135deg, #fff5cc 0%, #c99528 14%, #fbe9a6 28%, #8c6210 46%, #f2d47e 62%, #b98b22 80%, #fff2bd 100%);
   --plate: var(--tx-grain-soft), radial-gradient(90% 55% at 60% 26%, #ffffff 0%, transparent 70%), linear-gradient(165deg, #fdfaf2 0%, #f3ecdc 45%, #e6dbc0 100%); --plate-blend: soft-light, normal, normal;
   --tex: var(--tx-tri), linear-gradient(116deg, transparent 0 30%, rgba(255,255,255,.7) 30% 37%, transparent 37%), linear-gradient(62deg, transparent 0 60%, rgba(196,170,110,.18) 60%);
-  --tex-size: calc(var(--u) * 9) calc(var(--u) * 15.6), auto, auto; }
+  --tex-size: calc(var(--u) * 9) calc(var(--u) * 15.6), auto, auto; --ground: rgba(90,70,30,.26); --grade: rgba(200,160,80,.4); }
 .rc-icon .rc-tex { -webkit-mask-image: radial-gradient(80% 62% at 50% 40%, rgba(0,0,0,.25), #000 92%); mask-image: radial-gradient(80% 62% at 50% 40%, rgba(0,0,0,.25), #000 92%); opacity: .55; }
 .rc-icon .rc-fx { display: block; inset: 0; width: 300%; mix-blend-mode: soft-light; opacity: .8;
   background: linear-gradient(105deg, transparent 0%, rgba(255,240,190,.9) 8%, transparent 16%, transparent 33%, rgba(255,240,190,.9) 41%, transparent 49%, transparent 66%, rgba(255,240,190,.9) 74%, transparent 82%); animation: rc-holo 7s linear infinite; }

@@ -1,4 +1,7 @@
-// Boot intro: a one-shot ~7 s SVG tackle cinematic on #boot, on a daylight rugby pitch.
+// Boot intro controller + the 2D fallback. The main intro is the three.js cut in src/intro3d.js (realistic athletes,
+// night pitch at grass level); this file picks it once the deferred scripts are in, or falls back to the SVG cut below
+// (no WebGL, athlete data not ready within a few seconds, ?intro2d).
+// 2D cut: a one-shot ~7 s SVG tackle cinematic on #boot, on a daylight rugby pitch.
 // Beats (action time): tracking shot of the runner sprinting along the 5 m line, ball in two hands then tucked (0-TC)
 // → the tackler chops his feet, sinks his hips and drives in (2.3-TC) → contact: shoulder into the hips, arms wrap
 // and lock round the thighs, slow-motion beat (TC) → the carrier's legs are held, his torso folds over the tackler's
@@ -17,11 +20,57 @@
   const R = (globalThis.Rugby = globalThis.Rugby || {});
   const boot = document.getElementById('boot');
   if (!boot) return;
+  const ballSrc0 = boot.querySelector('.bt-ball > g');
+  const ballMarkup0 = ballSrc0 ? ballSrc0.innerHTML : '';
+
+  // ---------- controller: picks the 3D intro (src/intro3d.js) once the deferred scripts are in, else this 2D cut ----------
+  // The page sits on a black frame until one of them starts. Skips: click / tap, or any key that isn't a bare
+  // modifier (Cmd+Shift+4 and friends must not skip). ui.js calls Rugby.Intro.ready(cb) once loading is done.
+  boot.classList.add('intro');
+  const ctl = { boot, waiting: null, finished: false, revealed: false, skipped: false, impl: null, failed: false };
+  function reveal() {
+    if (ctl.revealed) return;
+    ctl.revealed = true; off();
+    const cb = ctl.waiting; ctl.waiting = null;
+    if (cb) cb();
+    // free the GPU once the boot screen has faded out
+    setTimeout(() => { if (ctl.impl && ctl.impl.stop) ctl.impl.stop(); }, 900);
+  }
+  ctl.finish = () => { if (ctl.finished) return; ctl.finished = true; if (ctl.waiting) reveal(); else boot.classList.add('holding'); };
+  ctl.fail = () => { if (ctl.failed || ctl.revealed) return; ctl.failed = true; ctl.impl = start2d(); if (ctl.skipped && ctl.impl) ctl.impl.skip(); };
+  const skip = (e) => {
+    if (e && e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey || /^(Shift|Meta|Control|Alt|AltGraph|CapsLock|OS|Fn|Hyper|Super)$/.test(e.key))) return;
+    if (ctl.skipped) return;
+    ctl.skipped = true;
+    if (ctl.impl) ctl.impl.skip();
+    else if (ctl.waiting) { ctl.finished = true; reveal(); }   // still on the black frame and loading is done: straight to the hub
+  };
+  function off() { removeEventListener('keydown', skip, true); boot.removeEventListener('pointerdown', skip); }
+  addEventListener('keydown', skip, true);
+  boot.addEventListener('pointerdown', skip);
+  R.Intro = {
+    // ui.js calls this once loading is done; cb runs when the intro has played (or been skipped)
+    ready(cb) { ctl.waiting = cb; if (ctl.finished || (ctl.skipped && !ctl.impl)) { ctl.finished = true; reveal(); } },
+    seek(sec) { if (ctl.impl) ctl.impl.seek(sec); },
+    resume() { if (ctl.impl) ctl.impl.resume(); },
+    get done() { return ctl.finished; },
+    get length() { return ctl.impl ? ctl.impl.length : 0; },
+    get mode() { return ctl.impl ? ctl.impl.mode : 'wait'; },
+  };
+  function choose() {
+    if (ctl.impl || ctl.revealed) return;
+    let impl = null;
+    try { impl = R.Intro3D && !/[?&]intro2d\b/.test(location.search) ? R.Intro3D.start(ctl) : null; } catch (e) { console.warn('intro 3d', e); impl = null; }
+    if (impl) ctl.impl = impl; else ctl.fail();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', choose); else setTimeout(choose, 0);
+
+  // ---------- 2D fallback: SVG cut ----------
+  function start2d() {
   const NS = 'http://www.w3.org/2000/svg';
   const G = 360, HZ = 108;                                   // action ground line, horizon (world px)
   const TC = 3.1, TI = TC + 0.6, END_A = 6.75;              // contact, ground impact, end (action time)
-  const ballSrc = boot.querySelector('.bt-ball > g');
-  const ballMarkup = ballSrc ? ballSrc.innerHTML : '';
+  const ballMarkup = ballMarkup0;
 
   // ---------- math ----------
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -471,7 +520,7 @@
   const apply = (el, M) => { for (const k in el) el[k].setAttribute('transform', mstr(M[k])); };
 
   // ---------- frame ----------
-  let t0 = performance.now(), frozen = null, finished = false, revealed = false, waiting = null, skipped = false;
+  let t0 = performance.now(), frozen = null, finished = false, skipped = false, stopped = false;
   const tHit = realAt(TC), tImp = realAt(TI);
   function frame(t) {
     const a = actionAt(t), cc = camX(a), z = zoomAt(a);
@@ -534,32 +583,24 @@
     sheenGrad.setAttribute('x1', x - 70); sheenGrad.setAttribute('x2', x + 70);
   }
   function tick(now) {
-    if (frozen !== null || revealed) return;
+    if (frozen !== null || stopped) return;
     const t = skipped ? END : (now - t0) / 1000;
     if (t < END) { frame(t); requestAnimationFrame(tick); return; }
     frame(END);
-    if (!finished) { finished = true; if (waiting) return reveal(); boot.classList.add('holding'); }
+    if (!finished) { finished = true; ctl.finish(); if (ctl.revealed) return; }
     // idle hold: light sweep every 2.2 s while loading finishes
     const ik2 = (((now - t0) / 1000 - END) % 2.2) / 1.1;
     sheenAt(ik2 <= 1 ? ik2 : -1);
     requestAnimationFrame(tick);
   }
-  function reveal() {
-    off(); revealed = true;
-    const cb = waiting; waiting = null; if (cb) cb();
-  }
-  const skip = (e) => { if (e && e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey || /^(Shift|Meta|Control|Alt|CapsLock)$/.test(e.key))) return; if (!skipped) { skipped = true; if (frozen === null) requestAnimationFrame(tick); } };
-  function off() { removeEventListener('keydown', skip, true); boot.removeEventListener('pointerdown', skip); }
-  addEventListener('keydown', skip, true);
-  boot.addEventListener('pointerdown', skip);
   requestAnimationFrame(tick);
-
-  R.Intro = {
-    // ui.js calls this once loading is done; cb runs when the intro has played (or been skipped)
-    ready(cb) { waiting = cb; if (finished && frozen === null) reveal(); },
+  return {
+    skip() { if (!skipped) { skipped = true; if (frozen === null) requestAnimationFrame(tick); } },
     seek(sec) { frozen = sec; frame(Math.min(sec, END)); },
     resume() { frozen = null; t0 = performance.now() - END * 1000; requestAnimationFrame(tick); },
-    get done() { return finished; },
+    stop() { stopped = true; },
     get length() { return END; },
+    mode: '2d',
   };
+  }
 })();

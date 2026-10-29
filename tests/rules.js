@@ -780,6 +780,13 @@ for (const [hu, want] of [[1, 'held'], [0, 'try']]) {
     ok(g.state === 'play' && g.ball.kickType === 'dropout' && g.ball.lastTeam === 1, 'the goal-line drop-out is kicked by the defence');
   }
 }
+{
+  // over in the corner with nobody near: the AI runner rounds toward the posts before grounding it
+  const { g } = scene(952, 107, 8, { autopilot: true, defX: 30 });
+  const evs = run(g, 6, {}, (gg) => gg.state !== 'play');
+  const t = evs.find((e) => e.type === 'try');
+  ok(g.state === 'try' && t && t.y > 20, `unopposed: grounded nearer the posts (y ${t ? t.y.toFixed(1) : '-'} from 8)`);
+}
 
 // ---------- set pieces form up without teleports ----------
 // every player must get to a set piece on his own legs: no one moves more than 0.3 m in a 1/120 s step (36 m/s)

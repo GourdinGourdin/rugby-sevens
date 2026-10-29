@@ -1776,7 +1776,12 @@
         const c = b.carrier, d = this.dir(c.team);
         if (this.contact && this.contact.c === c) return; // in a tackle: the contact decides (try, held up, ruck)
         if ((d > 0 && c.x > F.TRY_HI) || (d < 0 && c.x < F.TRY_LO)) {
-          if (c.y >= 0 && c.y <= F.W) { this.scoreTry(c); return; }
+          if (c.y >= 0 && c.y <= F.W) {
+            // over with nobody near: an AI runner carries on round behind the posts for the easier conversion
+            // (he grounds it the moment a defender closes, or as he runs out of in-goal)
+            if (!this.isHuman(c) && this.inGoalRun(c)) return;
+            this.scoreTry(c); return;
+          }
         }
         if (c.y < 0 || c.y > F.W) {
           this.ev('out');
@@ -1829,6 +1834,13 @@
         if (b.lastTeam === defTeam && !b.deadKick) this.startRestart(1 - defTeam, this.ownLine(defTeam) + d * 5, b.y, 'SCRUM');
         else this.startRestart(defTeam, this.ownLine(defTeam) + d * 22, 35, '22 DROP-OUT');
       }
+    }
+
+    // running round in-goal after crossing: keep going while it is safe and the posts are still a way off
+    inGoalRun(c) {
+      const d = this.dir(c.team), deep = (c.x - this.attackLine(c.team)) * d;
+      if (Math.abs(c.y - 35) < 5 || deep > 8 || c.x < 1 || c.x > F.L - 1) return false;
+      return !this.teamPlayers(1 - c.team).some((o) => o.down <= 0 && !o.held && dist(o, c) < 5);
     }
 
     // 50:22: kicked from inside your own half, bounced in the field, then into touch inside the opponents' 22
@@ -1968,6 +1980,8 @@
       const c = this.ball.carrier;
       if (!c || this.isHuman(c) || c.held) return;
       const d = this.dir(c.team);
+      // over the line already (see inGoalRun): round toward the posts to ground it
+      if ((c.x - this.attackLine(c.team)) * d > 0) { c.tx = this.attackLine(c.team) + d * 4; c.ty = 35; c.sprint = true; return; }
       if (c.dropSet > 0) {
         // setting up the drop goal: a couple of steps, ball dropped onto the boot
         c.dropSet -= dt; c.tx = c.x + d * 2; c.ty = c.y; c.sprint = false;

@@ -47,8 +47,8 @@
     let lo = 0, hi = WT.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (WT[m] <= t) lo = m; else hi = m; }
     return (lo + (t - WT[lo]) / (WT[hi] - WT[lo])) * 0.001;
   }
-  // still intro (~5 s): push-in 0-3.3 s, navy 2.75-3.35, the mark glides into the lockup 3.35-3.9, SEVENS 3.95-4.45
-  const FADE0 = 2.75, FADE1 = 3.35, MARK0 = 3.35, MARK1 = 3.9, LOGO0 = 3.95, LOGO1 = 4.45;   // the word only after the mark has landed
+  // still intro (~5 s): push-in 0-3.3 s, navy 2.75-3.35, the ball blooms into a glow, the mark rises from it 3.5-3.8, SEVENS 3.95-4.45
+  const FADE0 = 2.75, FADE1 = 3.35, MARK0 = 3.3, MARK1 = 3.75, LOGO0 = 3.95, LOGO1 = 4.45;   // the word only after the mark has landed
   const END = 5.1;
 
   function supported() {
@@ -862,27 +862,33 @@
       fly.sy = clamp(2 * Math.hypot(E0[0] - C0[0], E0[1] - C0[1]) / (0.48 * fly.s), 0.5, 2.5);
       // no 180-degree folding: the band of the mark must land on the 3D ball band
     }
-    // the ball turns into the logo: a Brand mark laid on the 3D ball's silhouette crossfades in as the frame goes navy,
-    // then glides into its place in the lockup while SEVENS appears beside it
+    // the ball turns into the logo: the 3D ball's sheen blooms into a soft gold glow while the scene fades to navy
+    // (the ball fades out inside it), the glow drifts to the mark's place in the lockup and the Brand mark scales
+    // up out of it at its normal proportions; only one ball shape is ever on screen
+    const glowEl = document.createElement('div'); glowEl.className = 'in3-bloom';
     const flyEl = document.createElement('div');
     flyEl.className = 'in3-fly';
     flyEl.innerHTML = R.Brand ? R.Brand.mark({ cls: 'in3-flymark' }) : '';
+    const G0 = FADE0 - 0.1, MARKIN0 = MARK1 - 0.25, MARKIN1 = MARK1 + 0.05;
     function morph(t) {
       const lockMark = logo.querySelector('.sv-mark');
-      const m0 = sm(FADE0 + 0.22, FADE1, t), mv = smoother(clamp((t - MARK0) / (MARK1 - MARK0), 0, 1));
-      let tx = fly.x, ty = fly.y, ts = fly.s, tr = fly.r, sy = fly.sy;
-      if (lockMark && mv > 0) {
-        const rc = lockMark.getBoundingClientRect();
-        tx = lerp(fly.x, rc.left + rc.width / 2, mv); ty = lerp(fly.y, rc.top + rc.height / 2, mv);
-        ts = lerp(fly.s, rc.width, mv); tr = lerp(fly.r, Math.round((fly.r + 34) / 360) * 360 - 34, mv); sy = lerp(fly.sy, 1, mv);
-      }
-      const done = t >= LOGO1;   // the flying mark stays on top until the lockup (and its own mark) is fully in
-      flyEl.style.opacity = done ? 0 : m0.toFixed(3);
-      flyEl.style.transform = `translate(${(tx - ts / 2).toFixed(1)}px, ${(ty - ts / 2).toFixed(1)}px) rotate(${tr.toFixed(2)}deg) scale(1, ${sy.toFixed(3)}) rotate(34deg)`;
-      flyEl.style.width = flyEl.style.height = ts.toFixed(1) + 'px';
+      const rc = lockMark ? lockMark.getBoundingClientRect() : { left: W / 2, top: H / 2, width: 80, height: 80 };
+      const mx = rc.left + rc.width / 2, my = rc.top + rc.height / 2;
+      const mv = smoother(clamp((t - MARK0) / (MARK1 - MARK0), 0, 1));
+      // glow: grows over the ball, holds, drifts and shrinks onto the mark, then thins to a halo
+      const gIn = sm(G0, FADE1 - 0.05, t), gOut = sm(MARKIN0, LOGO1, t);
+      const gs = lerp(fly.s * 1.5, rc.width * 2.2, mv);
+      glowEl.style.opacity = (gIn * (1 - 0.75 * gOut)).toFixed(3);
+      glowEl.style.width = glowEl.style.height = gs.toFixed(1) + 'px';
+      glowEl.style.transform = `translate(${(lerp(fly.x, mx, mv) - gs / 2).toFixed(1)}px, ${(lerp(fly.y, my, mv) - gs / 2).toFixed(1)}px)`;
+      // mark: appears at its lockup slot, scaled up from the glow, upright, true proportions
+      const k = sm(MARKIN0, MARKIN1, t), done = t >= LOGO1;
+      flyEl.style.opacity = done ? 0 : k.toFixed(3);
+      const sc = 0.55 + 0.45 * k;
+      flyEl.style.width = flyEl.style.height = rc.width.toFixed(1) + 'px';
+      flyEl.style.transform = `translate(${(mx - rc.width / 2).toFixed(1)}px, ${(my - rc.height / 2).toFixed(1)}px) scale(${sc.toFixed(3)})`;
       if (lockMark) lockMark.style.opacity = done ? 1 : 0;
     }
-
     // ---------------- DOM: canvas + lockup ----------------
     const wrap = document.createElement('div');
     wrap.className = 'in3';
@@ -891,6 +897,7 @@
     logo.className = 'in3-logo';
     logo.innerHTML = '<div class="in3-glow"></div>' + (R.Brand ? R.Brand.lockup({ tag: false, cls: 'in3-lock' }) : '<span class="sv-word">SEVENS</span>');
     wrap.appendChild(logo);
+    wrap.appendChild(glowEl);
     wrap.appendChild(flyEl);
     const load = document.createElement('div'); load.className = 'in-load'; load.innerHTML = '<i></i>';
     wrap.appendChild(load);

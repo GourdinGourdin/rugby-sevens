@@ -407,7 +407,7 @@
             <div class="wo-engage">${tr('<span>Flexion</span><span>Liez</span><span>Jeu !</span>', '<span>Crouch</span><span>Bind</span><span>Set!</span>')}</div>
             <div class="wo-crest">${icon ? `<div class="wo-era">${esc(c.era || 'ICON')}</div>` : t ? R.Cards.crest(t) : ''}</div><div class="wo-big">${esc(icon ? tr('Icône', 'Icon') : t ? t.name : c.team || '')}</div></div></div>
           <div class="wo-layer"><div class="wo-wave wv-pos"><div class="wo-kicker">${tr('Poste', 'Position')}</div>
-            <div class="wo-shirt" style="--s1:${icon ? '#111A2E' : cols[0]};--s2:${icon ? '#E8B64C' : cols[1]}"><svg viewBox="0 0 200 210"><path d="M62 8 L138 8 L196 40 L178 92 L152 80 L152 204 L48 204 L48 80 L22 92 L4 40 Z" fill="var(--s1)" stroke="var(--s2)" stroke-width="6"/><path d="M80 8 Q100 22 120 8" fill="none" stroke="var(--s2)" stroke-width="6"/></svg><div class="wo-num${String(num).length > 1 ? ' two' : ''}">${num}</div></div>
+            <div class="wo-shirt" style="--s1:${icon ? '#111A2E' : cols[0]};--s2:${icon ? '#E8B64C' : cols[1]}"><svg viewBox="0 0 200 210"><path d="M62 8 L138 8 L196 40 L178 92 L152 80 L152 204 L48 204 L48 80 L22 92 L4 40 Z" fill="var(--s1)" stroke="var(--s2)" stroke-width="6"/><path d="M80 8 Q100 22 120 8" fill="none" stroke="var(--s2)" stroke-width="6"/></svg><div class="wo-num${String(num).length > 1 ? ' two' : ''}"><span>${num}</span></div></div>
             <div class="wo-big">${esc(R.Cards.POSITION[c.pos] || c.pos)}</div></div></div>
           <div class="wo-layer"><div class="wo-burst t-${R.Cards.tier(c)}"></div><div class="wo-shock"></div><div class="wo-cardwrap"><div class="wo-halo"></div>${R.Cards.html(c, r.isNew ? `<div class="badge">${tr('NOUVEAU', 'NEW')}</div>` : `<div class="badge dupe">+${R.DUPE_REFUND[c.rarity]} ◉</div>`, { flippable: true })}
             <div class="wo-name">${esc(c.name)}</div><div class="wo-meta">${esc(c.team || '')}</div></div></div>`;
@@ -496,6 +496,11 @@
         const wp = q('.wv-pos');
         anim(wp, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
         anim(q('.wo-shirt'), [{ transform: 'perspective(700px) rotateY(-90deg)' }, { transform: 'perspective(700px) rotateY(12deg)', offset: 0.7 }, { transform: 'perspective(700px) rotateY(0)' }], { duration: 600, easing: 'ease-out' });
+        { // centre the ink, not the advance box (Bebas digits have uneven side bearings)
+          const n = q('.wo-num'), sp = n && n.firstElementChild;
+          if (sp) { const cs = getComputedStyle(n), cx = document.createElement('canvas').getContext('2d'); cx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            const m = cx.measureText(sp.textContent); sp.style.display = 'inline-block'; sp.style.transform = `translateX(${((m.actualBoundingBoxLeft - m.actualBoundingBoxRight) + m.width) / 2}px)`; }
+        }
         anim(q('.wo-num'), [{ opacity: 0, transform: 'scale(2)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 300, delay: 420, easing: 'cubic-bezier(.3,1.5,.6,1)' });
         anim(wp.querySelector('.wo-big'), [{ opacity: 0, letterSpacing: '.4em' }, { opacity: 1, letterSpacing: '.02em' }], { duration: 400, delay: 500 });
         if (it >= 3) setTimeout(() => { if (!skipped) o.classList.add('wo-shake'); }, 700);

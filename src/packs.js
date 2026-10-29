@@ -230,11 +230,145 @@
     })(t0);
   }
 
+  // ---------- stadium light show (canvas, behind the walkout) ----------
+  // One low-res 2D canvas, one rAF loop: a colour wash, volumetric floodlight beams that sweep or converge,
+  // god rays around the card, drifting dust and spark bursts. Everything eases toward a target "mood"
+  // (colours, energy, focus...), so the waves cross-fade instead of cutting. Only opacity-like work per frame.
+  const hexRGB = (h) => { h = String(h || '#ffffff').replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); const n = parseInt(h.slice(0, 6), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+  // additive light from a near-black colour is invisible: lift dark colours toward ivory (NZ black → silver)
+  const lightOf = (hex) => { const c = hexRGB(hex), l = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255; if (l >= 0.32) return c; const k = 0.62 - l; return c.map((v, i) => Math.round(v + ([244, 239, 230][i] - v) * k)); };
+  function lightShow(host) {
+    const cv = document.createElement('canvas'); cv.className = 'po-fx'; cv.setAttribute('aria-hidden', 'true');
+    host.insertBefore(cv, host.querySelector('.po-stage'));
+    const ctx = cv.getContext('2d');
+    const RES = 0.5; // half-res: beams and washes are soft anyway, and it keeps fill cost tiny
+    let W = 0, H = 0;
+    const size = () => { W = Math.max(1, Math.round(innerWidth * RES)); H = Math.max(1, Math.round(innerHeight * RES)); cv.width = W; cv.height = H; };
+    size(); addEventListener('resize', size);
+    const still = reduced();
+    // state eases toward goal
+    const cur = { cols: [[232, 182, 76], [244, 239, 230], [59, 108, 255]], energy: 0, focus: 0, wash: 0, rays: 0, speed: 0.4, beams: 0 };
+    let goal = Object.assign({}, cur, { cols: cur.cols.map((c) => c.slice()) });
+    let origins = [], pylons = [], flare = 0, sweepT = -1, t = 0, last = performance.now(), alive = true, raf = 0;
+    // dust: a fixed pool, drifting up through the light
+    const dust = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), v: 0.012 + Math.random() * 0.03, s: 0.6 + Math.random() * 1.6, p: Math.random() * 6.28, c: Math.random() * 3 | 0 }));
+    let dustN = 40;
+    const sparks = [];
+    // soft round sprite, tinted per mood colour (rebuilt only when a mood is set)
+    const sprite = (rgb) => { const s = document.createElement('canvas'); s.width = s.height = 32; const g = s.getContext('2d'); const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, `rgba(${rgb},.9)`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return s; };
+    let sprites = goal.cols.map((c) => sprite(c.join(',')));
+    const readPylons = () => {
+      pylons = [...host.querySelectorAll('.wo-lights i')];
+      origins = pylons.map((el) => { const r = el.getBoundingClientRect(); return [(r.left + r.width / 2) * RES, (r.top + r.height * 0.8) * RES]; });
+    };
+    function set(m) {
+      if (m.cols) { goal.cols = [0, 1, 2].map((i) => lightOf(m.cols[i % m.cols.length])); sprites = goal.cols.map((c) => sprite(c.join(','))); }
+      for (const k of ['energy', 'focus', 'wash', 'rays', 'speed', 'beams']) if (m[k] != null) goal[k] = m[k];
+      if (m.dust != null) dustN = Math.min(dust.length, m.dust);
+      if (m.beams) readPylons();
+      if (still) draw(0);
+    }
+    // spark burst from the centre (or a point): n sparks, speed scale, life in s
+    function burst(n, o = {}) {
+      if (still) return;
+      const cx = (o.x != null ? o.x : 0.5) * W, cy = (o.y != null ? o.y : 0.5) * H, sp = (o.speed || 1) * Math.min(W, H);
+      for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = sp * (0.25 + Math.random() * 0.9);
+        sparks.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - sp * 0.15, life: (o.life || 1.3) * (0.6 + Math.random() * 0.6), age: 0, s: 0.8 + Math.random() * 2.2, c: i % 3 }); }
+      if (sparks.length > 600) sparks.splice(0, sparks.length - 600);
+    }
+    const pulse = (k = 1) => { flare = Math.max(flare, k); };
+    const sweep = () => { sweepT = 0; };
+    const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
+    function draw(dt) {
+      // ease toward the goal (~0.35 s time constant), flare decays fast
+      const k = still ? 1 : 1 - Math.exp(-dt * 3);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) cur.cols[i][j] += (goal.cols[i][j] - cur.cols[i][j]) * k;
+      for (const q of ['energy', 'focus', 'wash', 'rays', 'speed']) cur[q] += (goal[q] - cur[q]) * k;
+      cur.beams += (goal.beams - cur.beams) * k;
+      flare *= Math.exp(-dt * 3.2);
+      const E = cur.energy + flare * 0.6, [c0, c1, c2] = cur.cols;
+      ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'lighter';
+      // 1) colour wash: two big soft pools (left / right) breathing slowly, and a floor glow
+      if (cur.wash > 0.01) {
+        const b = 0.85 + Math.sin(t * 1.3) * 0.15, A = cur.wash * Math.min(1, E) * 0.42 * b;
+        for (const [x, c] of [[0.18 + Math.sin(t * 0.4) * 0.05, c0], [0.82 - Math.sin(t * 0.4) * 0.05, c1]]) {
+          const g = ctx.createRadialGradient(x * W, H * 0.55, 0, x * W, H * 0.55, W * 0.55); g.addColorStop(0, rgba(c, A)); g.addColorStop(1, rgba(c, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        }
+        const g = ctx.createRadialGradient(W / 2, H * 1.05, 0, W / 2, H * 1.05, W * 0.5); g.addColorStop(0, rgba(c2, A * 0.8)); g.addColorStop(1, rgba(c2, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      }
+      // 2) god rays turning slowly around the card
+      if (cur.rays > 0.01) {
+        const n = 16, R = Math.hypot(W, H) * 0.7, cx = W / 2, cy = H / 2, rot = t * 0.12;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, rgba(c0, 0.34 * cur.rays * Math.min(1.3, E))); g.addColorStop(0.55, rgba(c0, 0.08 * cur.rays)); g.addColorStop(1, rgba(c0, 0));
+        ctx.fillStyle = g; ctx.beginPath();
+        for (let i = 0; i < n; i++) { const a = rot + i * 6.283 / n, w = 0.05 + (i % 3) * 0.025; ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a - w) * R, cy + Math.sin(a - w) * R); ctx.lineTo(cx + Math.cos(a + w) * R, cy + Math.sin(a + w) * R); ctx.closePath(); }
+        ctx.fill();
+      }
+      // 3) volumetric floodlight beams from the pylons: sweep the pitch, or converge on the centre (focus)
+      const nb = Math.min(origins.length, Math.ceil(cur.beams - 0.01));
+      for (let i = 0; i < nb; i++) {
+        if (pylons[i] && !pylons[i].classList.contains('on')) continue;
+        const [ox, oy] = origins[i], side = ox < W / 2 ? 1 : -1;
+        const aim = Math.atan2(H * 0.52 - oy, W / 2 - ox);
+        const wander = Math.PI / 2 - side * (0.32 + 0.14 * Math.sin(i * 1.9)) + Math.sin(t * cur.speed * (0.8 + i * 0.13) + i * 1.7) * 0.32;
+        const a = wander + (aim - wander) * cur.focus, L = Math.hypot(W, H) * 1.05;
+        const spread = (0.11 - 0.05 * cur.focus) * (i >= 4 ? 0.8 : 1), col = cur.cols[i % 3];
+        const A = Math.min(1.2, E) * (0.2 + 0.08 * cur.focus) * Math.min(1, cur.beams - i);
+        for (const [ws, as] of [[1, 0.45], [0.55, 0.7], [0.22, 1]]) { // soft outer cone → bright core
+          const ex = ox + Math.cos(a) * L, ey = oy + Math.sin(a) * L, px = -Math.sin(a), py = Math.cos(a), hw = L * spread * ws;
+          const g = ctx.createLinearGradient(ox, oy, ex, ey); g.addColorStop(0, rgba(col, A * as)); g.addColorStop(0.45, rgba(col, A * as * 0.35)); g.addColorStop(1, rgba(col, 0));
+          ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(ox - px * 2, oy - py * 2); ctx.lineTo(ox + px * 2, oy + py * 2); ctx.lineTo(ex + px * hw, ey + py * hw); ctx.lineTo(ex - px * hw, ey - py * hw); ctx.closePath(); ctx.fill();
+        }
+        // lens bloom at the lamp
+        const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, H * 0.12); g.addColorStop(0, rgba([255, 255, 255], A * 1.2)); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(ox - H * 0.12, oy - H * 0.12, H * 0.24, H * 0.24);
+      }
+      // 4) dust drifting up through the light
+      const da = Math.min(1, 0.25 + E * 0.6);
+      for (let i = 0; i < dustN; i++) {
+        const d = dust[i];
+        if (!still) { d.y -= d.v * dt * (0.6 + E); d.x += Math.sin(t * 0.7 + d.p) * 0.0004; if (d.y < -0.02) { d.y = 1.02; d.x = Math.random(); } }
+        const tw = 0.5 + 0.5 * Math.sin(t * 2.2 + d.p * 3), s = d.s * (W / 800) * 4;
+        ctx.globalAlpha = da * tw * 0.55; ctx.drawImage(sprites[d.c], d.x * W - s / 2, d.y * H - s / 2, s, s);
+      }
+      // 5) sparks
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const p = sparks[i]; p.age += dt; if (p.age >= p.life) { sparks.splice(i, 1); continue; }
+        p.vx *= 1 - dt * 1.4; p.vy = p.vy * (1 - dt * 1.4) + H * 0.25 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        const f = 1 - p.age / p.life, s = p.s * (W / 800) * 5 * (0.5 + f);
+        ctx.globalAlpha = f; ctx.drawImage(sprites[p.c], p.x - s / 2, p.y - s / 2, s, s);
+      }
+      ctx.globalAlpha = 1;
+      // 6) a broadcast-style light sweep across the screen between waves
+      if (sweepT >= 0) {
+        sweepT += dt / 0.7; if (sweepT > 1) sweepT = -1;
+        else { const x = (-0.3 + sweepT * 1.6) * W, g = ctx.createLinearGradient(x - W * 0.12, 0, x + W * 0.12, 0), A = Math.sin(sweepT * Math.PI) * 0.22;
+          g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, rgba(c0.map((v) => (v + 255) / 2), A)); g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.save(); ctx.transform(1, 0, -0.35, 1, H * 0.17, 0); ctx.fillStyle = g; ctx.fillRect(x - W * 0.12, 0, W * 0.24, H); ctx.restore(); }
+      }
+      // 7) flare: a white bloom at the centre on beats / the reveal
+      if (flare > 0.02) { const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, W * 0.45); g.addColorStop(0, rgba([255, 255, 255], flare * 0.35)); g.addColorStop(0.3, rgba(c0, flare * 0.2)); g.addColorStop(1, rgba(c0, 0)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    function loop(now) {
+      if (!alive) return;
+      const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+      draw(dt);
+      raf = requestAnimationFrame(loop);
+    }
+    if (still) draw(0); else raf = requestAnimationFrame(loop);
+    const destroy = () => { alive = false; cancelAnimationFrame(raf); removeEventListener('resize', size); cv.remove(); };
+    return { set, burst, pulse, sweep, destroy, readPylons };
+  }
+
   // ---------- the opening ----------
   const INT = { bronze: 0, silver: 1, gold: 2, elite: 3, icon: 3 };
   // light colour per tier: copper, ice white, gold, deep gold (90+), ivory-gold (icons)
   const TIER_HINT = { bronze: '#e39a62', silver: '#dfe8ff', gold: '#f5c542', elite: '#ffb928', icon: '#fff0c4' };
   const hintOf = (c) => TIER_HINT[R.Cards.tier(c)] || '#f5c542';
+  // ambient light of the pack itself while it waits to be torn
+  const PACK_LIGHT = { bronze: '#e39a62', silver: '#dfe8ff', gold: '#f5c542', icon: '#fff0c4' };
   // a torn edge: jagged line across the pack at y% (top piece keeps above, the pack keeps below)
   const jag = (y, top) => { const pts = []; for (let i = 0; i <= 18; i++) pts.push(`${(i / 18 * 100).toFixed(1)}% ${(y + (i % 2 ? 1.1 : -0.9) + Math.sin(i * 2.3) * 0.6).toFixed(2)}%`); return top ? `polygon(-5% -5%, 105% -5%, ${pts.reverse().join(', ')})` : `polygon(${pts.join(', ')}, 105% 105%, -5% 105%)`; };
   const intensityOf = (c) => INT[R.Cards.tier(c)] || 0;
@@ -271,6 +405,8 @@
     const $ = (s) => o.querySelector(s);
     const stage = $('.po-stage'), flash = $('.po-flash'), hint = $('.po-hint'), foot = $('.po-foot'), count = $('.po-count');
     $('.po-top').style.visibility = 'hidden';
+    const show = lightShow(o);
+    o.classList.add('po-canvas');
     const fire = (fo) => { flash.style.setProperty('--fo', fo); flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); };
 
     let clickWait = null; // resolve function for "click to continue"
@@ -302,7 +438,7 @@
     o.addEventListener('click', onClick);
     addEventListener('keydown', onKey, true);
     addEventListener('keyup', onKeyUp, true);
-    const close = () => { stepAdv = null; removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); o.classList.add('out'); setTimeout(() => o.remove(), 260); };
+    const close = () => { stepAdv = null; show.destroy(); removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); o.classList.add('out'); setTimeout(() => o.remove(), 260); };
 
     // phone fit for the recap (cards.css keeps the desktop grid): smaller cards, three to a row,
     // so all cards + actions sit in one 390x844 screen without scrolling
@@ -317,6 +453,7 @@
     (async () => {
       // 1) the pack drops in; click to tear it
       stage.innerHTML = `<div class="po-pack">${packArt(pack)}<div class="po-leak"></div></div>`;
+      show.set({ cols: [PACK_LIGHT[pack.id] || '#E8B64C', '#F4EFE6', '#3B6CFF'], energy: 0.35, wash: 0.35, dust: 50, beams: 0, rays: 0 });
       audio.play('pack_shake');
       await next();
       hint.style.display = 'none';
@@ -324,6 +461,7 @@
       pk.classList.add('charging');
       if (best >= 2) $('.po-rays').style.opacity = best >= 3 ? '.55' : '.35';
       $('.po-glow').style.opacity = String(0.3 + best * 0.15);
+      show.set({ cols: [hintOf(bestCard), '#F4EFE6', PACK_LIGHT[pack.id] || '#E8B64C'], energy: 0.55 + best * 0.15, wash: 0.5 + best * 0.1, dust: 60 + best * 25 });
       const amp0 = 1.5, amp1 = [4, 6, 10, 16][best], T = reduced() ? 200 : 900 + best * 350;
       const t0 = performance.now();
       await new Promise((ok) => {
@@ -342,6 +480,7 @@
       pk.classList.remove('charging');
       pk.querySelector(':scope > .pk').style.clipPath = jag(8.2, false);
       fire(0.5 + best * 0.15); audio.play('card_flip');
+      show.burst(30 + best * 30, { y: 0.3, speed: 0.9 }); show.pulse(0.6 + best * 0.2);
       requestAnimationFrame(() => tear.classList.add('fly'));
       pk.classList.add('torn');
       await wait(reduced() ? 50 : 650);
@@ -364,6 +503,7 @@
       $('.po-rays').style.opacity = '0';
       $('.po-glow').style.opacity = '.25';
       o.style.setProperty('--hint', hintOf(bestCard));
+      show.set({ cols: [hintOf(bestCard), '#F4EFE6', '#3B6CFF'], energy: 0.3, wash: 0.3, beams: 0, rays: best >= 2 ? 0.25 : 0, focus: 0, dust: 60 });
       recap();
     })();
 
@@ -399,7 +539,7 @@
         const num = ({ PR: 1, HK: 2, LK: 4, FL: 6, N8: 8, SH: 9, FH: 10, CE: 12, WG: 11, FB: 15 })[c.pos] || 7;
         const nc = NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'];
         // the stadium: floodlight pylons, goal posts and a try line (gold+), lit up wave by wave
-        const lights = it >= 1 ? `<div class="wo-lights">${'<i></i>'.repeat(it >= 2 ? 4 : 2)}</div>` : '';
+        const lights = it >= 1 ? `<div class="wo-lights">${'<i></i>'.repeat(it >= 3 ? 6 : it >= 2 ? 4 : 2)}</div>` : '';
         const posts = it >= 2 ? '<div class="wo-posts"><i></i><i></i><b></b></div><div class="wo-tryline"></div>' : '';
         stage.innerHTML = `<div class="wo-layer wo-herolayer"></div><div class="wo-world">${lights}${posts}${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
           <div class="wo-layer"><div class="wo-wave wv-nat"><div class="wo-kicker">Nation</div><div class="wo-unfurl" style="--f1:${nc[0]};--f2:${nc[1]}"><div class="wo-sheen"></div>${R.Cards.flag(c.nat)}</div><div class="wo-big">${esc(nat)}</div></div></div>
@@ -426,8 +566,11 @@
           for (const el of stage.querySelectorAll('.wo-wave')) el.style.opacity = '0';
           // the stadium stays lit behind the card
           stage.querySelectorAll('.wo-lights i, .wo-posts, .wo-tryline').forEach((el) => el.classList.add('on'));
-          o.classList.remove('wo-shake');
           if (it >= 1) fire(it >= 3 ? 1 : it === 2 ? 0.7 : 0.35);
+          // the lights fan out wide over the card, god rays for gold+, a spark burst that grows with the tier
+          show.set({ cols: icon ? ['#F6DFA0', '#F4EFE6', '#E8B64C'] : [hintOf(c), '#F4EFE6', it >= 2 ? '#E8B64C' : hintOf(c)], energy: [0.3, 0.6, 0.85, 1][it], focus: 0, wash: [0.3, 0.45, 0.6, 0.75][it],
+            rays: [0, 0.2, 0.6, 0.9][it], speed: 0.35, beams: [0, 2, 4, 6][it], dust: [40, 70, 110, 150][it] });
+          if (it >= 1) { show.burst([0, 40, 110, 220][it], { speed: [0, 0.8, 1.1, 1.4][it] }); show.pulse([0, 0.3, 0.5, 0.7][it]); }
           audio.play('reveal_' + c.rarity);
           anim(q('.wo-burst'), [{ opacity: 0, transform: 'scale(.15) rotate(-20deg)' }, { opacity: 1, transform: 'scale(1.08) rotate(0deg)', offset: 0.35 }, { opacity: it >= 2 ? 0.8 : 0.55, transform: 'scale(1) rotate(8deg)' }], { duration: it >= 2 ? 1400 : 900, easing: 'cubic-bezier(.2,.9,.2,1)' });
           if (it >= 2) anim(shock, [{ opacity: 0.9, transform: 'scale(.1)' }, { opacity: 0, transform: 'scale(6)' }], { duration: 900, easing: 'ease-out' });
@@ -459,22 +602,25 @@
         const out = (el) => anim(el, [{ opacity: 1, transform: 'none', filter: 'blur(0)' }, { opacity: 0, transform: `scale(${it >= 3 ? 1.4 : 0.92})`, filter: 'blur(6px)' }], { duration: 200, easing: 'ease-in' });
         const beat = (n, gap, str = 0.5) => { for (let k = 0; k < n; k++) anim(q('.wo-beat'), [{ opacity: str, transform: 'scale(1.1)' }, { opacity: 0, transform: 'scale(.95)' }], { duration: Math.min(380, gap * 0.9), delay: k * gap, easing: 'ease-out', fill: 'none' }); };
 
+        const TK = [0.4, 0.55, 0.8, 1][it]; // light-show strength by tier: silver < gold < elite / icon
+        show.set({ cols: [hintOf(c), '#F4EFE6', hintOf(c)], energy: 0.45 * TK + 0.2, focus: 0, wash: 0.25, rays: 0, speed: 0.5 + it * 0.25, beams: [0, 2, 4, 6][it], dust: [40, 60, 90, 130][it] });
         // wave 0: the floodlights come on one pylon at a time (and the tunnel rings for gold+)
         stage.querySelectorAll('.wo-lights i').forEach((l, k) => cancel.push(((id) => () => clearTimeout(id))(setTimeout(() => l.classList.add('on'), 120 + k * 170 * S))));
         stage.querySelectorAll('.wo-ring').forEach((rg, k) => anim(rg, [{ opacity: 0.85, transform: 'scale(.03)' }, { opacity: 0, transform: 'scale(1.7)' }], { duration: 750, delay: k * 130, easing: 'ease-in' }));
-        $('.po-rays').style.opacity = it >= 3 ? '.55' : it === 2 ? '.35' : '0';
+        $('.po-rays').style.opacity = '0';
         if (it >= 2) setTimeout(() => { if (!skipped) stage.querySelectorAll('.wo-posts, .wo-tryline').forEach((el) => el.classList.add('on')); }, 500);
         await hold(it >= 2 ? 800 * S : 350); if (skipped) return;
 
         // wave 1: NATION — flag unfurls, anthem-style beats (a building haka rhythm for elite/icon)
         audio.play('card_flip');
         const wn = q('.wv-nat');
+        show.set({ cols: [nc[0], nc[1], nc[0]], energy: 0.6 * TK + 0.25, wash: 0.75, focus: 0.15 });
+        show.sweep(); if (it >= 2) show.burst(it >= 3 ? 60 : 30, { y: 0.42, speed: 0.6, life: 1.6 });
         anim(wn, [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' });
         anim(q('.wo-unfurl'), [{ clipPath: 'inset(0 100% 0 0)', transform: 'perspective(600px) rotateY(35deg) skewY(4deg)' }, { clipPath: 'inset(0 0 0 0)', transform: 'perspective(600px) rotateY(-8deg) skewY(-2deg)', offset: 0.6 }, { clipPath: 'inset(0 0 0 0)', transform: 'perspective(600px) rotateY(0) skewY(0)' }], { duration: 900 * S, easing: 'cubic-bezier(.2,.8,.2,1)' });
-        if (it >= 3) { o.classList.add('wo-shake'); let tt = 0, gap = 480; while (tt < 1300 * S) { const d = tt; cancel.push(((id) => () => clearTimeout(id))(setTimeout(() => { if (!skipped) beat(1, 0, 0.6); }, d))); tt += gap; gap = Math.max(130, gap * 0.78); } }
+        if (it >= 3) { let tt = 0, gap = 480; while (tt < 1300 * S) { const d = tt; cancel.push(((id) => () => clearTimeout(id))(setTimeout(() => { if (!skipped) { beat(1, 0, 0.6); show.pulse(0.35); } }, d))); tt += gap; gap = Math.max(130, gap * 0.78); } }
         else if (it === 2) beat(3, 420 * S, 0.4);
         await hold(1300 * S); if (skipped) return;
-        o.classList.remove('wo-shake');
         await out(wn);
 
         // wave 2: CLUB — "Flexion · Liez · Jeu !" then the crest engages
@@ -482,12 +628,15 @@
         if (!(t && t.league === 'intl' && !icon)) {
           const wc = q('.wv-club'), words = wc.querySelectorAll('.wo-engage span'), crest = q('.wo-crest');
           anim(wc, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+          show.set({ cols: [cols[0], cols[1], icon ? '#F4EFE6' : cols[0]], energy: 0.6 * TK + 0.25, wash: 0.8, focus: 0.35 }); show.sweep();
           const call = it >= 2 ? 300 * S : 0;
           if (call) words.forEach((w, k) => anim(w, [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: k === 2 ? 1 : 0.35, transform: 'scale(1)' }], { duration: call, delay: k * call }));
           else wc.querySelector('.wo-engage').style.display = 'none';
           anim(crest, [{ opacity: 0, transform: 'translateX(-60%) scale(1.8) rotate(-8deg)' }, { opacity: 0, transform: 'translateX(-60%) scale(1.8) rotate(-8deg)', offset: 0.01 }, { opacity: 1, transform: 'translateX(0) scale(.92) rotate(0)', offset: 0.75 }, { opacity: 1, transform: 'scale(1)' }], { duration: 420, delay: call * 3, easing: 'cubic-bezier(.6,0,.3,1.4)' });
           anim(wc.querySelector('.wo-big'), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: call * 3 + 260 });
-          if (it >= 2) setTimeout(() => { if (!skipped) { fire(it >= 3 ? 0.45 : 0.25); beat(1, 0, 0.7); } }, call * 3 + 320);
+          // "Set!": the crest hits, the beams snap onto it
+          const setHit = () => { show.set({ focus: 0.85, energy: 0.75 * TK + 0.3 }); show.pulse(0.5 + it * 0.15); show.burst(it >= 3 ? 90 : it === 2 ? 50 : 20, { y: 0.45, speed: 0.8 }); };
+          cancel.push(((id) => () => clearTimeout(id))(setTimeout(() => { if (!skipped) { if (it >= 2) { fire(it >= 3 ? 0.45 : 0.25); beat(1, 0, 0.7); } setHit(); } }, call * 3 + 320)));
           await hold(call * 3 + 1100 * S); if (skipped) return;
           await out(wc);
         }
@@ -495,6 +644,7 @@
         // wave 3: POSTE — the shirt back swings round to show the number
         const wp = q('.wv-pos');
         anim(wp, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+        show.set({ cols: [hintOf(c), icon ? '#E8B64C' : cols[0], '#F4EFE6'], energy: 0.6 * TK + 0.3, wash: 0.4, focus: 0.7 }); show.sweep();
         anim(q('.wo-shirt'), [{ transform: 'perspective(700px) rotateY(-90deg)' }, { transform: 'perspective(700px) rotateY(12deg)', offset: 0.7 }, { transform: 'perspective(700px) rotateY(0)' }], { duration: 600, easing: 'ease-out' });
         { // centre the ink, not the advance box (Bebas digits have uneven side bearings)
           const n = q('.wo-num'), sp = n && n.firstElementChild;
@@ -503,10 +653,11 @@
         }
         anim(q('.wo-num'), [{ opacity: 0, transform: 'scale(2)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 300, delay: 420, easing: 'cubic-bezier(.3,1.5,.6,1)' });
         anim(wp.querySelector('.wo-big'), [{ opacity: 0, letterSpacing: '.4em' }, { opacity: 1, letterSpacing: '.02em' }], { duration: 400, delay: 500 });
-        if (it >= 3) setTimeout(() => { if (!skipped) o.classList.add('wo-shake'); }, 700);
         await hold(1100 * S); if (skipped) return;
         await out(wp);
-        await hold(it >= 2 ? 180 : 60);
+        // build-up: every beam locks onto the centre and swells before the card lands (longer for elite / icon)
+        show.set({ focus: 1, energy: 0.7 * TK + 0.25, wash: 0.45, rays: it >= 2 ? 0.3 : 0 }); show.pulse(0.12 + it * 0.05);
+        await hold(it >= 3 ? 520 : it >= 2 ? 320 : 120);
         if (!skipped) reveal();
       });
     }

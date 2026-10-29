@@ -256,7 +256,7 @@
 .po.out { animation: po-out .25s ease forwards; }
 @keyframes po-out { to { opacity: 0; } }
 .po-glow { position: absolute; left: 50%; top: 50%; width: 80vmin; height: 80vmin; margin: -40vmin; border-radius: 50%; background: radial-gradient(closest-side, var(--hint, #3b7bff), transparent); opacity: .25; filter: blur(10px); transition: opacity .5s, background .5s; }
-.po-rays { position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax; opacity: 0; transition: opacity .6s; filter: blur(1px);
+.po-rays { position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax; opacity: 0; transition: opacity .6s; will-change: transform;
   background: repeating-conic-gradient(from 0deg, transparent 0deg 6.2deg, color-mix(in srgb, var(--hint, #9fb2ff) 70%, transparent) 7.2deg 7.8deg, transparent 8.8deg 15deg);
   -webkit-mask-image: radial-gradient(circle, transparent 3%, #000 18%, #000 45%, transparent 68%); mask-image: radial-gradient(circle, transparent 3%, #000 18%, #000 45%, transparent 68%); animation: spin 18s linear infinite; }
 .po-stage { position: absolute; inset: 0; display: grid; place-items: center; perspective: 1400px; }
@@ -280,6 +280,7 @@
 .po-count { font-family: var(--display); font-size: 22px; letter-spacing: 2px; color: rgba(255,255,255,.75); }
 .po-btns { display: flex; gap: 8px; }
 .po-btn { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); color: #fff; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 13px; }
+.po-btn { background: rgba(10,14,26,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .po-btn:hover { background: rgba(255,255,255,.18); }
 .po-foot { position: absolute; left: 0; right: 0; bottom: 5vh; display: flex; justify-content: center; gap: 12px; z-index: 5; }
 .po-foot .btn { width: auto; margin: 0; padding: 12px 34px; }
@@ -412,9 +413,14 @@
 .wo-lights i::after { content: ''; position: absolute; left: 50%; top: 100%; width: 60vmin; height: 90vh; margin-left: -30vmin; opacity: 0; transition: opacity .4s;
   background: linear-gradient(180deg, rgba(244,239,230,.22), transparent 80%); clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%); }
 .wo-lights i:nth-child(1) { left: 4vw; transform: rotate(-12deg); } .wo-lights i:nth-child(2) { right: 4vw; transform: rotate(12deg); }
+.wo-lights i:nth-child(1), .wo-lights i:nth-child(2) { top: 10vh; } .wo-lights i:nth-child(3), .wo-lights i:nth-child(4) { top: 6vh; } /* clear of the Skip / Open all buttons */
 .wo-lights i:nth-child(3) { left: 22vw; top: 1vh; transform: rotate(-6deg) scale(.7); } .wo-lights i:nth-child(4) { right: 22vw; top: 1vh; transform: rotate(6deg) scale(.7); }
 .wo-lights i.on { opacity: 1; box-shadow: 0 0 40px 10px rgba(244,239,230,.55), 0 0 120px 30px color-mix(in srgb, var(--hint) 40%, transparent); }
 .wo-lights i.on::after { opacity: 1; }
+.wo-lights i:nth-child(5) { left: 39vw; top: -1vh; transform: rotate(-3deg) scale(.5); } .wo-lights i:nth-child(6) { right: 39vw; top: -1vh; transform: rotate(3deg) scale(.5); }
+/* the canvas light show (packs.js lightShow) draws the moving beams: the static CSS cones step aside */
+.po-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.po-canvas .wo-lights i::after { display: none; }
 .wo-posts { position: absolute; left: 50%; bottom: 12vh; width: 34vmin; height: 62vh; margin-left: -17vmin; opacity: 0; transition: opacity .6s; }
 .wo-posts i { position: absolute; bottom: 0; width: 1.1vmin; height: 100%; background: linear-gradient(90deg, #F4EFE6, #c9c2b4); box-shadow: 0 0 18px rgba(244,239,230,.35); }
 .wo-posts i:first-child { left: 0; } .wo-posts i:nth-child(2) { right: 0; }

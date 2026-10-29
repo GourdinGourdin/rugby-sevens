@@ -1,8 +1,8 @@
 // Boot intro, three.js version (src/intro.js is the controller and keeps the 2D SVG cut as the fallback).
-// One fixed, low, side-on shot of a floodlit night pitch: a carrier in black runs in with the ball tucked, a tackler in crimson
-// chops him at the hips (shoulder in, arms locked round the thighs), the carrier folds over him and both go
-// down; the gold ball pops loose, tumbles in slow motion, bounces on the turf and kicks up soil and grass;
-// then a fade to navy and the SEVENS lockup (Rugby.Brand).
+// A single still scene (~5 s): on a floodlit night pitch the carrier in black (ball tucked) and the tackler in crimson
+// (shoulder dropping) are frozen a stride before contact; the camera makes one slow ease-in-out push-in onto the gold
+// ball, the frame goes navy and the ball turns into the Brand mark, which glides into the SEVENS lockup.
+// The pose is produced by running the tackle simulation below up to APOSE once (it is never animated on screen).
 // Built from the realistic athletes (Rugby.Athlete + the key-framed K_ clips of athlete_clips2.js) with
 // procedural bone tweaks on top (impact jolt, shoulder drive, fold), a blade-geometry turf near the camera
 // over a textured ground, a defocused bokeh background, DOF + bloom + grade post.
@@ -41,14 +41,15 @@
   const WT = new Float64Array(Math.ceil(A_END * 1000) + 2);
   for (let i = 1; i < WT.length; i++) WT[i] = WT[i - 1] + 0.001 / rate((i - 0.5) * 0.001);
   const realAt = (a) => WT[Math.round(clamp(a, 0, A_END) * 1000)];
-  const SCENE_END = realAt(A_END);
+  const ACT_END = realAt(A_END), SCENE_END = 3.4;   // the still scene renders until the frame is navy
   function actionAt(t) {
-    if (t >= SCENE_END) return A_END;
+    if (t >= ACT_END) return A_END;
     let lo = 0, hi = WT.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (WT[m] <= t) lo = m; else hi = m; }
     return (lo + (t - WT[lo]) / (WT[hi] - WT[lo])) * 0.001;
   }
-  const FADE0 = realAt(TB + 0.4), FADE1 = FADE0 + 0.5, LOGO0 = FADE1 - 0.15, LOGO1 = LOGO0 + 0.55;
-  const END = Math.max(LOGO1 + 0.7, 6.6);
+  // still intro (~5 s): push-in 0-3.3 s, navy 2.75-3.35, the mark glides into the lockup 3.35-3.95, SEVENS 3.55-4.1
+  const FADE0 = 2.75, FADE1 = 3.35, MARK0 = 3.35, MARK1 = 3.95, LOGO0 = 3.55, LOGO1 = 4.1;
+  const END = 4.9;
 
   function supported() {
     if (!THREE || !R.Athlete || !R.Athlete.available() || !R.ATHLETE_CLIPS2 || !R.Kit || !THREE.EffectComposer) return false;
@@ -801,40 +802,77 @@
         lastA = a;
       }
     }
+    // ---- still scene: the players frozen a stride before contact, one slow push-in onto the ball ----
+    const APOSE = TC - 0.15;                      // tackler dropping his shoulder, ~1.5 m apart
+    const Z1 = 3.3;                               // push-in ends (real s)
+    const smoother = (k) => k * k * k * (k * (6 * k - 15) + 10);
+    const camP0 = new THREE.Vector3(0.1, 0.8, 7.4), camL0 = new THREE.Vector3(0.1, 0.82, 0);
+    const camP = v3(), camL = v3(), bTipA = v3(), bTipB = v3(), bAx = v3();
+    const scr = (v) => { const p = v.clone().project(cam); return [(p.x * 0.5 + 0.5) * W, (-p.y * 0.5 + 0.5) * H]; };
+    let posed = false;
+    const fly = { x: 0, y: 0, s: 0, r: 0 };
     function render(t) {
       resize();
-      const a = actionAt(t);
-      simulate(a);
+      if (!posed) { simulate(APOSE); posed = true; }
       const b = st.ball;
-      if (!b.held) { ball.position.copy(b.p); ball.quaternion.copy(b.q); }
-      debris.draw();
-      cam.position.copy(CAM_P); cam.lookAt(CAM_L);
+      ball.updateMatrixWorld(true);
+      const k = smoother(clamp(t / Z1, 0, 1));
+      camL.copy(camL0).lerp(b.p, k);
+      camP.copy(b.p).add(tmpV.set(0.06, 0.03, 0.62));
+      camP.lerpVectors(camP0, camP, k);
+      cam.position.copy(camP); cam.lookAt(camL);
       if (root.__introCam) { cam.position.fromArray(root.__introCam, 0); cam.lookAt(tmpV.fromArray(root.__introCam, 3)); }
       cam.updateMatrixWorld();
-      const cx = 0.6;
+      const cx = 0.2;
       key.position.set(cx - 7, 14, 9); key.target.position.set(cx, 0, 0);
       back.position.set(cx + 4, 9, -14); back.target.position.set(cx, 0.8, 0);
       side.position.set(cx + 12, 4, 4); side.target.position.set(cx, 0.8, 0);
       uTime.value = t;
-      // focus on the action plane, drifting a touch toward the ball as it comes forward
+      // focus: the players, then the ball as the lens closes in
       const U = dof.uniforms;
-      U.uFocus.value = CAM_P.z - lerp(0.05, b.p.z, sm(TREL, TB, a));
+      U.uFocus.value = lerp(cam.position.distanceTo(camL0), cam.position.distanceTo(b.p), k);
       U.uAperture.value = 1.5;
       U.uNear.value = cam.near; U.uFar.value = cam.far;
-      // depth pre-pass (sprites and additive bits skipped)
       bokeh.visible = false; dome.visible = false;
       gl.setRenderTarget(depthRT); gl.clear(true, true, false);
-      const smu = gl.shadowMap.autoUpdate; gl.render(scene, cam); gl.shadowMap.autoUpdate = smu;
+      gl.render(scene, cam);
       gl.setRenderTarget(null);
       bokeh.visible = true; dome.visible = true;
       U.tDepth.value = depthRT.depthTexture;
       grade.uniforms.uTime.value = t;
       grade.uniforms.uPunch.value = 0;
-      // open from black, close on navy
       const open = sm(0, 0.5, t), shut = sm(FADE0, FADE1, t);
       grade.uniforms.uFade.value = open * (1 - shut);
       grade.uniforms.uNavy.value.set(lerp(0.0, 0.039, shut), lerp(0.0, 0.055, shut), lerp(0.0, 0.102, shut));
       comp.render();
+      // where the ball sits on screen: the logo mark starts exactly on its silhouette
+      bAx.set(0, 1, 0).transformDirection(ball.matrixWorld);
+      bTipA.copy(b.p).addScaledVector(bAx, -BALL_A); bTipB.copy(b.p).addScaledVector(bAx, BALL_A);
+      const A0 = scr(bTipA), B0 = scr(bTipB);
+      fly.x = (A0[0] + B0[0]) / 2; fly.y = (A0[1] + B0[1]) / 2;
+      fly.s = Math.hypot(B0[0] - A0[0], B0[1] - A0[1]) / 0.9;
+      fly.r = Math.atan2(B0[1] - A0[1], B0[0] - A0[0]) * 180 / Math.PI;
+      if (fly.r > 90) fly.r -= 180; if (fly.r < -90) fly.r += 180;
+    }
+    // the ball turns into the logo: a Brand mark laid on the 3D ball's silhouette crossfades in as the frame goes navy,
+    // then glides into its place in the lockup while SEVENS appears beside it
+    const flyEl = document.createElement('div');
+    flyEl.className = 'in3-fly';
+    flyEl.innerHTML = R.Brand ? R.Brand.mark({ cls: 'in3-flymark' }) : '';
+    function morph(t) {
+      const lockMark = logo.querySelector('.sv-mark');
+      const m0 = sm(FADE0, FADE1, t), mv = smoother(clamp((t - MARK0) / (MARK1 - MARK0), 0, 1));
+      let tx = fly.x, ty = fly.y, ts = fly.s, tr = fly.r + 34;
+      if (lockMark && mv > 0) {
+        const rc = lockMark.getBoundingClientRect();
+        tx = lerp(fly.x, rc.left + rc.width / 2, mv); ty = lerp(fly.y, rc.top + rc.height / 2, mv);
+        ts = lerp(fly.s, rc.width, mv); tr = lerp(fly.r + 34, 0, mv);
+      }
+      const done = t >= MARK1;
+      flyEl.style.opacity = done ? 0 : m0.toFixed(3);
+      flyEl.style.transform = `translate(${(tx - ts / 2).toFixed(1)}px, ${(ty - ts / 2).toFixed(1)}px) rotate(${tr.toFixed(2)}deg)`;
+      flyEl.style.width = flyEl.style.height = ts.toFixed(1) + 'px';
+      if (lockMark) lockMark.style.opacity = done ? 1 : 0;
     }
 
     // ---------------- DOM: canvas + lockup ----------------
@@ -845,6 +883,7 @@
     logo.className = 'in3-logo';
     logo.innerHTML = '<div class="in3-glow"></div>' + (R.Brand ? R.Brand.lockup({ tag: false, cls: 'in3-lock' }) : '<span class="sv-word">SEVENS</span>');
     wrap.appendChild(logo);
+    wrap.appendChild(flyEl);
     const load = document.createElement('div'); load.className = 'in-load'; load.innerHTML = '<i></i>';
     wrap.appendChild(load);
     if (/[?&]introfreeze\b/.test(location.search)) root.__intro3d = { RUN, TAC, ball, st, cam, THREE, scene };
@@ -853,7 +892,7 @@
     gl.compile(scene, cam);
 
     return {
-      wrap, render, logo, A_END, END, SCENE_END, LOGO0, LOGO1,
+      wrap, render, morph, logo, A_END, END, SCENE_END, LOGO0, LOGO1,
       dispose() {
         try {
           scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach((x) => { for (const k in x) if (x[k] && x[k].isTexture) x[k].dispose(); x.dispose(); }); });
@@ -886,6 +925,7 @@
       S.logo.style.transform = `scale(${(1.08 - 0.08 * ease(k)).toFixed(4)})`;
       S.logo.style.filter = k < 1 ? `blur(${((1 - k) * 8).toFixed(1)}px)` : 'none';
       S.wrap.classList.toggle('in3-sheen', t >= S.LOGO1);
+      S.morph(t);
     }
     function tick(now) {
       if (stopped || frozen !== null) return;

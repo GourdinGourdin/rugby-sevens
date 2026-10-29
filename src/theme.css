@@ -156,6 +156,8 @@ kbd { background: #1a2030; border-color: #2a3346; }
 .in3-logo .sv-mark { width: clamp(84px, 11vw, 150px); height: clamp(84px, 11vw, 150px); filter: drop-shadow(0 10px 34px rgba(232, 182, 76, .45)); }
 .in3-logo .sv-word { position: relative; font-size: clamp(64px, 9.5vw, 136px); background: linear-gradient(180deg, #F5D58A 0%, #E8B64C 55%, #9C7121 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 26px rgba(232, 182, 76, .25)); padding-right: .06em; }
 .in3-logo .sv-word::after { content: 'SEVENS'; position: absolute; inset: 0; padding-right: .06em; background: linear-gradient(100deg, rgba(255, 248, 230, 0) 40%, rgba(255, 248, 230, .95) 50%, rgba(255, 248, 230, 0) 60%) no-repeat; background-size: 300% 100%; background-position: 150% 0; -webkit-background-clip: text; background-clip: text; color: transparent; opacity: 0; }
+.in3-fly { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; transform-origin: 50% 50%; will-change: transform, opacity; }
+.in3-fly .in3-flymark { width: 100%; height: 100%; display: block; filter: drop-shadow(0 10px 34px rgba(232, 182, 76, .45)); }
 .in3-sheen .in3-logo .sv-word::after { opacity: 1; animation: in3-sheen 2.2s ease-in-out infinite; }
 @keyframes in3-sheen { 0% { background-position: 150% 0; } 45%, 100% { background-position: -50% 0; } }
 

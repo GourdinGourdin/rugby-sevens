@@ -152,7 +152,7 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
   (upgraded OVR, club/nation counts, gold count, chemistry %, `Squad.saved()` own-picks gate), rewards credits and/or free packs. `track(match, teamDefs[0])` from
   main.js `showEnd` (My Club matches only, surfaces fresh completions on the full-time screen), `claim(id)` pays once and unlocks the next; state in `Save.data.challenges`.
   The Défis hub tile + screen and the claim flow live in `ui.js`. `node tests/challenges.js`.
-- `src/achievements.js` + `src/achievements.css`: the Trophées honours board (hub tile `data-go="achievements"`), self-built `<section>` registered via `UI.register`
+- `src/achievements.js` + `src/achievements.css` + `src/trophyroom.js` (three.js trophy room: 4 glass cabinets, one piece per achievement, brass DOM detail plaque on hover/click, flat plaque grid without WebGL): the Trophées honours board (hub tile `data-go="achievements"`), self-built `<section>` registered via `UI.register`
   (not in ui.js's SCREENS — it syncs visibility off `R.UI.current`). 31 read-only rows in 4 groups (Silverware with 3 secrets, Pub achievements from `R.PINT.ACHIEVEMENTS`,
   Career milestones from `R.Progress.MILESTONES`, Match Records evaluated live from existing save fields — it never writes the save).
 - `src/pint-hud.js`: DOM HUD of the pub game (load before pint3d.js use).

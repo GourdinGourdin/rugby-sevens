@@ -1,76 +1,66 @@
-/* ACHIEVEMENTS screen (src/achievements.js): the honours board — glass tiles on the navy + gold
-   system of theme.css/menus.css. Unbounded headings, Inter body, Bebas Neue numbers. Holds at 390 px. */
+/* ACHIEVEMENTS screen (src/achievements.js + src/trophyroom.js): the trophy room. A full-bleed three.js
+   scene behind the usual top bar, a brass count plaque, and an engraved brass detail plaque that follows
+   the hovered piece. Without WebGL (.flat) the same plaques sit in a plain grid. */
 
-.ach-body { max-width: 1120px; margin: 0 auto; padding-bottom: 40px; display: grid; gap: 16px; }
-.ach-body.enter > * { animation: rise .45s cubic-bezier(.2, 1.1, .3, 1) both; }
-.ach-body.enter > :nth-child(2) { animation-delay: .05s; }
-.ach-body.enter > :nth-child(3) { animation-delay: .1s; }
-.ach-body.enter > :nth-child(4) { animation-delay: .15s; }
-.ach-body.enter > :nth-child(5) { animation-delay: .2s; }
+#achievements.tr-screen { overflow: hidden; background: #0b0604; }
+#achievements .tr-stage { position: absolute; inset: 0; z-index: 0; }
+#achievements .tr-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#achievements .tr-shade { position: absolute; inset: 0 0 auto; height: 150px; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(8, 5, 3, .82), rgba(8, 5, 3, .35) 55%, transparent); }
+#achievements .topbar { position: relative; z-index: 3; }
+#achievements .ach-body { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 
-/* ---------- hero: unlocked count ---------- */
-.ach-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 26px; align-items: center; padding: 22px 26px;
-  background: radial-gradient(120% 160% at 100% 0%, rgba(232, 182, 76, .16), transparent 55%),
-    radial-gradient(100% 140% at 0% 100%, rgba(59, 108, 255, .14), transparent 55%), linear-gradient(140deg, #141c33, #0a0e1a 70%);
-  border-color: rgba(232, 182, 76, .28); }
-.ach-num { display: flex; align-items: baseline; gap: 7px; font-family: 'Bebas Neue', var(--display), sans-serif; color: rgba(244, 239, 230, .55); }
-.ach-num b { font-weight: 400; font-size: 74px; line-height: .8; background: linear-gradient(180deg, #FFF3CF, #F5D58A 35%, #E8B64C 60%, #B8862A);
-  -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 24px rgba(232, 182, 76, .25)); }
-.ach-num span { font-size: 28px; }
-.ach-kick { font: 800 11px/1 var(--body); letter-spacing: .32em; text-transform: uppercase; color: var(--gold, #E8B64C); }
-.ach-hero-t h2 { margin: 8px 0 10px; font: 900 clamp(26px, 4vw, 42px)/.95 var(--brand); letter-spacing: -.03em; text-transform: uppercase;
-  transform: skewX(-6deg); transform-origin: left; }
-.ach-hero-t h2 span { background: linear-gradient(180deg, #FFF3CF, #F5D58A 35%, #E8B64C 60%, #B8862A); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.ach-hero-t p { margin: 0 0 12px; max-width: 560px; color: #cfd5e2; font-size: 13.5px; line-height: 1.55; }
-.ach-bar { height: 8px; max-width: 420px; border-radius: 8px; background: rgba(255, 255, 255, .08); overflow: hidden; }
-.ach-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #B8862A, #E8B64C, #F5D58A);
-  box-shadow: 0 0 14px rgba(232, 182, 76, .6); transition: width .9s cubic-bezier(.2, .9, .3, 1); }
-
-/* ---------- groups: collapsed by default, click the header to unfold ---------- */
-.ach-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-radius: inherit;
-  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.ach-head:hover { background: rgba(255, 255, 255, .03); }
-.ach-head:focus-visible { outline: 2px solid var(--gold, #E8B64C); outline-offset: -2px; }
-.ach-gt { font: 900 15px/1 var(--brand, 'Unbounded', sans-serif); letter-spacing: .02em; text-transform: uppercase; color: #eef1f7; }
-.ach-gi { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: rgba(232, 182, 76, .14); color: var(--gold-l, #F5D58A); }
-.ach-gi svg { width: 15px; height: 15px; }
-.ach-gn { margin-left: auto; font: 400 20px/1 'Bebas Neue', var(--display), sans-serif; letter-spacing: .04em; color: var(--gold, #E8B64C); }
-.ach-chev { flex: none; width: 9px; height: 9px; border-right: 2px solid var(--muted, #9aa3b5); border-bottom: 2px solid var(--muted, #9aa3b5);
-  transform: rotate(45deg) translateY(-1px); transition: transform .25s; }
-.ach-group.open .ach-chev { transform: rotate(-135deg) translateY(-1px); border-color: var(--gold, #E8B64C); }
-.ach-group .ach-list { display: none; }
-.ach-group.open .ach-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; padding: 0 16px 16px; }
-.ach-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-width: 0;
-  padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .07); }
-.ach-ic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: rgba(255, 255, 255, .05); color: #646d80; }
-.ach-ic svg { width: 20px; height: 20px; }
-.ach-tx { min-width: 0; }
-.ach-tx b { display: block; font: 800 13.5px/1.2 var(--body); color: var(--ivory, #F4EFE6); }
-.ach-tx small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.35; color: #98a1b3; }
-.ach-side { display: flex; align-items: center; gap: 8px; }
-.ach-rw { display: inline-flex; align-items: center; gap: 4px; font: 400 17px/1 'Bebas Neue', var(--display), sans-serif; color: var(--ivory, #F4EFE6); opacity: .85; }
-.ach-rw .coin { width: 13px; height: 13px; }
-.ach-st { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 9px; border-radius: 999px;
-  background: rgba(255, 255, 255, .06); color: #646d80; font: 800 10px/1 var(--body); letter-spacing: .12em; }
-
-/* unlocked: gold accent */
-.ach-row.on { background: linear-gradient(160deg, rgba(232, 182, 76, .12), rgba(232, 182, 76, .03)); border-color: rgba(232, 182, 76, .5); }
-.ach-row.on .ach-ic { background: linear-gradient(160deg, #F5D58A, #C9973A); color: var(--navy, #0A0E1A); box-shadow: 0 6px 18px rgba(232, 182, 76, .3); }
-.ach-row.on .ach-st { background: var(--gold, #E8B64C); color: var(--navy, #0A0E1A); }
-/* locked: dimmed, no spoilers for secrets */
-.ach-row:not(.on) { opacity: .72; }
-.ach-row:not(.on) .ach-tx b { color: #98a1b3; }
-.ach-row.secret .ach-ic { background: rgba(59, 108, 255, .12); color: var(--cobalt, #3B6CFF); }
-
-/* ---------- phones ---------- */
-@media (max-width: 760px) {
-  .ach-group.open .ach-list { grid-template-columns: minmax(0, 1fr); }
-  .ach-hero { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px 16px; }
-  .ach-num b { font-size: 54px; } .ach-num span { font-size: 22px; }
+/* ---------- brass, shared by the count and the detail plaque ---------- */
+.tr-count, .tr-plaque {
+  --brass: linear-gradient(176deg, #f6dc96 0%, #ddb05a 22%, #b8862f 52%, #d6a64c 74%, #8a5f22 100%);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 240, 200, .05) 0 1px, transparent 1px 3px, rgba(60, 35, 10, .05) 3px 4px),
+    var(--brass);
+  color: #2b1a07; border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 246, 215, .8), inset 0 -2px 0 rgba(70, 42, 10, .55), inset 0 0 0 1px rgba(90, 58, 18, .7),
+    0 14px 34px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .35);
 }
-@media (max-width: 480px) {
-  .ach-body { gap: 12px; }
-  .ach-row { padding: 10px 12px; gap: 10px; }
-  .ach-side { flex-direction: column; align-items: flex-end; gap: 4px; }
-  .ach-gn { font-size: 17px; }
-}
+.tp-screw { position: absolute; width: 9px; height: 9px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff2c8, #b88a3a 55%, #5a3c12); box-shadow: 0 1px 0 rgba(255, 240, 200, .5); }
+.tp-screw::after { content: ''; position: absolute; left: 1px; right: 1px; top: 4px; height: 1.4px; background: rgba(50, 30, 8, .85); transform: rotate(-30deg); }
+.tp-screw:nth-of-type(1) { left: 7px; top: 7px; } .tp-screw:nth-of-type(2) { right: 7px; top: 7px; }
+.tp-screw:nth-of-type(3) { left: 7px; bottom: 7px; } .tp-screw:nth-of-type(4) { right: 7px; bottom: 7px; }
+/* engraved type: dark cut with a light lower lip */
+.tr-count b, .tr-count span, .tp-name, .tp-grp, .tp-pn, .tp-st, .tp-rw { text-shadow: 0 1px 0 rgba(255, 245, 215, .65); }
+
+/* ---------- overall count ---------- */
+.tr-count { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); display: flex; align-items: baseline; gap: 8px;
+  padding: 8px 30px 4px; font-family: 'Bebas Neue', var(--display), sans-serif; animation: trDrop .6s cubic-bezier(.2, 1.1, .3, 1) both; }
+.tr-count b { font-weight: 400; font-size: 40px; line-height: 1; letter-spacing: .02em; }
+.tr-count span { font-size: 24px; opacity: .75; }
+.tr-count .tp-screw:nth-of-type(1) { top: 50%; margin-top: -4.5px; left: 10px; }
+.tr-count .tp-screw:nth-of-type(2) { top: 50%; margin-top: -4.5px; right: 10px; }
+@keyframes trDrop { from { opacity: 0; transform: translate(-50%, -14px); } }
+
+/* ---------- detail plaque ---------- */
+.tr-plaque { position: absolute; left: 0; top: 0; width: 300px; padding: 18px 22px 16px; opacity: 0; pointer-events: none;
+  transition: opacity .18s, transform .22s cubic-bezier(.2, .9, .3, 1); }
+.tr-plaque.on { opacity: 1; }
+.tr-plaque:not(.lit) { --brass: linear-gradient(176deg, #b9a179 0%, #8f7546 30%, #6d5630 60%, #866a3c 80%, #4c3a1c 100%); color: #1e1406; }
+.tp-grp { font: 800 10px/1 var(--body, Inter), sans-serif; letter-spacing: .26em; text-transform: uppercase; opacity: .72; }
+.tp-name { display: block; margin: 8px 0 6px; font: 900 18px/1.12 var(--brand, 'Unbounded'), sans-serif; letter-spacing: -.01em; text-transform: uppercase; }
+.tp-desc { margin: 0; font: 600 13px/1.4 var(--body, Inter), sans-serif; color: rgba(43, 26, 7, .9); }
+.tp-prog { height: 7px; margin: 12px 0 4px; border-radius: 4px; background: rgba(40, 24, 6, .45);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5), 0 1px 0 rgba(255, 240, 200, .45); overflow: hidden; }
+.tp-prog i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(180deg, #fff1c4, #e8b64c); }
+.tp-pn { font: 400 16px/1 'Bebas Neue', var(--display), sans-serif; letter-spacing: .04em; }
+.tp-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px;
+  border-top: 1px solid rgba(70, 42, 10, .45); box-shadow: 0 -1px 0 rgba(255, 240, 200, .35); }
+.tp-st { font: 800 10.5px/1 var(--body, Inter), sans-serif; letter-spacing: .18em; text-transform: uppercase; }
+.tp-rw { display: inline-flex; align-items: center; gap: 4px; font: 400 18px/1 'Bebas Neue', var(--display), sans-serif; }
+.tp-rw .coin { width: 13px; height: 13px; }
+
+/* ---------- no WebGL: the plaques in a plain grid ---------- */
+#achievements.flat { overflow-y: auto; background: radial-gradient(1200px 700px at 50% -10%, #3a2312, #120a05 70%); }
+#achievements.flat .ach-body { position: static; pointer-events: auto; }
+#achievements.flat .tr-count { position: relative; left: auto; top: auto; transform: none; width: max-content; margin: 0 auto 22px; animation: none; }
+.tr-flat { max-width: 1120px; margin: 0 auto; padding-bottom: 40px; display: grid; gap: 22px; }
+.tr-fg h3 { margin: 0 0 10px; font: 900 15px/1 var(--brand, 'Unbounded'), sans-serif; text-transform: uppercase; color: #f5d58a; }
+.tr-fg h3 span { font: 400 18px 'Bebas Neue', sans-serif; color: #e8b64c; margin-left: 8px; }
+.tr-fl { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.tr-plaque.static { position: relative; width: auto; opacity: 1; transform: none; }

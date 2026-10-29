@@ -120,7 +120,7 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
 - The preview browser caches scripts: before `location.reload()`, run `fetch(f, {cache: 'reload'})` for each changed file.
 - Touch UI (virtual stick + buttons) shows on coarse-pointer devices; portrait zooms to ~34 m wide.
 - Kicked balls: only the receiving side catches reliably (kicking side 0.3); a dropped pass or kick is a knock-on → scrum.
-- After the time-up siren, the next ruck, out, dead ball or try ends the half.
+- After the time-up siren the half ends at the next dead ball (out, knock-on scrum, try, drop goal) — not at a ruck, and a penalty is still taken (its touch-kick lineout too). Safety caps: a ruck 25 s / open play 40 s past the hooter ends it.
 - One-shot inputs live in `pressed` until a frame actually runs a sub-step (high-refresh safety).
 
 ## Realistic athletes (2026-10-26)

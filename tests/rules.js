@@ -749,6 +749,17 @@ function knock(seed, opp, own, opts = {}) {
   const evs = run(g, 3, {}, (gg) => gg.state !== 'play');
   ok(!has(evs, 'kick', (e) => e.team === 0), `behind at the hooter: no clearance kick (${evs.filter((e) => e.type === 'kick').length} kicks)`);
 }
+{
+  // after the hooter a tackle is not a stoppage; a dead ball is; a penalty must still be taken
+  const { g, p } = scene(943, 60, 35, { autopilot: true, defX: 100 });
+  g.timeUp = true;
+  g.startRuck(p);
+  ok(g.state === 'ruck', `time up: a ruck plays on (${g.state})`);
+  g.startRestart(0, 60, 35, 'PENALTY');
+  ok(g.state === 'restart' && g.restart.kind === 'PENALTY', 'time up: a penalty is still taken');
+  g.startRestart(1, 60, 35, 'SCRUM');
+  ok(g.state === 'halftime', `time up: the next dead ball (a scrum) ends the half (${g.state})`);
+}
 
 // ---------- set pieces form up without teleports ----------
 // every player must get to a set piece on his own legs: no one moves more than 0.3 m in a 1/120 s step (36 m/s)

@@ -368,7 +368,7 @@
       // breakdown contest: the defence may jackal (one player over the ball) or counter-ruck (two drive over it);
       // the attack may secure it (an extra body) or play quick ball. Human choices come from input in the first moments.
       this.ruck = { x, y, team: c.team, tackled: c, sh: sh || c, def: null, att: null, jackal: null, window: 0.9 };
-      if (this.timeUp) { this.endHalf(); return; }
+      // after the hooter a tackle is not a stoppage: the ball is still live, play goes on until it is dead
       if (c.team === 0) this.setControlled(this.ruck.sh);
       else this.setControlled(this.nearest(this.teamPlayers(0), b, (p) => p.down <= 0) || this.controlled);
       this.aiBreakdown();
@@ -441,7 +441,9 @@
         if (team === a.team && (a.has || kind === 'PENALTY')) this.ev('advantageover', { team: a.team });
         else { this.ev('advantageback', { team: a.team, x: a.x, y: a.y }); team = a.team; x = a.x; y = a.y; kind = 'SCRUM'; info = undefined; }
       }
-      if (this.timeUp) { this.endHalf(); return; }
+      // after the hooter the half ends at the next dead ball — except a penalty, which must still be taken
+      // (and the lineout from a penalty kicked to touch is still thrown in)
+      if (this.timeUp && kind !== 'PENALTY' && !(info && info.penTouch)) { this.endHalf(); return; }
       x = clamp(x, F.TRY_LO + 5, F.TRY_HI - 5);
       y = clamp(y, 4, 66);
       this.state = 'restart';
@@ -1777,7 +1779,7 @@
       if ((b.y < 0 || b.y > F.W) && (b.z < 3 || b.state === 'loose' || Math.abs(b.y - 35) > 37)) {
         this.ev('out');
         // a penalty kicked to touch: the kicking side throws in
-        if (b.penTouch >= 0) { this.ev('popup', { text: 'FOUND TOUCH', team: b.penTouch }); this.startRestart(b.penTouch, b.x, b.y < 0 ? 4 : 66, 'LINEOUT', { fromKick: true }); return; }
+        if (b.penTouch >= 0) { this.ev('popup', { text: 'FOUND TOUCH', team: b.penTouch }); this.startRestart(b.penTouch, b.x, b.y < 0 ? 4 : 66, 'LINEOUT', { fromKick: true, penTouch: true }); return; }
         if (this.isFifty22()) {
           const t = b.lastTeam;
           this.stats[t].fifty22++;

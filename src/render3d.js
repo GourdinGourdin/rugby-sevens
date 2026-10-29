@@ -902,7 +902,7 @@
         ctx.putImageData(im, 0, 0);
       }, true);
       det.wrapS = det.wrapT = THREE.RepeatWrapping; det.anisotropy = this.maxAniso;
-      this.pitchU = { uDetail: { value: det }, uMow: { value: 0.16 }, uWet: { value: 0 }, uGrass: { value: new THREE.Vector3(1, 1, 1) }, uLamp: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uLampK: { value: 0 } };
+      this.pitchU = { uDetail: { value: det }, uMow: { value: 0.14 }, uWet: { value: 0 }, uGrass: { value: new THREE.Vector3(1, 1, 1) }, uLamp: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uLampK: { value: 0 } };
       // match wear: ruck stains and dive marks accumulate here over the game (a small overlay texture, so a
       // stamp costs a tiny upload, never a full pitch redraw)
       this.wearCanvas = makeCanvas(512, 320);
@@ -927,14 +927,18 @@
             'float grain = mix(1.0, 0.7 + 0.6 * dA.r, 0.35 + 0.65 * nearK);',
             'float patchK = 0.86 + 0.28 * dB.g;',
             'vec3 V = normalize(cameraPosition - vPW);',
-            'float band = mod(floor((vPW.x + 10.0) / 5.0), 2.0) * 2.0 - 1.0;',
+            // mowing bands: the edge is softened over a few cm near the lens and more with distance, so the stripes
+            // don't crawl or alias as the camera pans (they used to be a hard floor() step)
+            'float mPh = (vPW.x + 10.0) / 5.0, mFr = fract(mPh);',
+            'float band = (mod(floor(mPh), 2.0) * 2.0 - 1.0) * smoothstep(0.0, 0.05 + camD * 0.0035, min(mFr, 1.0 - mFr) * 5.0);',
             'float mow = 1.0 + uMow * band * clamp(V.z * 1.4, -1.0, 1.0);',
             'float clump = 0.93 + 0.14 * dA.b;',
             'vec3 grass = texelColor.rgb * grain * patchK * mow * clump * uGrass;',
             'grass *= mix(vec3(1.0), vec3(1.06, 1.03, 0.85), smoothstep(0.55, 0.85, dB.b) * 0.5);',
             // scuffed turf where the match has been played (paint stays white; grass goes bare and muddy)
             'float wear = texture2D(uWear, vUv).r;',
-            'grass = mix(grass, grass * vec3(0.72, 0.6, 0.42), min(wear, 0.85) * (1.0 - lineK * 0.8));',
+            // (darker churned mud in the rain)
+            'grass = mix(grass, grass * mix(vec3(0.72, 0.6, 0.42), vec3(0.6, 0.5, 0.36), uWet), min(wear, 0.85) * (1.0 - lineK * 0.8));',
             'diffuseColor.rgb *= mix(grass, texelColor.rgb * (0.9 + 0.1 * dA.r), lineK);',
             // rain: darker, glossier turf with standing water in the low patches
             'float puddle = uWet * smoothstep(0.62, 0.86, dB.g) * (1.0 - lineK * 0.6);',
@@ -1014,7 +1018,7 @@
     trackWear(g) {
       if (!this.wearCanvas) return;
       if (g.state === 'ruck' && g.ruck) this.wearRuck = { x: g.ruck.x, y: g.ruck.y };
-      else if (this.wearRuck) { this.stampWear(this.wearRuck.x, this.wearRuck.y, 0.16); this.wearRuck = null; }
+      else if (this.wearRuck) { this.stampWear(this.wearRuck.x, this.wearRuck.y, 0.12); this.wearRuck = null; }
       if (g.state === 'try' && g.tryInfo) {
         if (!this.wearTry) { this.wearTry = 1; this.stampWear(g.tryInfo.scorer.x, g.tryInfo.scorer.y, 0.3); }
       } else this.wearTry = 0;
@@ -2566,7 +2570,7 @@
       // upper-body layer
       const receiving = b.state === 'air' && !b.kicked && b.target === p && Math.hypot(b.x - p.x, b.y - p.y) < 7;
       const catching = b.state === 'air' && b.kicked && Math.hypot(b.tx - p.x, b.ty - p.y) < 2.5 && b.z > 1.2 && b.vz < 0;
-      const holdKick = (carrying && ((p.kickCharge > 0) || (p.dropCharge > 0))) || (convK && g.conv.phase === 'aim') || (r.kickoffK && st === 'kickoff');
+      const holdKick = (carrying && ((p.kickCharge > 0) || (p.dropCharge > 0))) || (convK && g.conv.phase === 'aim') || (r.kickoffK && st === 'kickoff') || this.spHolder === p;
       let up = '';
       if (!mode) {
         if (p.fend > 0) up = 'fend';
@@ -3824,6 +3828,9 @@
             if (t <= 0.02 || t >= 0.98) continue;
             const ex = pos.x + dx * t - X, ez = pos.z + dz * t - Z, y = pos.y + dy * t, d = Math.hypot(ex, ez);
             if ((y < 2.3 && d < 0.75) || (y < 16 && d < 0.25)) return true;
+            // close to the lens the padded upright fills a big slice of the frame even beside the sight line
+            const near = t * Math.sqrt(l2 + dy * dy);
+            if (near < 16 && y < 2.6 && d < 0.75 + near * 0.11) return true;
           }
           // the crossbar: where the line crosses the goal plane
           if (Math.abs(dx) > 1e-6) {
@@ -3834,6 +3841,17 @@
             }
           }
         }
+      }
+      return false;
+    }
+
+    // true when a player's body would stand right in front of the lens (a shirt filling half the replay)
+    bodyBlock(g, pos, look) {
+      const fx = look.x - pos.x, fz = look.z - pos.z, fl = Math.hypot(fx, fz) || 1;
+      for (const p of g.players) {
+        if (p.off) continue;
+        const dx = p.x - pos.x, dz = p.y - pos.z, along = (dx * fx + dz * fz) / fl;
+        if (along > -0.5 && along < 6 && Math.abs(dx * fz - dz * fx) / fl < 1.0 + along * 0.3) return true;
       }
       return false;
     }
@@ -3894,7 +3912,7 @@
         for (let k = 0; k < SHOTS.length && rc.kind == null; k++) {
           const kind = SHOTS[(rc.i + k) % SHOTS.length];
           const p = this.replayShotPos(kind, rc.C, rc.spread, ad, sd, this._v3);
-          if (p && this.frameTan(p, this._v3b.set(rc.C.x, rc.C.y, rc.C.z), S.pts, 0.6) < MAXT && !this.postsBlock(p, S.pts)) rc.kind = kind;
+          if (p && this.frameTan(p, this._v3b.set(rc.C.x, rc.C.y, rc.C.z), S.pts, 0.6) < MAXT && !this.postsBlock(p, S.pts) && !this.bodyBlock(g, p, this._v3b)) rc.kind = kind;
         }
         if (rc.kind == null) rc.kind = 'wide';
         this.snap = true;
@@ -3914,7 +3932,7 @@
       let need = p ? this.frameTan(pos, look, S.pts, 0.6) : Infinity;
       // validation: a shot that loses the subject (out of frame, or the posts in the way) for more than a beat
       // cuts to the safe follow cam
-      if (need >= MAXT || (p && rc.kind !== 'wide' && this.postsBlock(pos, S.pts))) rc.bad += dt; else rc.bad = 0;
+      if (need >= MAXT || (p && rc.kind !== 'wide' && (this.postsBlock(pos, S.pts) || this.bodyBlock(g, pos, look)))) rc.bad += dt; else rc.bad = 0;
       // (the next angle that can frame it takes over at once, else the follow cam: one clean cut, no flicker)
       if (rc.kind !== 'wide' && rc.bad > 0.1) { rc.force = true; return this.replayCamera(g, 0, pos, look); }
       if (!p) {
@@ -4022,6 +4040,10 @@
       if (this.debugCam) { pos.set(...this.debugCam.pos); look.set(...this.debugCam.look); fovK = (this.debugCam.fov || this.baseFov) / this.baseFov; this.snap = true; }
       // low cameras never end up inside the near stand; the high gantry sits under its roof, which it doesn't draw (layer 3)
       if (!this.debugCam && !this.rotated && pos.y < 8) pos.z = Math.min(pos.z, 75.5);
+      // into and out of a cut-scene (kick-off, try) the director cuts: the camera used to swoop down from the
+      // gantry to the turf and back up in ~0.5 s
+      if (this.cine !== !!this._cineWas && !this.menuMode) this.snap = true;
+      this._cineWas = this.cine;
       // a touch of operator drift so the shot never feels locked off
       const t = this.time, drift = this.debugCam || this.replayCam ? 0 : this.menuMode ? 0.5 : 0.18;
       pos.x += (Math.sin(t * 0.37) + Math.sin(t * 0.91 + 1.3) * 0.4) * drift;
@@ -4050,8 +4072,30 @@
       this.fill.position.copy(this.fill.target.position).add(this.fillOffset);
     }
 
+    // who holds the dead ball at a set piece: the half-back waiting to feed the scrum, the hooker walking to the
+    // touchline for the lineout throw (the ball used to lie alone on the grass for the whole formation)
+    setPieceHolder(g) {
+      const r = g.state === 'restart' ? g.restart : null, b = g.ball;
+      if (!r || b.state !== 'dead' || b.carrier) { this.spHold = null; return null; }
+      const key = `${r.kind}|${r.x}|${r.y}`;
+      let p = null, near = 0;
+      if (r.kind === 'SCRUM' && !r.sc && r.rec && !r.rec.off) { p = r.rec; near = 3.2; }
+      else if (r.kind === 'LINEOUT' && (!r.lo || r.lo.phase === 'form') && !(r.quick && !r.quick.done) && r.thrower && !r.thrower.off) {
+        p = r.thrower; near = 1.8;
+        if (r.thrower.tx != null && Math.hypot(p.x - p.tx, p.y - p.ty) < 1.2) near = 99; // at his mark: the ball is brought to him
+      }
+      if (!p) { this.spHold = null; return null; }
+      if (!(this.spHold && this.spHold.key === key && this.spHold.p === p)) {
+        if (Math.hypot(p.x - b.x, p.y - b.y) > near) return null;
+        // the ball is lobbed up into his hands from where it lay (no pop across the grass)
+        this.spHold = { key, p, toss: this.ballMesh ? this.ballMesh.position.clone() : null, t: 0 };
+      }
+      return p;
+    }
+
     updatePlayers(g, dt) {
       const b = g.ball, h = g.controlled, human = h && !g.autopilot;
+      this.spHolder = this.replayCam ? null : this.setPieceHolder(g);
       const showLabels = !this.menuMode && !this.cine && !this.replayCam && g.state !== 'halftime' && g.state !== 'fulltime';
       const kr = 1 - Math.exp(-dt * 10);
       const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -4074,6 +4118,21 @@
           if (Math.abs(r.snapX) + Math.abs(r.snapZ) < 0.003) r.snapX = r.snapZ = 0;
         }
         r.root.position.set(p.x + p.vx * ld + r.sepX + (r.snapX || 0), 0, p.y + p.vy * ld + r.sepZ + (r.snapZ || 0));
+        // the scrum: the engine parks the front rows 0.8 m apart and ~1.5 m off each other (heads a foot apart, nobody
+        // touching). Once bound they close in shoulder to shoulder and interlock, the two lines offset by half a man so
+        // the heads alternate; eased in and out, render-only
+        const sr = g.state === 'restart' && g.restart && g.restart.kind === 'SCRUM' && p.bind === 'scrum' ? g.restart : null;
+        const si = sr && sr.packs ? sr.packs[p.team].indexOf(p) : -1;
+        const scOn = si >= 0 && r.mode === 'pushLow' && r.setLatch;
+        if (scOn) {
+          const td = p.team === sr.team ? -g.dir(sr.team) : g.dir(sr.team);
+          r.scrumAt = { x: sr.x + td * 0.55, y: sr.y + (si - 1) * 0.58 + (p.team === 0 ? 0.145 : -0.145) };
+        }
+        r.scrumK = (r.scrumK || 0) + ((scOn ? 1 : 0) - (r.scrumK || 0)) * Math.min(1, dt * 4);
+        if (r.scrumK > 0.002 && r.scrumAt) {
+          const e = r.scrumK * r.scrumK * (3 - 2 * r.scrumK);
+          r.root.position.x += (r.scrumAt.x - p.x) * e; r.root.position.z += (r.scrumAt.y - p.y) * e;
+        } else r.scrumK = 0;
         // heading (smoothed, shortest way round)
         const target = Math.atan2(-p.fy, p.fx);
         const dh = wrap(target - r.heading);
@@ -4239,7 +4298,7 @@
         if (flat) { B.foot_L.getWorldPosition(c.f); B.foot_R.getWorldPosition(v.c1); c.f.add(v.c1).multiplyScalar(0.5); }
         // how readily this body gives way: the carrier in the tackle and men down hold their ground
         const w = r.mode === 'drive' ? 0.25 : flat ? 0.45 : r.mode === 'pushLow' ? 0.6 : 1;
-        L.push({ p, r, c, flat, w, px: 0, pz: 0 });
+        L.push({ p, r, c, flat, w, px: 0, pz: 0, sc: r.scrumK > 0.3 });
       }
       const R0 = 0.17, RL = 0.11;
       for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
@@ -4248,6 +4307,7 @@
         if (dx * dx + dz * dz > 9) continue;
         const ma = A.r.mode, mb = Bq.r.mode;
         if ((ma === 'loJump' && mb === 'loLift') || (mb === 'loJump' && ma === 'loLift')) continue; // the lift: hands on him
+        if (A.sc && Bq.sc) continue; // a bound scrum is placed as one interlocked block (updatePlayers)
         let best = 9, need = 0, nx = 0, nz = 0;
         const test = (a0, a1, ra, b0, b1, rb) => {
           const d = close(a0, a1, b0, b1, v.c1, v.c2), lim = ra + rb;
@@ -4267,10 +4327,10 @@
         A.px += nx * need * sa; A.pz += nz * need * sa;
         Bq.px -= nx * need * (1 - sa); Bq.pz -= nz * need * (1 - sa);
       }
-      const decay = Math.min(1, dt * 2.5), cap = dt * 3;
+      const decay = Math.min(1, dt * 2.5), cap = dt * 5;
       for (const e of L) {
         const r = e.r;
-        let ax = e.px * 0.6 - r.sepX * decay, az = e.pz * 0.6 - r.sepZ * decay;
+        let ax = e.px * 0.85 - r.sepX * decay, az = e.pz * 0.85 - r.sepZ * decay;
         const am = Math.hypot(ax, az);
         if (am > cap) { ax *= cap / am; az *= cap / am; }
         r.sepX = clamp(r.sepX + ax, -0.9, 0.9); r.sepZ = clamp(r.sepZ + az, -0.9, 0.9);
@@ -4336,8 +4396,9 @@
       // sevens conversions and kick-offs are drop kicks: while the kicker waits, the ball is held in his hands (no tee)
       let koK = null;
       if (g.state === 'kickoff' && b.state === 'dead') for (const q of g.players) if (this.rigs[q.id] && this.rigs[q.id].kickoffK) koK = q;
-      if ((g.state === 'conversion' && g.conv && g.conv.kicker && b.state === 'dead' && g.conv.phase !== 'flight') || koK) {
-        const kr = this.rigs[(koK || g.conv.kicker).id];
+      const convHold = g.state === 'conversion' && g.conv && g.conv.kicker && b.state === 'dead' && g.conv.phase !== 'flight';
+      if (convHold || koK || this.spHolder) {
+        const kr = this.rigs[(koK || (convHold ? g.conv.kicker : this.spHolder)).id];
         kr.root.updateMatrixWorld(true);
         if (kr.ath) {
           kr.ath.bone.hand_L.getWorldPosition(m.position);
@@ -4347,8 +4408,16 @@
           m.position.z -= Math.sin(kr.heading) * 0.1;
         } else kr.anchor.getWorldPosition(m.position);
         m.position.y += 0.06;
+        const ts = !convHold && !koK && this.spHold && this.spHold.toss;
+        if (ts) {
+          const dur = 0.42, u = clamp((this.spHold.t += dt) / dur, 0, 1), e = u * u * (3 - 2 * u);
+          const arc = Math.sin(u * Math.PI) * clamp(ts.distanceTo(m.position) * 0.3, 0.2, 1.4);
+          m.position.set(lerp(ts.x, m.position.x, e), lerp(ts.y, m.position.y, e) + arc, lerp(ts.z, m.position.z, e));
+          if (u >= 1) this.spHold.toss = null;
+        }
         // held nose-down for the drop: long axis pitched toward the boot
-        m.rotation.set(0, kr.heading, 1.25, 'YZX');
+        // (a set-piece holder just carries it in both hands, nose forward)
+        if (convHold || koK) m.rotation.set(0, kr.heading, 1.25, 'YZX'); else m.rotation.set(0, kr.heading, 0.35, 'YZX');
         this.ballBlob.visible = true;
         this.ballBlob.position.set(m.position.x, 0.02, m.position.z);
         this.ballBlob.scale.setScalar(0.8 * BS / 1.75);   // in step with the ball
@@ -4474,7 +4543,7 @@
         this.kickLabel = type;
         this.kickArc.geometry.attributes.position.needsUpdate = true;
         showArc = showLand = true;
-      } else if (b.state === 'air' && b.kicked && !this.menuMode) {
+      } else if (b.state === 'air' && b.kicked && !this.menuMode && !this.replayCam && !this.cine) {
         lx = b.tx; ly = b.ty; showLand = true; landCol = 0xffffff;
       }
       this.kickArc.visible = showArc;
@@ -4493,7 +4562,7 @@
       let off = null;
       if (g.state === 'ruck' && g.ruck) off = { x: g.ruck.x + g.dir(g.ruck.team) * 2.2, y: g.ruck.y };
       else if (g.state === 'restart' && g.restart) off = { x: g.restart.x + g.dir(g.restart.team) * 5, y: g.restart.y };
-      this.ruckDisc.visible = g.state === 'ruck' && !!g.ruck;
+      this.ruckDisc.visible = g.state === 'ruck' && !!g.ruck && !this.replayCam && !this.cine && !this.menuMode;
       if (this.ruckDisc.visible) this.ruckDisc.position.set(g.ruck.x, 0.03, g.ruck.y);
       const showOff = !!off && !this.menuMode && !this.replayCam && !this.cine;
       this.offStrip.visible = this.offCurtain.visible = this.offLabel.visible = showOff;
@@ -4568,7 +4637,8 @@
         this.vig = { w: this.w, h: this.h, gr };
       }
       if (!this.usePost()) { ctx.fillStyle = this.vig.gr; ctx.fillRect(0, 0, this.w, this.h); }
-      this.drawPlayerMeters(g);
+      // replays and cut-scenes are clean TV pictures: no stamina bar or minimap over them
+      if (!this.replayCam && !this.cine) this.drawPlayerMeters(g);
       if (!this.replayCam) this.drawPrompts(g, dt);
       this.drawScoreBug(g);
       if (!this.replayCam && !this.cine && !(g.prompts && g.prompts.length && g.state === 'play')) this.drawHint(ui);
@@ -4576,7 +4646,7 @@
       if (this.replayCam) this.drawReplayBadge();
       this.drawBanner(dt);
       this.drawPopups(dt);
-      this.drawMinimap(g);
+      if (!this.replayCam && !this.cine) this.drawMinimap(g);
       if (g.state === 'conversion') this.drawConversion(g);
       if (g.state === 'halftime') this.drawHalftime(g);
     }
@@ -4608,7 +4678,7 @@
         ctx.fillStyle = '#ffffff'; ctx.font = `400 26px ${DISPLAY}`; ctx.textAlign = 'left';
         const d = g.teamDefs[t], nm = (d && (d.short || d.abbr)) || g.teams[t].name;
         ctx.fillText(nm.toUpperCase().slice(0, 4), x + 17, H / 2 + 2, 52);
-        if (poss === t && g.state === 'play') {
+        if (poss === t && g.state === 'play' && !this.replayCam) {
           ctx.save(); ctx.translate(x + 76, H / 2); ctx.rotate(-0.5);
           ctx.fillStyle = '#F4EFE6'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.8, 0, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
@@ -4632,10 +4702,11 @@
       const remain = halfLen - elapsedHalf;
       const clockText = remain < 1 && remain > 0 ? `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}.${Math.floor((mins * 10) % 10)}` : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
       ctx.fillStyle = g.timeUp ? '#E5484D' : g.golden ? GOLD : 'rgba(23,32,54,0.95)'; rr(ctx, x, 0, 86, H, R6); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.font = `400 ${clockText.length > 5 ? 23 : 26}px ${DISPLAY}`; ctx.textAlign = 'center';
-      ctx.fillText(clockText, x + 36, H / 2 + 2);
-      ctx.font = `800 9px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : g.golden ? PAL.ink : GOLD;
-      ctx.fillText(TX(g.timeUp ? 'TIME' : g.golden ? 'GP' : g.half === 1 ? '1H' : '2H'), x + 74, H / 2 + 1);
+      // the digits own the left of the block, the half / TIME tag the right: sized so they never touch
+      ctx.fillStyle = '#ffffff'; ctx.font = `400 ${clockText.length > 5 ? 22 : 25}px ${DISPLAY}`; ctx.textAlign = 'center';
+      ctx.fillText(clockText, x + 31, H / 2 + 2, 52);
+      ctx.font = `800 8px ${BODY}`; ctx.fillStyle = g.timeUp ? '#ffd9d9' : g.golden ? PAL.ink : GOLD;
+      ctx.fillText(TX(g.timeUp ? 'TIME' : g.golden ? 'GP' : g.half === 1 ? '1H' : '2H'), x + 72.5, H / 2 + 1, 23);
       x += 86;
       // momentum: a tug-of-war bar under the two teams, glowing for the side on a roll
       if (g.momentum) {
@@ -4654,7 +4725,7 @@
         }
       }
       // attack direction strip under the bug
-      if (!g.autopilot) {
+      if (!g.autopilot && !this.replayCam) {
         const d = g.dir(0), txt = this.rotated ? `${g.teams[0].name} ATTACK  ▲` : d > 0 ? `${g.teams[0].name} ATTACK  ▶▶` : `◀◀  ${g.teams[0].name} ATTACK`;
         ctx.font = `400 19px ${DISPLAY}`;
         const tw = ctx.measureText(txt).width + 26;

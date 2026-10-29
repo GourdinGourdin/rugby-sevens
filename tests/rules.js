@@ -761,6 +761,26 @@ function knock(seed, opp, own, opts = {}) {
   ok(g.state === 'halftime', `time up: the next dead ball (a scrum) ends the half (${g.state})`);
 }
 
+// ---------- held up over the line ----------
+for (const [hu, want] of [[1, 'held'], [0, 'try']]) {
+  const keep = TUNE.heldUp;
+  TUNE.heldUp = hu;
+  const { g, p } = scene(951, 109.85, 35, { autopilot: true, defX: 60 });
+  p.vx = 6; // running onto the line
+  const tk = g.players[7 + 2];
+  g.place(tk, 108.6, 35.2); // from behind: the drive carries him over
+  g.startContact(p, tk, false);
+  const evs = run(g, 3, {}, (gg) => gg.state !== 'play');
+  TUNE.heldUp = keep;
+  if (want === 'held') ok(has(evs, 'heldup', (e) => e.team === 1) && g.state === 'restart' && g.restart.kind === 'GOAL-LINE DROP-OUT' && g.restart.team === 1 && Math.abs(g.restart.x - 109) < 0.6,
+    `held up over the line: goal-line drop-out to the defence (${g.state} ${g.restart && g.restart.kind} x ${g.restart && g.restart.x.toFixed(1)})`);
+  else ok(g.state === 'try' && !has(evs, 'heldup'), `driven over and grounded: try (${g.state})`);
+  if (want === 'held') {
+    const ev2 = run(g, 8, {}, (gg) => gg.state === 'play' && gg.ball.kicked);
+    ok(g.state === 'play' && g.ball.kickType === 'dropout' && g.ball.lastTeam === 1, 'the goal-line drop-out is kicked by the defence');
+  }
+}
+
 // ---------- set pieces form up without teleports ----------
 // every player must get to a set piece on his own legs: no one moves more than 0.3 m in a 1/120 s step (36 m/s)
 function maxJump(g, sec, inp, until) {

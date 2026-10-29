@@ -48,6 +48,7 @@
     offBeat: 0.45,      // seconds a player caught offside is out of the play: he must retire behind the ball
     quickThrow: 2.6,    // seconds the quick throw-in window stays open at touch before the lineout forms
     markPress: 7,       // a mark is only worth claiming with the chase this close (m)
+    heldUp: 0.16,       // a carrier driven over the line in contact: chance the tackler holds him up (x2.5 gang tackle, x2 dominant)
   };
   // goal posts: 5.6 m apart, crossbar at 3 m
   const POST_HALF = 2.8, BAR = 3.0;
@@ -444,7 +445,9 @@
       // after the hooter the half ends at the next dead ball — except a penalty, which must still be taken
       // (and the lineout from a penalty kicked to touch is still thrown in)
       if (this.timeUp && kind !== 'PENALTY' && !(info && info.penTouch)) { this.endHalf(); return; }
-      x = clamp(x, F.TRY_LO + 5, F.TRY_HI - 5);
+      // the goal-line drop-out is taken from the try line itself (1 m in), every other restart at least 5 m out
+      const gl = kind === 'GOAL-LINE DROP-OUT';
+      x = gl ? clamp(x, F.TRY_LO + 1, F.TRY_HI - 1) : clamp(x, F.TRY_LO + 5, F.TRY_HI - 5);
       y = clamp(y, 4, 66);
       this.state = 'restart';
       this.stateT = 0;
@@ -472,7 +475,7 @@
       let rec;
       if (kind === 'LINEOUT') rec = packs[team][1] || packs[team][0];
       // the 22 drop-out is a drop kick: the best boot on the park takes it
-      if (kind === '22 DROP-OUT' && !rec) rec = this.teamPlayers(team).reduce((a, c) => (c.kic > a.kic ? c : a), this.teamPlayers(team)[0] || null);
+      if ((kind === '22 DROP-OUT' || kind === 'GOAL-LINE DROP-OUT') && !rec) rec = this.teamPlayers(team).reduce((a, c) => (c.kic > a.kic ? c : a), this.teamPlayers(team)[0] || null);
       if (!rec) rec = this.nearest(this.teamPlayers(team), { x, y }, (p) => !p.bind);
       this.restart = { team, x, y, kind, rec, packs, gap: kind === 'PENALTY' ? 10 : kind === 'SCRUM' ? 5 : 6, choice: null, lo: null, thrower: null };
       // the lineout throw is taken from touch by the back nearest the mark
@@ -1689,9 +1692,21 @@
           break;
         }
       }
-      // over the line in the drive: a try
+      // over the line in the drive: a try — unless the defence gets bodies under the ball (held up: a gang
+      // tackle or a dominant hit can keep it off the ground) — then it is the defence's goal-line drop-out
       if ((d > 0 && c.x > F.TRY_HI) || (d < 0 && c.x < F.TRY_LO)) {
-        if (c.y >= 0 && c.y <= F.W) { this.endContact(false); this.scoreTry(c); this.ev('popup', { text: 'DRIVEN OVER!', team: c.team }); return; }
+        if (c.y >= 0 && c.y <= F.W) {
+          if (ct.heldUp == null) ct.heldUp = this.rand() < (ct.tk.length >= 2 ? TUNE.heldUp * 2.5 : ct.dominant ? TUNE.heldUp * 2 : TUNE.heldUp);
+          if (!ct.heldUp) { this.endContact(false); this.scoreTry(c); this.ev('popup', { text: 'DRIVEN OVER!', team: c.team }); return; }
+          if (ct.t >= ct.dur * 0.8) {
+            const def = 1 - c.team;
+            this.endContact(true);
+            this.ev('heldup', { team: def, x: c.x, y: c.y, name: c.name });
+            this.ev('popup', { text: 'HELD UP!', team: def });
+            this.startRestart(def, this.ownLine(def), c.y, 'GOAL-LINE DROP-OUT');
+            return;
+          }
+        }
       }
       // offload: the arms must still be free (early in the contact), a team-mate close enough and not in front
       const humanOff = this.isHuman(c) && inp.passSmart;
@@ -1759,6 +1774,7 @@
       const b = this.ball;
       if (b.state === 'carried') {
         const c = b.carrier, d = this.dir(c.team);
+        if (this.contact && this.contact.c === c) return; // in a tackle: the contact decides (try, held up, ruck)
         if ((d > 0 && c.x > F.TRY_HI) || (d < 0 && c.x < F.TRY_LO)) {
           if (c.y >= 0 && c.y <= F.W) { this.scoreTry(c); return; }
         }
@@ -2231,7 +2247,7 @@
         return;
       }
       if (!scrum && ((this.stateT > hold && onside && ready) || this.stateT > 4.5)) {
-        if (r.kind === '22 DROP-OUT') {
+        if (r.kind === '22 DROP-OUT' || r.kind === 'GOAL-LINE DROP-OUT') {
           // sevens law: the drop-out is a drop kick from the 22, not a run-out — long chase back
           for (const p of this.teamPlayers(1 - r.team)) p.cooldown = Math.max(p.cooldown, 0.6);
           for (const p of this.players) p.bind = null;

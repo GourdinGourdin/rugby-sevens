@@ -155,7 +155,7 @@
   }
   // engraved brass sign: brushed gradient, bevel, letters cut in with a light lower lip
   function brassCanvas(W, H, left, right) {
-    const c = canvas(W, H), x = c.getContext('2d');
+    const c = canvas(W * 2, H * 2), x = c.getContext('2d'); x.scale(2, 2);   // drawn at 2x: crisp engraving on Retina
     brassPlate(x, W, H, { screws: [[H * 0.32, H / 2], [W - H * 0.32, H / 2]] });
     const pad = H * 0.6;
     let fs = H * 0.42;
@@ -466,7 +466,8 @@
       this.camera.updateProjectionMatrix();
       if (this.post) {
         const pr = this.gl.getPixelRatio();
-        this.post.comp.setSize(w, h); this.post.bloom.setSize(w * pr / 2, h * pr / 2);
+        // a composer built on our own render target starts at pixel ratio 1: set it, or Retina screens get a half-res, blurry frame
+        this.post.comp.setPixelRatio(pr); this.post.comp.setSize(w, h); this.post.bloom.setSize(w * pr / 2, h * pr / 2);
         this.post.grade.uniforms.uRes.value.set(w * pr, h * pr);
       }
     }

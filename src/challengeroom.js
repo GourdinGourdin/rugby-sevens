@@ -14,7 +14,7 @@
   // sideboard + boards, centred under the windows between the pilasters (span = CR.SPAN)
   const BASE = { h: 0.44, d: 0.42, z: -0.42 };
   const BOARD = { top: 2.62, z: -0.56, frame: 0.08 };
-  const PX = 760;   // plaque texture density, px per metre
+  const PX = 1400;  // plaque texture density, px per metre (sharp text on Retina at full-screen size)
   const GAP = 0.2, WW = 1.96;
   const LAYOUT = (span) => {
     const WC = span - WW - GAP;
@@ -184,7 +184,7 @@
     }
     setCountdown(text) {
       const b = this.boards.find((x) => x.plate); if (!b) return;
-      const c = canvas(1024, 96), x = c.getContext('2d');
+      const c = canvas(2048, 192), x = c.getContext('2d'); x.scale(2, 2);
       brassPlate(x, 1024, 96, { screws: [[30, 48], [994, 48]], screwR: 9 });
       engrave(x, text, 512, 50, `400 60px "Bebas Neue", sans-serif`, 'center');
       this.setMap(b.plate, c);

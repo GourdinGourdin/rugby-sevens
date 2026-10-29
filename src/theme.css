@@ -148,6 +148,16 @@ kbd { background: #1a2030; border-color: #2a3346; }
 .boot.holding .in-load { opacity: 1; }
 .in-load i { display: block; height: 100%; width: 35%; background: #E8B64C; animation: in-load 1.4s ease-in-out infinite; }
 @keyframes in-load { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+.in3 { position: absolute; inset: 0; overflow: hidden; background: #05070C; }
+.in3-stage { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; }
+.in3-logo { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; will-change: opacity, transform, filter; }
+.in3-glow { position: absolute; left: 50%; top: 50%; width: min(90vw, 1100px); height: min(60vw, 640px); transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(232, 182, 76, .2), rgba(232, 182, 76, .06) 55%, rgba(232, 182, 76, 0)); }
+.in3-logo .in3-lock { position: relative; gap: clamp(16px, 2.4vw, 34px); }
+.in3-logo .sv-mark { width: clamp(84px, 11vw, 150px); height: clamp(84px, 11vw, 150px); filter: drop-shadow(0 10px 34px rgba(232, 182, 76, .45)); }
+.in3-logo .sv-word { position: relative; font-size: clamp(64px, 9.5vw, 136px); background: linear-gradient(180deg, #F5D58A 0%, #E8B64C 55%, #9C7121 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 26px rgba(232, 182, 76, .25)); padding-right: .06em; }
+.in3-logo .sv-word::after { content: 'SEVENS'; position: absolute; inset: 0; padding-right: .06em; background: linear-gradient(100deg, rgba(255, 248, 230, 0) 40%, rgba(255, 248, 230, .95) 50%, rgba(255, 248, 230, 0) 60%) no-repeat; background-size: 300% 100%; background-position: 150% 0; -webkit-background-clip: text; background-clip: text; color: transparent; opacity: 0; }
+.in3-sheen .in3-logo .sv-word::after { opacity: 1; animation: in3-sheen 2.2s ease-in-out infinite; }
+@keyframes in3-sheen { 0% { background-position: 150% 0; } 45%, 100% { background-position: -50% 0; } }
 
 /* ---------- welcome / daily reward ---------- */
 .dl-ov { z-index: 80; animation: po-in .25s ease both; }

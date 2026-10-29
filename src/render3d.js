@@ -2424,11 +2424,20 @@
       const down = p.down > 0 && !over;
       // full-body state
       const ct = g.contact;
-      const inRuck = st === 'ruck' && g.ruck && !down && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 3.4 && p !== g.ruck.sh;
-      const scrum = p.bind === 'scrum' && st === 'restart', lineout = p.bind === 'lineout' && st === 'restart';
+      // poses that bind to something (ruck, scrum, lineout) only start once the man has arrived and slowed:
+      // a forward 20 m away used to run in already crouched in the scrum bind
+      const esp = Math.hypot(p.vx, p.vy), atSpot = p.tx == null || Math.hypot(p.x - p.tx, p.y - p.ty) < 1.0;
+      const rd = st === 'ruck' && g.ruck ? Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) : 99;
+      const wasRuck = r.mode === 'push' || r.mode === 'pushLow' || r.mode === 'jackal';
+      const inRuck = st === 'ruck' && g.ruck && !down && p !== g.ruck.sh && (wasRuck ? rd < 3.8 && esp < 3.2 : rd < 3.4 && esp < 2.2);
+      // a set-piece pose, once taken, holds until the restart is over (no flicker as the packs shuffle)
+      if (st !== 'restart' || !p.bind) r.setLatch = false;
+      else if (atSpot && esp < 1.6) r.setLatch = true;
+      const setIn = !!r.setLatch;
+      const scrum = p.bind === 'scrum' && st === 'restart' && setIn, lineout = p.bind === 'lineout' && st === 'restart' && setIn;
       const tr = st === 'try' ? g.tryInfo : null;
       const celebrate = tr && p.team === tr.team && !down && Math.hypot(p.x - tr.scorer.x, p.y - tr.scorer.y) < 5;
-      const jackal = st === 'ruck' && g.ruck && g.ruck.def === 'jackal' && g.ruck.jackal === p && Math.hypot(p.x - g.ruck.x, p.y - g.ruck.y) < 1.8;
+      const jackal = st === 'ruck' && g.ruck && g.ruck.def === 'jackal' && g.ruck.jackal === p && rd < 1.8 && (r.mode === 'jackal' || esp < 1.6);
       const carrying = b.carrier === p;
       if (p.dive > 0) { r.diveLatch = 0.55; r.diveBall = carrying; } else if (r.diveLatch > 0) r.diveLatch -= dt;
       const loThrow = lineout && b.state === 'air' && !b.kicked && b.target && b.target.team === p.team;
@@ -2476,8 +2485,8 @@
       if (mode !== r.mode) {
         const prev = r.mode;
         if (K) {
-          if (mode === 'down') a.play('Death01', { fade: 0.14, speed: 1.8 });
-          else if (mode === 'stumble') { r.stagger = Math.max(r.stagger || 0, 0.9); a.play('Death01', { fade: 0.09, speed: 2.3 }); }
+          if (mode === 'down') a.play('Death01', { fade: 0.16, speed: 1.8 });
+          else if (mode === 'stumble') { r.stagger = Math.max(r.stagger || 0, 0.9); a.play('Death01', { fade: 0.14, speed: 2.3 }); }
           // forward fall: the knees go, the body pitches over the ball onto the chest; the ball is placed back.
           // A man already flat (after a dive) stays in his landing; a tackler goes down still holding the legs
           else if (mode === 'fallF') {
@@ -2492,8 +2501,8 @@
             if (ct && ct.dominant) r.stagger = Math.max(r.stagger || 0, 1.15);
             a.play('K_Drive', { fade: 0.12, loop: true, at: (p.id * 0.13) % 0.6, speed: ct && ct.dominant ? 0.7 : 1.1 });
           }
-          else if (mode === 'wrap') a.play('K_TackleWrap', { fade: 0.1, loop: true, at: (p.id * 0.17) % 0.7, speed: ct && ct.gang ? 1.2 : 1 });
-          else if (mode === 'kick') a.play('M_Kick', { fade: 0.08, at: 0.24, speed: 1.15 });
+          else if (mode === 'wrap') a.play('K_TackleWrap', { fade: 0.16, loop: true, at: (p.id * 0.17) % 0.7, speed: ct && ct.gang ? 1.2 : 1 });
+          else if (mode === 'kick') a.play('M_Kick', { fade: 0.09, at: 0.36, speed: 1.1 }); // the ball leaves at once: boot meets it ~0.07 s in
           else if (mode === 'jackal') a.play('K_Jackal', { fade: 0.22, loop: true });
           else if (mode === 'pushLow' && scrum) a.play('K_Scrum', { fade: 0.3, loop: true, at: (p.id * 0.23) % 0.8 });
           else if (mode === 'pushLow' || mode === 'push') a.play('K_Ruck', { fade: 0.25, loop: true, at: (p.id * 0.29) % 0.9, speed: mode === 'push' ? 1.2 : 1 });
@@ -2507,8 +2516,9 @@
           else {
             a.stop(prev === 'down' ? 0.45 : prev === 'push' || prev === 'pushLow' || prev === 'jackal' ? 0.35 : 0.25);
             // getting up: from the back, roll over onto the front; from the front, push up off the turf (CMU pop-up)
-            if (prev === 'down' || prev === 'stumble') { a.play('Roll', { fade: 0.12, loop: true, at: 0.5, speed: 1.35 }); r.getup = 0.55; }
-            else if (prev === 'fallF' || prev === 'dwrap' || prev === 'dive') { a.play('M_GetUp', { fade: 0.12, at: 0.3, speed: 1.5 }); r.getup = 0.42; }
+            // (fades long enough that the body travels into the get-up rather than snapping to its first frame)
+            if (prev === 'down' || prev === 'stumble') { a.play('Roll', { fade: 0.26, loop: true, at: 0.5, speed: 1.35 }); r.getup = 0.6; }
+            else if (prev === 'fallF' || prev === 'dwrap' || prev === 'dive') { a.play('M_GetUp', { fade: 0.22, at: 0.3, speed: 1.35 }); r.getup = 0.48; }
           }
         } else {
           if (mode === 'down') a.play('Death01', { fade: 0.14, speed: 1.8 });
@@ -2661,10 +2671,13 @@
       // lineout lifters face their jumper and close in under him (the engine spaces the line out)
       if (mode === 'loLift' && b.target) {
         const dx = b.target.x - p.x, dy = b.target.y - p.y, d = Math.hypot(dx, dy) || 1;
-        r.heading = Math.atan2(-dy, dx); r.root.rotation.y = r.heading;
-        const k = Math.max(0, d - 0.62);
+        // turn and step in under him over a few frames (was set in one frame: a snap and a 1.5 m hop)
+        r.liftK = Math.min(1, (r.liftK || 0) + dt * 5);
+        const want = Math.atan2(-dy, dx), dh = Math.atan2(Math.sin(want - r.heading), Math.cos(want - r.heading));
+        r.heading += clamp(dh * Math.min(1, dt * 12), -dt * 9, dt * 9); r.root.rotation.y = r.heading;
+        const k = Math.max(0, d - 0.62) * r.liftK * r.liftK * (3 - 2 * r.liftK);
         r.root.position.x += (dx / d) * k; r.root.position.z += (dy / d) * k;
-      }
+      } else r.liftK = 0;
       // lean into turns; sprint lean and the lean-back on a hard stop (model forward = root-local +x, so pitch is rotation.z)
       const lat = (-p.fy * p.vx + p.fx * p.vy) / 8;
       r.lean += (clamp(lat, -0.4, 0.4) * (p.step > 0 ? 1.2 : 0.5) * (mode ? 0 : 1) - r.lean) * Math.min(1, dt * 10);
@@ -4045,26 +4058,27 @@
       for (const p of g.players) {
         const r = this.rigs[p.id];
         const ld = p.down > 0 ? 0 : this.lead;
-        // two men on the turf never lie inside each other: ease them apart (render only, ~1 m spacing)
-        let ox = 0, oz = 0;
-        if (p.down > 0) {
-          for (const q of g.players) {
-            if (q === p || !(q.down > 0)) continue;
-            // bodies are long: men lying head to head are slid apart sideways (across the line joining them)
-            const lo = p.id < q.id ? p : q, hi = lo === p ? q : p;
-            const dx = hi.x - lo.x, dy = hi.y - lo.y, d = Math.hypot(dx, dy);
-            if (d < 1.9) {
-              const k = (1.9 - d) * 0.32 * (lo === p ? 1 : -1), nx = d > 1e-3 ? -dy / d : 0, ny = d > 1e-3 ? dx / d : 1;
-              ox += nx * k; oz += ny * k;
-            }
-          }
+        // bodies never stand or lie inside each other: r.sepX/Z is a render-only offset solved from last frame's
+        // body capsules (separateBodies, below)
+        r.sepX = r.sepX || 0; r.sepZ = r.sepZ || 0;
+        // engine snaps (the tackler set at arm's length on the carrier, a gang tackler bolted on, a placed
+        // straggler): the jump is absorbed into an offset that eases out in ~0.2 s instead of a one-frame teleport
+        const rep = !!this.replayCam;
+        if (r.ex !== undefined && dt > 0 && r.eSt === g.state && r.eRep === rep) {
+          const jx = p.x - r.ex, jy = p.y - r.ey, j = Math.hypot(jx, jy), sp = Math.hypot(p.vx, p.vy);
+          if (j > Math.max(0.3, (sp + 2) * dt * 2.5) && j < 2.6) { const k = (j - sp * dt) / j; r.snapX = (r.snapX || 0) - jx * k; r.snapZ = (r.snapZ || 0) - jy * k; }
         }
-        r.sepX = (r.sepX || 0) + (ox - (r.sepX || 0)) * kr; r.sepZ = (r.sepZ || 0) + (oz - (r.sepZ || 0)) * kr;
-        r.root.position.set(p.x + p.vx * ld + r.sepX, 0, p.y + p.vy * ld + r.sepZ);
+        r.ex = p.x; r.ey = p.y; r.eSt = g.state; r.eRep = rep;
+        if (r.snapX || r.snapZ) {
+          const k = Math.exp(-dt * 11); r.snapX *= k; r.snapZ *= k;
+          if (Math.abs(r.snapX) + Math.abs(r.snapZ) < 0.003) r.snapX = r.snapZ = 0;
+        }
+        r.root.position.set(p.x + p.vx * ld + r.sepX + (r.snapX || 0), 0, p.y + p.vy * ld + r.sepZ + (r.snapZ || 0));
         // heading (smoothed, shortest way round)
         const target = Math.atan2(-p.fy, p.fx);
         const dh = wrap(target - r.heading);
-        r.heading += dh * Math.min(1, dt * 14);
+        // smoothed, and never faster than ~2 turns a second (a flipped facing used to spin round in one frame)
+        r.heading += clamp(dh * Math.min(1, dt * 14), -dt * 11, dt * 11);
         r.root.rotation.y = r.heading;
         const carrying = b.carrier === p;
         if (r.ath) this.animateAthlete(g, p, r, dt);
@@ -4197,9 +4211,93 @@
         r.num.position.set(p.x, 2.7 - f * 1.6, p.y);
       }
       this.blobInst.instanceMatrix.needsUpdate = true;
+      this.separateBodies(g, dt);
     }
 
+    // body-vs-body: torso capsules (hips to head; plus the legs for a man on the turf) from this frame's skeletons.
+    // Overlapping pairs are pushed apart horizontally through r.sepX/Z for the next frame: tacklers stop sinking
+    // into the carrier, bodies in a pile-up lie side by side, nobody stands inside a man on the ground.
+    separateBodies(g, dt) {
+      if (!(dt > 0)) return;
+      const T3 = THREE, v = this._sb || (this._sb = { c1: new T3.Vector3(), c2: new T3.Vector3(), d1: new T3.Vector3(), d2: new T3.Vector3(), r: new T3.Vector3() });
+      const close = (a0, a1, b0, b1, o1, o2) => {
+        const d1 = v.d1.subVectors(a1, a0), d2 = v.d2.subVectors(b1, b0), r = v.r.subVectors(a0, b0);
+        const a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r), c = d1.dot(r), bb = d1.dot(d2), den = a * e - bb * bb;
+        let s = a > 1e-9 && den > 1e-9 ? clamp((bb * f - c * e) / den, 0, 1) : 0;
+        let t = e > 1e-9 ? (bb * s + f) / e : 0;
+        if (t < 0) { t = 0; s = a > 1e-9 ? clamp(-c / a, 0, 1) : 0; } else if (t > 1) { t = 1; s = a > 1e-9 ? clamp((bb - c) / a, 0, 1) : 0; }
+        o1.copy(a0).addScaledVector(d1, s); o2.copy(b0).addScaledVector(d2, t);
+        return o1.distanceTo(o2);
+      };
+      const L = [];
+      for (const p of g.players) {
+        const r = this.rigs[p.id];
+        if (!r || !r.ath || p.off || !r.root.visible) continue;
+        const B = r.ath.bone, c = r.caps || (r.caps = { h: new T3.Vector3(), n: new T3.Vector3(), f: new T3.Vector3() });
+        B.hips.getWorldPosition(c.h); B.head.getWorldPosition(c.n);
+        const flat = p.down > 0 || p.dive > 0 || r.mode === 'fallF' || r.mode === 'dwrap' || r.mode === 'down';
+        if (flat) { B.foot_L.getWorldPosition(c.f); B.foot_R.getWorldPosition(v.c1); c.f.add(v.c1).multiplyScalar(0.5); }
+        // how readily this body gives way: the carrier in the tackle and men down hold their ground
+        const w = r.mode === 'drive' ? 0.25 : flat ? 0.45 : r.mode === 'pushLow' ? 0.6 : 1;
+        L.push({ p, r, c, flat, w, px: 0, pz: 0 });
+      }
+      const R0 = 0.17, RL = 0.11;
+      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+        const A = L[i], Bq = L[j];
+        const dx = A.r.root.position.x - Bq.r.root.position.x, dz = A.r.root.position.z - Bq.r.root.position.z;
+        if (dx * dx + dz * dz > 9) continue;
+        const ma = A.r.mode, mb = Bq.r.mode;
+        if ((ma === 'loJump' && mb === 'loLift') || (mb === 'loJump' && ma === 'loLift')) continue; // the lift: hands on him
+        let best = 9, need = 0, nx = 0, nz = 0;
+        const test = (a0, a1, ra, b0, b1, rb) => {
+          const d = close(a0, a1, b0, b1, v.c1, v.c2), lim = ra + rb;
+          if (d < lim && lim - d > need) { need = lim - d; best = d; nx = v.c1.x - v.c2.x; nz = v.c1.z - v.c2.z; }
+        };
+        test(A.c.h, A.c.n, R0, Bq.c.h, Bq.c.n, R0);
+        if (Bq.flat) test(A.c.h, A.c.n, R0, Bq.c.h, Bq.c.f, RL);
+        if (A.flat) test(A.c.h, A.c.f, RL, Bq.c.h, Bq.c.n, R0);
+        if (A.flat && Bq.flat) test(A.c.h, A.c.f, RL, Bq.c.h, Bq.c.f, RL);
+        if (!need) continue;
+        let m = Math.hypot(nx, nz);
+        // stacked vertically (a body right on top of another): part them across the lower man's line
+        if (m < 0.04 * Math.max(best, 0.05)) { nx = dx; nz = dz; m = Math.hypot(nx, nz); }
+        if (m < 1e-4) { nx = Math.sin(A.r.heading); nz = Math.cos(A.r.heading); m = 1; }
+        nx /= m; nz /= m;
+        const sa = A.w / (A.w + Bq.w);
+        A.px += nx * need * sa; A.pz += nz * need * sa;
+        Bq.px -= nx * need * (1 - sa); Bq.pz -= nz * need * (1 - sa);
+      }
+      const decay = Math.min(1, dt * 2.5), cap = dt * 3;
+      for (const e of L) {
+        const r = e.r;
+        let ax = e.px * 0.6 - r.sepX * decay, az = e.pz * 0.6 - r.sepZ * decay;
+        const am = Math.hypot(ax, az);
+        if (am > cap) { ax *= cap / am; az *= cap / am; }
+        r.sepX = clamp(r.sepX + ax, -0.9, 0.9); r.sepZ = clamp(r.sepZ + az, -0.9, 0.9);
+      }
+    }
+
+    // the ball's rendered position follows placeBall, but any jump it makes (the catch snapping it from the flight
+    // into the hands, the release from the hands onto the flight path, the drop onto the boot, a pick-up) is
+    // absorbed into an offset that eases out in ~0.1 s: the ball travels, it never pops
     updateBall(g, dt) {
+      this.placeBall(g, dt);
+      const m = this.ballMesh, b = g.ball;
+      const off = this._ballOff || (this._ballOff = new THREE.Vector3()), last = this._ballLast || (this._ballLast = new THREE.Vector3());
+      if (this._ballHas && dt > 0) {
+        // compare the raw placements frame to frame (not the eased one, or the offset feeds itself)
+        const jump = m.position.distanceTo(last), sp = Math.hypot(b.vx || 0, b.vy || 0, b.vz || 0);
+        if (jump > Math.max(0.22, (sp + 3) * dt * 1.8) && jump < 4) off.add(last).sub(m.position);
+        else if (jump >= 4) off.set(0, 0, 0);
+      }
+      last.copy(m.position); this._ballHas = true;
+      if (dt > 0) off.multiplyScalar(Math.exp(-dt * 16));
+      if (off.lengthSq() < 1e-6) off.set(0, 0, 0);
+      m.position.add(off);
+      if (m.position.y < 0.095 * BS) m.position.y = 0.095 * BS;
+    }
+
+    placeBall(g, dt) {
       const b = g.ball, m = this.ballMesh;
       this.ballGhost.visible = false;
       if (b.state === 'carried' && b.carrier) {
@@ -4269,6 +4367,22 @@
         this.ballBlob.visible = true; this.ballBlob.position.set(m.position.x, 0.02, m.position.z);
         this.updateTrail(g, m.position);
         return;
+      }
+      // the strike: for the first beat of the kick clip the ball drops onto the boot (the engine launches it at
+      // once); when the boot has met it, it leaves along the flight, the jump eased out by updateBall
+      if (b.state === 'air' && b.kicked) {
+        let kr = null;
+        for (const q of g.players) { const r = this.rigs[q.id]; if (r && r.ath && r.mode === 'kick' && r.kickT > 0.62 - 0.075 && Math.hypot(q.x - b.x, q.y - b.y) < 4) kr = r; }
+        if (kr) {
+          kr.root.updateMatrixWorld(true);
+          kr.ath.bone.toe_R.getWorldPosition(m.position);
+          m.position.x += Math.cos(kr.heading) * 0.1; m.position.z -= Math.sin(kr.heading) * 0.1;
+          m.position.y = Math.max(m.position.y + 0.05, 0.095 * BS);
+          m.rotation.set(0, kr.heading, 1.25, 'YZX');
+          this.ballBlob.visible = true; this.ballBlob.position.set(m.position.x, 0.02, m.position.z);
+          this.updateTrail(g, m.position);
+          return;
+        }
       }
       this.ballBlob.visible = true;
       const z = Math.max(0, b.z);

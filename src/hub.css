@@ -138,3 +138,12 @@
 /* the club bar: a real frame of the 3D pub scene */
 .hs-art-pint { place-items: center; }
 .hs-art-pint .hs-pub { width: min(100%, 760px); aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; box-shadow: 0 30px 70px rgba(0, 0, 0, .6); }
+
+/* objectives: centred tiles keep the claim button / tick in the flow (no overlap with the title) and space the reward from the count */
+#hub .hub-obj .ob { position: relative; align-items: center; gap: 0; }
+#hub .hub-obj .ob-t { padding: 0 !important; }
+#hub .hub-obj .ob-bar { width: 100%; }
+#hub .hub-obj .ob-row { gap: 10px; flex-wrap: wrap; }
+#hub .hub-obj .ob-rw { gap: 5px; }
+#hub .hub-obj .ob-claim, #hub .hub-obj .ob-tick { position: static; order: 9; margin-top: 7px; }
+#hub .hub-obj .ob-tick { width: 20px; height: 20px; font-size: 11px; }

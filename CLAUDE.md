@@ -65,7 +65,16 @@ Some files are generated and far too large to read into a session (they blow the
   auto-claimed, ~0.1–0.2/match), **dive-tackle spill** (~20 % base `TUNE.diveSpill`, +wet/handling/technique, 5–45 % clamp: a legal loose ball out the back of the
   tackle — NOT a knock-on — either side runs onto it; symmetric: AI covers with dive tackles), **ruck offside gate** (side/tail arrivals flagged `p.offside`
   and stood down a beat `TUNE.offBeat` 0.45 s — `offsideRetreat()`, can't play; side jackals pinged `NOT THROUGH THE GATE` at a fraction of the penalty cadence).
-  Events: `spill {kind:'dive', tackler}`, `offside {kind:'gate'|'tail'}`, `mark`, `quickthrow`; stats add `marks`, `quickthrows`. `node tests/rules.js` = 82 checks.
+  Events: `spill {kind:'dive', tackler}`, `offside {kind:'gate'|'tail'}`, `mark`, `quickthrow`; stats add `marks`, `quickthrows`. `node tests/rules.js` = 106 checks.
+- Realism pass (2026-10-29): **advantage** after open-play knock-ons when the other side is on the ball (`game.adv = {team, x, y, t, has}`;
+  events `advantage`, `advantageover`, `advantageback`; offenders regathering / nothing gained in ~3 s / dead ball = back for the scrum at the mark;
+  `new Game({advantage: false})` turns it off — main.js does that for training drills), **offside from a kick** (team-mates in front of the kicker,
+  `p.kOff` + `offside {kind:'kick'}`, put onside by an onside team-mate running past; AI cross-kicks only to onside wingers), **held up**
+  over the line in contact (`TUNE.heldUp`, `heldup` event → restart kind `GOAL-LINE DROP-OUT`, a drop kick from the defence's try line),
+  **hooter management** (the AI side in front kicks dead — `kickdead` event; a side chasing the game never clears; play runs on through rucks
+  after time up, see Lessons), unopposed AI runners round in-goal toward the posts (`inGoalRun`). No teleports at set pieces: lineouts are made
+  of the three nearest bodies (forwards preferred) who jog in, penalty tap takers / touch kickers run to the mark, tacklers ease onto the bind,
+  separation pushes are capped per step, sin-binned players walk on from the bench (`tests/rules.js` checks no one moves > 0.3 m per 1/120 s step).
 - Per-player stats in `p.st` (tries, tackles, missed, breaks, metres, passes, offloads, turnovers, drops); team stats include `linebreaks`, `penalties`, `metres`, `drops`, `dropAtt`, `fifty22`, `lineouts`, `lineoutsWon`, `lineoutSteals`.
 - **Drop goals** (3 pts): `inp.dropHeld` (H / pad LT) fills `p.dropCharge` (TUNE.dropRate, tops out at dropMax = hooked wide); `dropOdds(p)` gives the ideal power `center` (range) and window `half` (angle, kicking, pressure, wet); outside the window = short / wide. `dropGoal(p, power)` flies a real kicked ball (`b.drop`, kickType 'drop'), resolved at the try-line plane (posts 5.6 m, bar 3 m); a defender within ~2 m in front may charge it down (loose ball). Events `dropset`, `kick{kind:'dropkick'}`, `dropgoal`, `dropmiss{how: short|wide|charged}`, `chargedown`. AI (`aiWantsDrop`): golden point, last 20 % of the 2nd half when level / ≤3 behind, last play of the 1st half, rare opportunist from 13–28 m. The scoring side kicks off. Conversions are flagged `conv.style = 'drop'` (sevens).
 - **Lineout throw** (`lineoutUpdate`, state in `restart.lo`): form → `call` (marker = triangle wave on the timing bar; throwing human presses J/Space/K = front/middle/back, pad LB/A/RB; `|marker| > 0.88` = not straight → scrum to them on the 15 m line) → `throw` (ball 'air' to the jumper) → contest (defence read `DIFF.loRead`, the human defender picks with the same keys; won → `lineout`, lost contested → `lineoutsteal`, fumbled → knock-on). AI throws after 0.6 s (1.6 s when the human reads). `restart.thrower` stands at touch.
@@ -107,6 +116,9 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
   `tests/sim.js` runs every seed dry then wet (`WET=0`/`WET=1` for one only); `WET=1 node tests/human.js` plays the human tests in the rain.
   Last tuned (2026-10-26, 48 matches each): AI v AI dry ≈ 4.0 tries, 63 passes / 14 kicks, 8 turnovers / 96 tackles; wet ≈ 3.1 tries,
   9 knock-ons (4 dry), 5 slips. `decent` bot: easy 4.7–0.4 tries, normal 1.6–1.2, hard 0.3–3.3, wet normal 1.2–1.2; straight/zigzag/idle ≤ 0.2.
+  After the 2026-10-29 realism pass (48 matches): dry ≈ 3.3 tries, 76 passes / 14 kicks, 9 turnovers / 104 tackles, 95 rucks (play now runs on
+  after the hooter); wet ≈ 2.5 tries, 8 knock-ons. `decent` (16 matches, seeded confirms): easy 2.5–0.2, normal 0.7–1.3, hard 0.1–3.1;
+  straight/zigzag/idle ≤ 0.3. `TUNE.clearKick` 0.4 → 0.2 (sevens sides mostly run it from their 22).
   The big lever was the chase: `TUNE.chaseBoost` > 1 and a heavy `carrierDrain` meant every line break was run down from behind.
 - Human targets (`node tests/human.js 4 <diff>`): `decent` bot clearly wins on easy, roughly even on normal, loses on hard; `straight`/`zigzag`/`idle` score ≲1 try on normal (no exploits).
 - Balance levers: `DIFF` (per-difficulty CPU speed/tackle/intercept/turnover/reaction), `TUNE`, the defensive reaction window (`passRead`), ruck turnover odds in `ruckUpdate`.

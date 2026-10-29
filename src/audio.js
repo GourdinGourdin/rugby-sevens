@@ -80,8 +80,24 @@
     [[0, 79, 2], [2, 83, 2], [4, 86, 2], [6, 83, 2], [8, 79, 8]]
   ]);
 
+  // calm menu loop (owner 2026-10-29: the old brass/drum menu was grating): soft triangle pads, a sine bass,
+  // a slow plucked arpeggio and a light kick — sine/triangle only, low peaks, so nothing buzzes or clips
+  const CALM = [[57, 'm'], [53, 'M'], [48, 'M'], [55, 'M']];   // Am F C G
+  const CALM_ARP = [0, 7, 12, 16, 19, 16, 12, 7];
   const TRACKS = {
     menu: {
+      bpm: 84, bars: 8, level: 0.55,
+      step(a, out, i, t, sd) {
+        const bar = i >> 4, s = i & 15, [root, q] = CALM[(bar >> 1) % 4], bl = 16 * sd;
+        if (s === 0 && !(bar & 1)) triad(root, q === 'm').forEach((m) => a._pad(out, t, m, bl * 2 * 0.92, 0.035, true));
+        if (s === 0) a._pluck(out, t, root - 12, 0.16, 1.4, true);
+        if (s === 8) a._pluck(out, t, root - 5, 0.1, 0.9, true);
+        if (s % 2 === 0) { const k = (s >> 1) % 8, m = root + (q === 'm' && CALM_ARP[k] === 16 ? 15 : CALM_ARP[k]); a._pluck(out, t, m + 12, 0.035, 0.5); }
+        if (bar >= 2 && (s === 0 || s === 8)) a._kick(out, t, 0.12);
+      }
+    },
+
+    menuOld: {
       bpm: 100, bars: 8, level: 0.9,
       step(a, out, i, t, sd) {
         const bar = i >> 4, s = i & 15, root = MENU_BASS[bar], bl = 16 * sd;

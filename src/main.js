@@ -516,7 +516,7 @@
     // crowd excitement: proximity of the ball to either try line
     const b = game.ball;
     const near = Math.max(0, 1 - Math.min(Math.abs(b.x - 10), Math.abs(b.x - 110)) / 30);
-    audio.crowd(mode !== 'game' ? 0.08 : game.state === 'try' ? 1 : 0.15 + near * 0.6);
+    audio.crowd(mode !== 'game' ? 0 : game.state === 'try' ? 1 : 0.15 + near * 0.6);
   }
 
   function hint() {

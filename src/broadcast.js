@@ -120,6 +120,10 @@
     spill_wet: ['It squirts out of {name}\'s hands — wet leather!', 'Slippery out there — {name} can\'t gather it!', 'Through the fingers of {name} — it skids on!'],
     offside_gate: ['Not through the gate — {name} takes the lazy line!', '{name} is caught on the wrong side of the tackle!', 'In from the corner, {name} — the referee\'s seen it!'],
     offside_tail: ['{name} is caught offside at the tail of the ruck!', 'Ahead of the ball — {name} has to retreat!', 'Too keen — {name} is on the wrong side!'],
+    advantage: ['Knock-on — but the referee plays advantage!', 'Advantage being played — {team} have a free shot here.', 'Arm out from the referee — advantage!'],
+    advantageback: ['Nothing gained — back for the scrum.', 'Advantage over, nothing came of it — scrum.', 'The referee brings it back for the knock-on.'],
+    heldup: ['Held up! They can\'t get the ball down!', 'Driven over — but held up over the line!', 'Superb defence — held up in goal!'],
+    kickdead: ['{name} boots it dead — that\'s the game.', 'Into the stands — {team} close it out!', 'Ball off the park — the hooter had already gone!'],
     mark: ['Brilliant take under the chase — that\'s the mark!', '{name} calls the mark — free kick inside the 22!', 'Clean catch, hands straight up — the mark to {name}!'],
     quickthrow: ['{name} doesn\'t wait — the quick throw is on!', 'Slung straight back in by {name} — the lineout never forms!', 'Quick throw from {name} — {team} are up and running!'],
     scrumwheel: ['The scrum\'s gone — they spin it away!', 'It\'s wheeling — the whole pack turns!', 'The set piece revolves — slow ball coming away!'],
@@ -180,6 +184,10 @@
     spill_wet: ['Il glisse des mains de {name} — ballon mouillé !', 'Ça glisse — {name} ne peut pas le ramasser !', 'Entre les doigts de {name} — il file !'],
     offside_gate: ['Pas entré par la porte — {name} arrive sur le côté !', '{name} est pris du mauvais côté du plaquage !', 'Arrivé de côté, {name} — l\'arbitre l\'a vu !'],
     offside_tail: ['{name} est hors-jeu au bout du ruck !', 'Devant le ballon — {name} doit reculer !', 'Trop pressé — {name} est du mauvais côté !'],
+    advantage: ['En-avant — mais l\'arbitre laisse l\'avantage !', 'Avantage en cours — {team} ont une carte à jouer.', 'Bras tendu de l\'arbitre — avantage !'],
+    advantageback: ['Rien de gagné — on revient à la mêlée.', 'Avantage terminé sans rien — mêlée.', 'L\'arbitre revient à l\'en-avant.'],
+    heldup: ['Tenu en l\'air ! Impossible d\'aplatir !', 'Ils passent la ligne — mais le ballon est tenu !', 'Superbe défense — ballon tenu dans l\'en-but !'],
+    kickdead: ['{name} dégage en touche — c\'est terminé.', 'Dans les tribunes — {team} plient le match !', 'Ballon dehors — la sirène avait retenti !'],
     mark: ['Superbe réception sous la pression — arrêt de volée !', '{name} réclame l\'arrêt de volée — coup franc dans les 22 !', 'Réception propre, bras tendus — arrêt de volée pour {name} !'],
     quickthrow: ['{name} n\'attend pas — touche rapide !', 'Relancé tout de suite par {name} — l\'alignement ne se forme même pas !', 'Touche rapide de {name} — {team} sont lancés !'],
     scrumwheel: ['La mêlée tourne — ils la font pivoter !', 'Elle tourne — tout le pack pivote !', 'La phase statique tourne — ballon lent qui sort !'],
@@ -189,7 +197,7 @@
   const PRIORITY = { try: 3, intercept: 3, linebreak: 2, penalty: 2, fend: 1, break: 1, tackle: 1, turnover: 2, scrum: 0, lineout: 0, kick: 0,
     chip: 1, grubber: 1, cross: 2, box: 0, touch: 1, offload: 2, gang: 0, dominant: 2, steal: 3, jackal: 1, blitz: 1, yellow: 3, warning: 2, return: 1, quicktap: 2, regather: 2, momentum: 2, golden: 3, counter: 2, counterruck: 1, poppass: 1, slowball: 0,
     lineoutsteal: 3, notstraight: 2, fifty22: 3, dropkick: 2, dropgoal: 3, dropgolden: 3, dropmiss_short: 2, dropmiss_wide: 2, chargedown: 3, conversion: 0,
-    spill_dive: 2, spill_wet: 0, offside_gate: 1, offside_tail: 1, mark: 2, quickthrow: 2, scrumwheel: 1, scrumsteal: 3, dropout: 0 };
+    spill_dive: 2, spill_wet: 0, offside_gate: 1, offside_tail: 1, mark: 2, quickthrow: 2, scrumwheel: 1, scrumsteal: 3, dropout: 0, advantage: 1, advantageback: 0, heldup: 3, kickdead: 1 };
   class Commentary {
     constructor() { this.next = 0; this.last = ''; this.creator = null; this.rnd = Math.random; }
     line(e, g, now) {

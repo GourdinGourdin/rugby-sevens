@@ -902,7 +902,7 @@
         ctx.putImageData(im, 0, 0);
       }, true);
       det.wrapS = det.wrapT = THREE.RepeatWrapping; det.anisotropy = this.maxAniso;
-      this.pitchU = { uDetail: { value: det }, uMow: { value: 0.16 }, uWet: { value: 0 }, uGrass: { value: new THREE.Vector3(1, 1, 1) }, uLamp: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uLampK: { value: 0 } };
+      this.pitchU = { uDetail: { value: det }, uMow: { value: 0.14 }, uWet: { value: 0 }, uGrass: { value: new THREE.Vector3(1, 1, 1) }, uLamp: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uLampK: { value: 0 } };
       // match wear: ruck stains and dive marks accumulate here over the game (a small overlay texture, so a
       // stamp costs a tiny upload, never a full pitch redraw)
       this.wearCanvas = makeCanvas(512, 320);
@@ -927,14 +927,18 @@
             'float grain = mix(1.0, 0.7 + 0.6 * dA.r, 0.35 + 0.65 * nearK);',
             'float patchK = 0.86 + 0.28 * dB.g;',
             'vec3 V = normalize(cameraPosition - vPW);',
-            'float band = mod(floor((vPW.x + 10.0) / 5.0), 2.0) * 2.0 - 1.0;',
+            // mowing bands: the edge is softened over a few cm near the lens and more with distance, so the stripes
+            // don't crawl or alias as the camera pans (they used to be a hard floor() step)
+            'float mPh = (vPW.x + 10.0) / 5.0, mFr = fract(mPh);',
+            'float band = (mod(floor(mPh), 2.0) * 2.0 - 1.0) * smoothstep(0.0, 0.05 + camD * 0.0035, min(mFr, 1.0 - mFr) * 5.0);',
             'float mow = 1.0 + uMow * band * clamp(V.z * 1.4, -1.0, 1.0);',
             'float clump = 0.93 + 0.14 * dA.b;',
             'vec3 grass = texelColor.rgb * grain * patchK * mow * clump * uGrass;',
             'grass *= mix(vec3(1.0), vec3(1.06, 1.03, 0.85), smoothstep(0.55, 0.85, dB.b) * 0.5);',
             // scuffed turf where the match has been played (paint stays white; grass goes bare and muddy)
             'float wear = texture2D(uWear, vUv).r;',
-            'grass = mix(grass, grass * vec3(0.72, 0.6, 0.42), min(wear, 0.85) * (1.0 - lineK * 0.8));',
+            // (darker churned mud in the rain)
+            'grass = mix(grass, grass * mix(vec3(0.72, 0.6, 0.42), vec3(0.6, 0.5, 0.36), uWet), min(wear, 0.85) * (1.0 - lineK * 0.8));',
             'diffuseColor.rgb *= mix(grass, texelColor.rgb * (0.9 + 0.1 * dA.r), lineK);',
             // rain: darker, glossier turf with standing water in the low patches
             'float puddle = uWet * smoothstep(0.62, 0.86, dB.g) * (1.0 - lineK * 0.6);',
@@ -1014,7 +1018,7 @@
     trackWear(g) {
       if (!this.wearCanvas) return;
       if (g.state === 'ruck' && g.ruck) this.wearRuck = { x: g.ruck.x, y: g.ruck.y };
-      else if (this.wearRuck) { this.stampWear(this.wearRuck.x, this.wearRuck.y, 0.16); this.wearRuck = null; }
+      else if (this.wearRuck) { this.stampWear(this.wearRuck.x, this.wearRuck.y, 0.12); this.wearRuck = null; }
       if (g.state === 'try' && g.tryInfo) {
         if (!this.wearTry) { this.wearTry = 1; this.stampWear(g.tryInfo.scorer.x, g.tryInfo.scorer.y, 0.3); }
       } else this.wearTry = 0;
@@ -4036,6 +4040,10 @@
       if (this.debugCam) { pos.set(...this.debugCam.pos); look.set(...this.debugCam.look); fovK = (this.debugCam.fov || this.baseFov) / this.baseFov; this.snap = true; }
       // low cameras never end up inside the near stand; the high gantry sits under its roof, which it doesn't draw (layer 3)
       if (!this.debugCam && !this.rotated && pos.y < 8) pos.z = Math.min(pos.z, 75.5);
+      // into and out of a cut-scene (kick-off, try) the director cuts: the camera used to swoop down from the
+      // gantry to the turf and back up in ~0.5 s
+      if (this.cine !== !!this._cineWas && !this.menuMode) this.snap = true;
+      this._cineWas = this.cine;
       // a touch of operator drift so the shot never feels locked off
       const t = this.time, drift = this.debugCam || this.replayCam ? 0 : this.menuMode ? 0.5 : 0.18;
       pos.x += (Math.sin(t * 0.37) + Math.sin(t * 0.91 + 1.3) * 0.4) * drift;

@@ -47,9 +47,9 @@
     let lo = 0, hi = WT.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (WT[m] <= t) lo = m; else hi = m; }
     return (lo + (t - WT[lo]) / (WT[hi] - WT[lo])) * 0.001;
   }
-  // still intro (~5 s): push-in 0-3.3 s, navy 2.75-3.35, the mark glides into the lockup 3.35-3.95, SEVENS 3.55-4.1
-  const FADE0 = 2.75, FADE1 = 3.35, MARK0 = 3.35, MARK1 = 3.95, LOGO0 = 3.55, LOGO1 = 4.1;
-  const END = 4.9;
+  // still intro (~5 s): push-in 0-3.3 s, navy 2.75-3.35, the mark glides into the lockup 3.35-3.9, SEVENS 3.95-4.45
+  const FADE0 = 2.75, FADE1 = 3.35, MARK0 = 3.35, MARK1 = 3.9, LOGO0 = 3.95, LOGO1 = 4.45;   // the word only after the mark has landed
+  const END = 5.1;
 
   function supported() {
     if (!THREE || !R.Athlete || !R.Athlete.available() || !R.ATHLETE_CLIPS2 || !R.Kit || !THREE.EffectComposer) return false;
@@ -366,6 +366,7 @@
       kit: { main: '#101318', stripe: '#E8B64C', shorts: '#0d0f14', socks: '#101318' }, look: { style: 'short', beard: 'stubble', heavy: 0.15 } });
     const TAC = athlete({ name: 'Rouge', num: 7, nat: 'FRA', pos: 'FL', pattern: 'band', boot: '#16161a', sole: '#F4EFE6',
       kit: { main: '#B8262E', stripe: '#F4EFE6', shorts: '#F4EFE6', socks: '#B8262E' }, look: { style: 'short', beard: 'full', heavy: 0.55, african: 0, asian: 0 } });
+    RUN.rig.phase = +(root.__runPhase || 0.1); TAC.rig.phase = +(root.__tacPhase || 0.6);   // fixed stride phases: the frozen pose is the same every time
 
     // ---------------- ball ----------------
     const bt = ballTextures();
@@ -524,7 +525,7 @@
     }
     const inChest = (out, r, u, f) => out.copy(CB.O).addScaledVector(CB.Lf, -r).addScaledVector(CB.U, u).addScaledVector(CB.F, f);
     // the tuck: ball against the OUTSIDE of the right ribs, nose forward and up in the palm, forearm under it
-    const BALL_IN = [0.29, -0.2, 0.1], WRIST_IN = [0.25, -0.27, 0.22];
+    const BALL_IN = [0.33, -0.17, 0.1], WRIST_IN = [0.25, -0.27, 0.22];
     const tuckT = v3(), tuckPole = v3(), wrapT = v3(), wrapPole = v3(), thA = v3(), thB = v3(), bk = v3();
 
     // ---- contact resolver: capsules on both skeletons, the carrier is lifted / slid over the tackler ----
@@ -817,9 +818,12 @@
       const b = st.ball;
       ball.updateMatrixWorld(true);
       const k = smoother(clamp(t / Z1, 0, 1));
-      camL.copy(camL0).lerp(b.p, k);
-      camP.copy(b.p).add(tmpV.set(0.06, 0.03, 0.62));
-      camP.lerpVectors(camP0, camP, k);
+      // the aim stays between the two players for most of the move and only swings onto the ball at the end,
+      // so the tackler stays in frame until the close-up
+      const kL = Math.pow(k, 2.6), kP = Math.pow(k, 2.2);
+      camL.copy(camL0).lerp(b.p, kL);
+      camP.copy(b.p).add(tmpV.set(0.08, 0.05, 0.62));
+      camP.lerpVectors(camP0, camP, kP);
       cam.position.copy(camP); cam.lookAt(camL);
       if (root.__introCam) { cam.position.fromArray(root.__introCam, 0); cam.lookAt(tmpV.fromArray(root.__introCam, 3)); }
       cam.updateMatrixWorld();
@@ -851,8 +855,8 @@
       const A0 = scr(bTipA), B0 = scr(bTipB);
       fly.x = (A0[0] + B0[0]) / 2; fly.y = (A0[1] + B0[1]) / 2;
       fly.s = Math.hypot(B0[0] - A0[0], B0[1] - A0[1]) / 0.9;
-      fly.r = Math.atan2(B0[1] - A0[1], B0[0] - A0[0]) * 180 / Math.PI;
-      if (fly.r > 90) fly.r -= 180; if (fly.r < -90) fly.r += 180;
+      fly.r = Math.atan2(A0[1] - B0[1], A0[0] - B0[0]) * 180 / Math.PI;   // the 3D band sits at the -axis tip
+      // no 180-degree folding: the band of the mark must land on the 3D ball band
     }
     // the ball turns into the logo: a Brand mark laid on the 3D ball's silhouette crossfades in as the frame goes navy,
     // then glides into its place in the lockup while SEVENS appears beside it
@@ -866,9 +870,9 @@
       if (lockMark && mv > 0) {
         const rc = lockMark.getBoundingClientRect();
         tx = lerp(fly.x, rc.left + rc.width / 2, mv); ty = lerp(fly.y, rc.top + rc.height / 2, mv);
-        ts = lerp(fly.s, rc.width, mv); tr = lerp(fly.r + 34, 0, mv);
+        ts = lerp(fly.s, rc.width, mv); tr = lerp(fly.r + 34, Math.round((fly.r + 34) / 360) * 360, mv);
       }
-      const done = t >= MARK1;
+      const done = t >= LOGO1;   // the flying mark stays on top until the lockup (and its own mark) is fully in
       flyEl.style.opacity = done ? 0 : m0.toFixed(3);
       flyEl.style.transform = `translate(${(tx - ts / 2).toFixed(1)}px, ${(ty - ts / 2).toFixed(1)}px) rotate(${tr.toFixed(2)}deg)`;
       flyEl.style.width = flyEl.style.height = ts.toFixed(1) + 'px';

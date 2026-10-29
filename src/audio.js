@@ -224,7 +224,7 @@
       this.ctx = null;
       this.muted = false;
       this.musicVolume = 0.5;
-      this.crowdLevel = 0.1;
+      this.crowdLevel = 0;
       this.track = null;      // requested track (kept even before init)
       this.cur = null;        // running track {def,out,next,i}
       this.fading = [];
@@ -487,9 +487,9 @@
     _tick() {
       const c = this.ctx, cur = this.cur;
       if (!c || !cur || this.muted) return;
-      if (cur.next < c.currentTime - 0.3) cur.next = c.currentTime + 0.05;
+      if (cur.next < c.currentTime + 0.02) cur.next = c.currentTime + 0.06;
       const sd = 60 / cur.def.bpm / 4, n = cur.def.bars * 16;
-      while (cur.next < c.currentTime + 0.12) {
+      while (cur.next < c.currentTime + 0.35) {   // generous lookahead: main-thread jank (3D hub) must not make notes start late and click
         try { cur.def.step(this, cur.out, cur.i, cur.next, sd); } catch (e) { if (Audio.debug) throw e; }
         cur.next += sd; cur.i = (cur.i + 1) % n;
       }
@@ -546,6 +546,8 @@
 
     _crowdApply(tc) {
       const now = this.ctx.currentTime, L = Math.min(1, this.crowdLevel + this._hype * 0.3);
+      // crowd off (menus): fully silent — the noise floor used to leave a hiss that swelled like waves
+      if (this.crowdLevel <= 0 && this._hype < 0.02) { for (const b of [this.cBed, this.cMid, this.cAir]) b.g.gain.setTargetAtTime(0, now, 0.3); return; }
       this.cBed.g.gain.setTargetAtTime(0.025 + 0.1 * L, now, tc);
       this.cMid.g.gain.setTargetAtTime((0.01 + 0.13 * L) * this._swellA, now, tc);
       this.cMid.fl.frequency.setTargetAtTime(800 + 600 * this._swellA * (0.4 + L), now, tc);

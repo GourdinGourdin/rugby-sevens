@@ -409,5 +409,3 @@
 .wo-shirt svg { display: block; width: 100%; height: auto; }
 .wo-num { position: absolute; left: 0; right: 0; top: 30%; font-family: var(--display); font-size: clamp(70px, 11vmin, 120px); line-height: 1; color: #F4EFE6; -webkit-text-stroke: 3px var(--s2); opacity: 0; }
 .wv-pos .wo-big { font-size: clamp(48px, 9vw, 110px); }
-.po.wo-shake .po-stage { animation: wo-shake .09s linear infinite; }
-@keyframes wo-shake { 0% { transform: translate(0, 0); } 25% { transform: translate(2px, -1px); } 50% { transform: translate(-2px, 2px); } 75% { transform: translate(1px, 1px); } }

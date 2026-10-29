@@ -295,7 +295,7 @@ function tackleScene(seed, carrierTeam, autopilot) {
   const g = new Game({ seed: 37, halfLength: 9999, weather: 'clear' });
   g.state = 'play'; g.stateT = 0;
   g.startRestart(0, 70, 4, 'PENALTY');
-  run(g, 5, { dive: true }, (gg) => gg.state === 'restart' && gg.restart && gg.restart.kind === 'LINEOUT');
+  run(g, 12, { dive: true }, (gg) => gg.state === 'restart' && gg.restart && gg.restart.kind === 'LINEOUT');
   ok(g.state === 'restart' && g.restart.kind === 'LINEOUT' && g.restart.team === 0 && g.restart.x > 80,
     `penalty kicked to touch: the kicking side throws in where it crossed (x ${g.restart && g.restart.x.toFixed(1)})`);
 }
@@ -672,6 +672,113 @@ function scrumScene(seed, team, autopilot) {
   g2.kickTo(g2.players[7 + 5], 60, 35, 2.0, 'punt');
   const evs2 = run(g2, 6, {}, (gg) => gg.ball.carrier === c2);
   ok(g2.ball.carrier === c2 && !has(evs2, 'mark'), 'a catch outside the 22 is no mark');
+}
+
+// ---------- advantage after a knock-on ----------
+// a loose-ball scene: team 0 knocks on at (60, 35); `opp` / `own` = how far the nearest of each side stands
+function knock(seed, opp, own, opts = {}) {
+  const g = new Game({ seed, halfLength: 9999, autopilot: true, weather: 'clear', advantage: opts.advantage });
+  g.state = 'play'; g.stateT = 0;
+  for (const q of g.players) g.place(q, q.team === 0 ? 30 : 95, 5 + q.slot * 10);
+  g.place(g.players[7 + 3], 60 + (opts.oppX != null ? opts.oppX : opp), 35); // team 1 (defends x=10 → attacks toward x=10)
+  g.place(g.players[3], 60 - own, 35.5);
+  g.ball.lastTeam = 0;
+  g.drainEvents();
+  g.knockOn(0, 60, 35, 'pass', false);
+  return { g, evs: g.drainEvents() };
+}
+{
+  const { g, evs } = knock(901, 2, 6);
+  ok(has(evs, 'knockon') && has(evs, 'advantage', (e) => e.team === 1) && g.state === 'play' && g.ball.state === 'loose' && g.adv && g.adv.team === 1,
+    'knock-on with the opposition on the ball: advantage to them, the ball runs on loose');
+  const ev2 = run(g, 6, {}, (gg) => !gg.adv || gg.state !== 'play');
+  ok((g.state === 'play' || (g.state === 'ruck' && g.ruck.team === 1)) && has(ev2, 'advantageover', (e) => e.team === 1) && !has(ev2, 'advantageback'),
+    `they gather and keep it: advantage over, play on (${ev2.filter((e) => /advantage|scrum|turnover/.test(e.type)).map((e) => e.type).join(', ')})`);
+  ok(!has(ev2, 'popup', (e) => e.text === 'TURNOVER!'), 'gathering the knocked-on ball is not shown as a second turnover');
+}
+{
+  // the offenders get to it first (nothing gained): back for the scrum, their put-in, at the mark
+  const { g } = knock(902, 2.4, 1.2, { oppX: -2.4 });
+  const evs = run(g, 4, {}, (gg) => gg.state !== 'play');
+  ok(g.adv === null && g.state === 'restart' && g.restart.kind === 'SCRUM' && g.restart.team === 1 && Math.abs(g.restart.x - 60) < 0.5 && has(evs, 'advantageback'),
+    `offenders regather: advantage back, scrum to the other side at the knock-on (${g.state} ${g.restart && g.restart.kind} x ${g.restart && g.restart.x.toFixed(1)})`);
+}
+{
+  // nobody from the other side near the ball: no advantage, straight to the scrum
+  const { g, evs } = knock(903, 15, 3);
+  ok(!has(evs, 'advantage') && g.state === 'restart' && g.restart.kind === 'SCRUM' && g.restart.team === 1, 'no one to play it: immediate scrum to the other side');
+  const t = knock(904, 2, 6, { advantage: false });
+  ok(!has(t.evs, 'advantage') && t.g.state === 'restart' && t.g.restart.kind === 'SCRUM', 'advantage: false (training drills): immediate scrum');
+}
+{
+  // the ball rolls loose with nobody gathering: back after ~3 s
+  const { g } = knock(905, 2, 6);
+  for (const q of g.players) q.down = 99; // nobody can play it
+  const evs = run(g, 5, {}, (gg) => gg.state !== 'play');
+  ok(g.state === 'restart' && g.restart.kind === 'SCRUM' && g.restart.team === 1 && has(evs, 'advantageback'), 'nobody gathers it: back for the scrum');
+}
+
+// ---------- set pieces form up without teleports ----------
+// every player must get to a set piece on his own legs: no one moves more than 0.3 m in a 1/120 s step (36 m/s)
+function maxJump(g, sec, inp, until) {
+  let mx = 0, who = '';
+  const prev = g.players.map((p) => ({ x: p.x, y: p.y }));
+  for (let t = 0; t < sec; t += dt) {
+    g.update(dt, inp);
+    g.drainEvents();
+    for (const p of g.players) {
+      const d = Math.hypot(p.x - prev[p.id].x, p.y - prev[p.id].y);
+      if (d > mx && !p.off) { mx = d; who = `${p.team}/${p.slot} in ${g.state}`; }
+      prev[p.id].x = p.x; prev[p.id].y = p.y;
+    }
+    if (until && until(g)) break;
+  }
+  return { mx, who };
+}
+{
+  // a lineout at the far corner from where everyone stands: the nearest bodies form it and run in
+  for (const [seed, tm] of [[911, 0], [912, 1]]) {
+    const g = new Game({ seed, halfLength: 9999, autopilot: true, weather: 'clear' });
+    g.state = 'play';
+    for (const q of g.players) g.place(q, 40 + q.slot * 3, 60 - q.slot * 8);
+    g.startRestart(tm, 100, 4, 'LINEOUT');
+    const packs = g.restart.packs;
+    const j = maxJump(g, 12, {}, (gg) => gg.state !== 'restart');
+    ok(packs[0].length === 3 && packs[1].length === 3 && j.mx < 0.3 && g.state === 'play',
+      `lineout ${seed}: three a side, everyone jogs in (largest step ${j.mx.toFixed(2)} m ${j.who}, ${g.state})`);
+  }
+}
+{
+  // penalty kicked to touch: the kicker runs to the mark before he kicks
+  const g = new Game({ seed: 913, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  g.startRestart(0, 70, 4, 'PENALTY');
+  const kicker = g.teamPlayers(0).reduce((a, b) => (b.kic > a.kic ? b : a));
+  const far = Math.hypot(kicker.x - 70, kicker.y - 4);
+  const j = maxJump(g, 12, { dive: true }, (gg) => gg.ball.kicked && gg.ball.kickType === 'touch');
+  ok(far > 10 && g.ball.kickType === 'touch' && j.mx < 0.3, `penalty to touch: the kicker runs ${far.toFixed(0)} m to the mark, no teleport (largest step ${j.mx.toFixed(2)} m ${j.who})`);
+}
+{
+  // a quick tap is taken by the man on the mark
+  const g = new Game({ seed: 914, halfLength: 9999, weather: 'clear' });
+  g.state = 'play'; g.stateT = 0;
+  g.startRestart(0, 70, 30, 'PENALTY');
+  const j = maxJump(g, 8, { confirm: true }, (gg) => gg.state === 'play');
+  ok(g.state === 'play' && g.ball.carrier && g.ball.carrier.team === 0 && j.mx < 0.3, `quick tap from the mark (largest step ${j.mx.toFixed(2)} m)`);
+}
+{
+  // tacklers wrap onto the carrier over a few frames instead of snapping a metre and a half
+  let worst = 0;
+  for (let s = 0; s < 20; s++) {
+    const g = new Game({ seed: 920 + s, halfLength: 9999, autopilot: true, weather: 'clear' });
+    for (let i = 0; i < 60 * 120 && g.state !== 'fulltime'; i++) {
+      const prev = g.players.map((p) => ({ x: p.x, y: p.y }));
+      const was = g.state;
+      g.update(dt, {}); g.drainEvents();
+      if (was === 'play' && g.state === 'play') for (const p of g.players) if (!p.off) worst = Math.max(worst, Math.hypot(p.x - prev[p.id].x, p.y - prev[p.id].y));
+    }
+  }
+  ok(worst < 0.3, `open play, 20 x 60 s AI v AI: nobody moves more than 0.3 m in a step (largest ${worst.toFixed(2)} m)`);
 }
 
 console.log(`\n${checks - fails}/${checks} checks passed`);

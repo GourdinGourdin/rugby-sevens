@@ -633,8 +633,8 @@ function scrumScene(seed, team, autopilot) {
   }
   const c = g.players[5];
   g.place(c, 25, 35); // inside the own 22
-  g.place(g.players[7 + 5], 80, 35); // the kicker
-  g.place(g.players[7 + 2], 30, 35); // the chase, 5 m away
+  g.place(g.players[7 + 5], 44, 35); // the kicker
+  g.place(g.players[7 + 2], 45, 33); // the chase, onside (behind the kicker), and he runs it down
   g.kickTo(g.players[7 + 5], 25, 35, 2.0, 'punt');
   const evs = run(g, 6, {}, (gg) => gg.ball.carrier === c);
   ok(g.ball.carrier === c && has(evs, 'mark', (e) => e.team === 0),
@@ -716,6 +716,22 @@ function knock(seed, opp, own, opts = {}) {
   for (const q of g.players) q.down = 99; // nobody can play it
   const evs = run(g, 5, {}, (gg) => gg.state !== 'play');
   ok(g.state === 'restart' && g.restart.kind === 'SCRUM' && g.restart.team === 1 && has(evs, 'advantageback'), 'nobody gathers it: back for the scrum');
+}
+
+// ---------- offside from a kick ----------
+{
+  const { g, p } = scene(931, 60, 35, { autopilot: true, defX: 100 });
+  const ahead = g.players[2], behind = g.players[1];
+  g.place(ahead, 70, 36); g.place(behind, 55, 34);
+  g.drainEvents();
+  g.kickTo(p, 72, 35, 1.2, 'chip');
+  const evs = g.drainEvents();
+  ok(ahead.offside > 0 && ahead.kOff && !behind.kOff && has(evs, 'offside', (e) => e.kind === 'kick' && e.id === ahead.id),
+    'a team-mate in front of the kicker is offside from the kick (the one behind is not)');
+  let caught = null;
+  const ev2 = run(g, 4, {}, (gg) => { if (gg.ball.carrier && !caught) caught = gg.ball.carrier; return !ahead.kOff; });
+  ok(caught !== ahead, `the offside man does not play the ball (${caught ? caught.team + '/' + caught.slot : 'nobody'} took it)`);
+  ok(!ahead.kOff, 'put onside once an onside team-mate runs past him (or the other side has it)');
 }
 
 // ---------- set pieces form up without teleports ----------

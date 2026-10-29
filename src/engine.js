@@ -314,7 +314,7 @@
       this.adv = null;
       const dk = this.dir(k);
       for (const p of this.players) {
-        p.offside = 0;
+        p.offside = 0; p.kOff = false;
         if (p.team === k) {
           const x = p.slot === 3 ? F.MID - dk * 1.2 : F.MID - dk * (2 + Math.abs(p.slot - 3) * 0.7);
           this.place(p, x, SLOT_Y[p.slot]);
@@ -449,7 +449,7 @@
       Object.assign(this.ball, { x, y, z: 0, vx: 0, vy: 0, vz: 0, state: 'dead', carrier: null, target: null, lastTeam: team, penTouch: -1, kickType: '', deadKick: false });
       const d = this.dir(team);
       this.contact = null;
-      for (const p of this.players) { p.down = 0; p.dive = 0; p.bind = null; p.held = false; p.step = 0; p.offside = 0; }
+      for (const p of this.players) { p.down = 0; p.dive = 0; p.bind = null; p.held = false; p.step = 0; p.offside = 0; p.kOff = false; }
       // scrums and lineouts: the three forwards of each side form up at the mark
       const packs = [[], []];
       if (kind === 'SCRUM') for (let t = 0; t < 2; t++) packs[t] = this.teamPlayers(t).filter((p) => p.slot >= 2 && p.slot <= 4);
@@ -748,6 +748,7 @@
       if (this.state !== 'play') return;
       this.advUpdate(dt);
       if (this.state !== 'play') return;
+      this.kickOnside();
       this.aiDiveTackle(dt);
       this.checkTackles();
       if (this.state !== 'play') return;
@@ -1503,6 +1504,28 @@
       p.kickAnim = 0.45;
       this.stats[p.team].kicks++; p.st.kicks++;
       this.ev('kick', { x: p.x, y: p.y, team: p.team, kind: type, name: p.name });
+      // offside from a kick in open play: team-mates in front of the kicker may not chase or play the ball until
+      // the kicker (or a team-mate who was behind him) runs past them — or the other side gathers it
+      if (type !== 'kickoff' && type !== 'dropout' && type !== 'touch' && this.state === 'play') {
+        for (const q of this.teamPlayers(p.team)) {
+          if (q === p || q.held || (q.x - p.x) * d <= 1) continue;
+          q.offside = Math.max(q.offside, 4); q.kOff = true;
+          this.ev('offside', { team: q.team, id: q.id, name: q.name, x: q.x, y: q.y, kind: 'kick' });
+        }
+      }
+    }
+
+    // players offside from their side's kick are put onside by an onside team-mate running past them;
+    // once the other side has the ball they have a beat to retire, then rejoin
+    kickOnside() {
+      const b = this.ball;
+      for (const p of this.players) {
+        if (!p.kOff) continue;
+        if (p.offside <= 0 || p.off) { p.kOff = false; continue; }
+        const d = this.dir(p.team);
+        if (b.state === 'carried' && b.carrier.team !== p.team) { p.offside = Math.min(p.offside, 0.5); p.kOff = false; continue; }
+        if (this.players.some((q) => q.team === p.team && !q.kOff && !q.off && q.down <= 0 && (q.x - p.x) * d >= 0)) { p.offside = 0; p.kOff = false; }
+      }
     }
 
     // ---------- contact ----------
@@ -1991,7 +2014,7 @@
           if (spot) { this.kickToSpot(c, spot, 'grubber'); return; }
         }
         // cross-field kick to an unmarked winger on the far side
-        const far = this.teamPlayers(c.team).find((m) => m !== c && Math.abs(m.y - c.y) > 24 && (m.y < 10 || m.y > 60) && !opps.some((o) => dist(o, m) < 9));
+        const far = this.teamPlayers(c.team).find((m) => m !== c && (m.x - c.x) * d <= 0 && Math.abs(m.y - c.y) > 24 && (m.y < 10 || m.y > 60) && !opps.some((o) => dist(o, m) < 9)); // he must be onside (behind the kicker)
         if (far && toTry < 40 && this.rand() < 0.04 * iq) { this.kick(c, 0.6 + this.rand() * 0.3, 0, 'cross', far.y < 35 ? -1 : 1); return; }
       }
       if (nd < 3 && c.fendCd <= 0 && c.str > 1.15 && this.rand() < 0.35) { this.handOff(c); return; }

@@ -478,16 +478,19 @@
         await out(wn);
 
         // wave 2: CLUB — "Flexion · Liez · Jeu !" then the crest engages
-        const wc = q('.wv-club'), words = wc.querySelectorAll('.wo-engage span'), crest = q('.wo-crest');
-        anim(wc, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
-        const call = it >= 2 ? 300 * S : 0;
-        if (call) words.forEach((w, k) => anim(w, [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: k === 2 ? 1 : 0.35, transform: 'scale(1)' }], { duration: call, delay: k * call }));
-        else wc.querySelector('.wo-engage').style.display = 'none';
-        anim(crest, [{ opacity: 0, transform: 'translateX(-60%) scale(1.8) rotate(-8deg)' }, { opacity: 0, transform: 'translateX(-60%) scale(1.8) rotate(-8deg)', offset: 0.01 }, { opacity: 1, transform: 'translateX(0) scale(.92) rotate(0)', offset: 0.75 }, { opacity: 1, transform: 'scale(1)' }], { duration: 420, delay: call * 3, easing: 'cubic-bezier(.6,0,.3,1.4)' });
-        anim(wc.querySelector('.wo-big'), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: call * 3 + 260 });
-        if (it >= 2) setTimeout(() => { if (!skipped) { fire(it >= 3 ? 0.45 : 0.25); beat(1, 0, 0.7); } }, call * 3 + 320);
-        await hold(call * 3 + 1100 * S); if (skipped) return;
-        await out(wc);
+        // skipped for internationals: their nation wave already showed the flag
+        if (!(t && t.league === 'intl' && !icon)) {
+          const wc = q('.wv-club'), words = wc.querySelectorAll('.wo-engage span'), crest = q('.wo-crest');
+          anim(wc, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+          const call = it >= 2 ? 300 * S : 0;
+          if (call) words.forEach((w, k) => anim(w, [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'scale(1)', offset: 0.3 }, { opacity: k === 2 ? 1 : 0.35, transform: 'scale(1)' }], { duration: call, delay: k * call }));
+          else wc.querySelector('.wo-engage').style.display = 'none';
+          anim(crest, [{ opacity: 0, transform: 'translateX(-60%) scale(1.8) rotate(-8deg)' }, { opacity: 0, transform: 'translateX(-60%) scale(1.8) rotate(-8deg)', offset: 0.01 }, { opacity: 1, transform: 'translateX(0) scale(.92) rotate(0)', offset: 0.75 }, { opacity: 1, transform: 'scale(1)' }], { duration: 420, delay: call * 3, easing: 'cubic-bezier(.6,0,.3,1.4)' });
+          anim(wc.querySelector('.wo-big'), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: call * 3 + 260 });
+          if (it >= 2) setTimeout(() => { if (!skipped) { fire(it >= 3 ? 0.45 : 0.25); beat(1, 0, 0.7); } }, call * 3 + 320);
+          await hold(call * 3 + 1100 * S); if (skipped) return;
+          await out(wc);
+        }
 
         // wave 3: POSTE — the shirt back swings round to show the number
         const wp = q('.wv-pos');

@@ -307,7 +307,7 @@
     off(); revealed = true;
     const cb = waiting; waiting = null; if (cb) cb();
   }
-  const skip = () => { if (!skipped) { skipped = true; if (frozen === null) requestAnimationFrame(tick); } };
+  const skip = (e) => { if (e && e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey || /^(Shift|Meta|Control|Alt|CapsLock)$/.test(e.key))) return; if (!skipped) { skipped = true; if (frozen === null) requestAnimationFrame(tick); } };
   function off() { removeEventListener('keydown', skip, true); boot.removeEventListener('pointerdown', skip); }
   addEventListener('keydown', skip, true);
   boot.addEventListener('pointerdown', skip);

@@ -734,6 +734,22 @@ function knock(seed, opp, own, opts = {}) {
   ok(!ahead.kOff, 'put onside once an onside team-mate runs past him (or the other side has it)');
 }
 
+// ---------- game management after the hooter ----------
+{
+  // second half, time up, in front: the AI puts it out to end the match
+  const { g } = scene(941, 70, 35, { autopilot: true, defX: 100 });
+  g.half = 2; g.timeUp = true; g.teams[0].score = 12; g.teams[1].score = 7;
+  const evs = run(g, 6, {}, (gg) => gg.state === 'fulltime');
+  ok(g.state === 'fulltime' && has(evs, 'kickdead', (e) => e.team === 0), `ahead at the hooter: kicked dead, full time (${g.state})`);
+}
+{
+  // time up and behind: no kick — the ball stays in hand
+  const { g } = scene(942, 40, 35, { autopilot: true, defX: 46 });
+  g.half = 2; g.timeUp = true; g.teams[0].score = 0; g.teams[1].score = 7;
+  const evs = run(g, 3, {}, (gg) => gg.state !== 'play');
+  ok(!has(evs, 'kick', (e) => e.team === 0), `behind at the hooter: no clearance kick (${evs.filter((e) => e.type === 'kick').length} kicks)`);
+}
+
 // ---------- set pieces form up without teleports ----------
 // every player must get to a set piece on his own legs: no one moves more than 0.3 m in a 1/120 s step (36 m/s)
 function maxJump(g, sec, inp, until) {

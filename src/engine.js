@@ -30,7 +30,7 @@
     chaseBoost: 1.0,    // a defender closing from behind (1 = no extra; >1 made every line break get run down)
     carrierDrain: 0.14, // stamina per second a sprinting ball carrier burns
     aiPassDist: 3.5,    // AI carriers move the ball on when the nearest defender is this close
-    clearKick: 0.4,     // chance per decision of a clearing kick under pressure near the own line
+    clearKick: 0.2,     // chance per decision of a clearing kick under pressure near the own line (sevens sides mostly run it)
     slip: 0.08,         // wet pitch: slip rate per second of hard cutting at full speed (scaled by rain intensity)
     stepSlip: 0.02,     // wet pitch: chance a sidestep goes from under the player (scaled by rain intensity)
     contactSpill: 0.025, // wet ball: chance per tackle (x handling factor) that it is jolted loose forward
@@ -1979,8 +1979,16 @@
       c.decT = 0.15 + react * this.rand();
       const toOwn = Math.abs(c.x - this.ownLine(c.team));
       const toTry = Math.abs(this.attackLine(c.team) - c.x);
+      // game management after the hooter: the side in front (or anyone deep in his own half at half time) puts
+      // the ball out to end it; a side chasing the game keeps it in hand — no aimless clearance
+      const lead = this.teams[c.team].score - this.teams[1 - c.team].score;
+      if (this.timeUp && !this.golden) {
+        const endIt = this.half >= 2 ? lead > 0 : toOwn < F.MID - F.TRY_LO - 5;
+        if (endIt && nd > 2.2) { this.kickTo(c, clamp(c.x + d * 12, F.TRY_LO + 3, F.TRY_HI - 3), c.y < 35 ? -5 : F.W + 5, 1.1, 'punt'); this.ev('kickdead', { team: c.team, name: c.name }); return; }
+      }
+      const chasing = this.half >= 2 && lead < 0 && (this.timeUp || this.periodLen() - this.clock < this.periodLen() * 0.3);
       // clearing kick under pressure near our own line (a box kick when the scrum-half has just picked up)
-      if (toOwn < 24 && nd < 7 && this.rand() < TUNE.clearKick) {
+      if (toOwn < 24 && nd < 7 && !chasing && !this.timeUp && this.rand() < TUNE.clearKick) {
         const box = c.slot === 1 && c.fromRuck > 0;
         this.kick(c, 0.75 + this.rand() * 0.25, (35 - c.y) / 35 * 0.6, box ? 'box' : 'punt');
         return;

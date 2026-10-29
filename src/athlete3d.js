@@ -633,19 +633,23 @@
       else if (speed < L[3].speed) { const t = (speed - L[2].speed) / (L[3].speed - L[2].speed); w[2] = 1 - t; w[3] = t; }
       else w[3] = 1;
       if (opts.sprint && speed > 4) { const k = clamp((speed - 4) / 2, 0, 1) * 0.5; for (let i = 0; i < 4; i++) w[i] = i === 3 ? w[i] + k : w[i] * (1 - k); }
-      // stride frequency: weighted by the moving gaits, scaled to hit the ground speed
-      let cyc = 0, ws = 0;
-      for (let i = 1; i < 4; i++) { if (w[i] > 0) { cyc += w[i] * (speed / L[i].speed) / L[i].dur; ws += w[i]; } }
+      { const s = w[0] + w[1] + w[2] + w[3]; if (s > 1) for (let i = 0; i < 4; i++) w[i] /= s; }
       const k = this.smooth || (this.smooth = [1, 0, 0, 0]);
       const f = Math.min(1, dt * 10);
       for (let i = 0; i < 4; i++) k[i] += (w[i] - k[i]) * f;
+      // stride frequency: the blended pose covers the weighted stride length per cycle (idle = none), so the
+      // cadence that keeps the planted foot still is speed / that length. The old weighted average of each
+      // gait's own cadence over-spun every walk/jog and jog/sprint blend: the planted foot skated backwards.
+      let S = 0, ws = 0;
+      for (let i = 1; i < 4; i++) { S += k[i] * L[i].speed * L[i].dur; ws += k[i]; }
+      const cyc = ws > 0.001 ? speed / Math.max(S, 0.35 * L[1].speed * L[1].dur) : 0;
       // heavy men run with a longer, slower stride; backs stay light on their feet
       const hv = this.look ? clamp(this.look.heavy || 0, 0, 1) : 0;
       // effort ramps up fast with speed and drains slowly, so the tired face lingers after a sprint
       const eT = clamp(speed / 6, 0, 1);
       this.effort += (eT - this.effort) * Math.min(1, dt * (eT > this.effort ? 7 : 1.1));
       if (this.U) this.U.uEffort.value = this.effort;
-      if (ws > 0) this.phase = (this.phase + dt * cyc / ws * Math.max(0.6, (opts.cadence || 1) * (1 - hv * 0.07))) % 1;
+      if (ws > 0.001) this.phase = (this.phase + dt * cyc * Math.max(0.6, (opts.cadence || 1) * (1 - hv * 0.07))) % 1;
       const fade = 1 - this._overW;
       for (let i = 0; i < 4; i++) {
         const l = L[i];

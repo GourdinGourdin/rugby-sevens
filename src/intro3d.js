@@ -1,5 +1,5 @@
 // Boot intro, three.js version (src/intro.js is the controller and keeps the 2D SVG cut as the fallback).
-// A floodlit night pitch at grass level: a carrier in black sprints with the ball tucked, a tackler in crimson
+// One fixed, low, side-on shot of a floodlit night pitch: a carrier in black runs in with the ball tucked, a tackler in crimson
 // chops him at the hips (shoulder in, arms locked round the thighs), the carrier folds over him and both go
 // down; the gold ball pops loose, tumbles in slow motion, bounces on the turf and kicks up soil and grass;
 // then a fade to navy and the SEVENS lockup (Rugby.Brand).
@@ -21,20 +21,21 @@
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
   // ---------------- timeline (action seconds) ----------------
-  const TC = 1.95;            // shoulder meets hips
-  const TREL = TC + 0.1;      // ball squirts out of the tuck
-  const TFLY = 0.86;          // ball flight time to the first bounce
+  const TC = 0.72;            // shoulder meets hips
+  const TREL = TC + 0.08;     // ball squirts out of the tuck
+  const TFLY = 0.75;          // ball flight time to the first bounce
   const TB = TREL + TFLY;     // first bounce
-  const TGND = TC + 0.16;     // tackler drives to ground
+  const TGND = TC + 0.14;     // tackler drives to ground
   const A_END = TB + 1.0;
-  const V_RUN = 7.4, V_TAC = 5.0;
-  // playback rate (action s per real s): full speed run-in, deep slow motion at the hit, eases through the
-  // flight, a second dip on the bounce, back up for the fade
+  const V_RUN = 7.0, V_TAC = 5.0;
+  const TAC_X = 0.58, TAC_Z = 0.28;   // tackler root at contact: a body-width toward the camera, head past the near hip
+  // playback rate (action s per real s): the whole shot is slowed (the players cross a fixed frame), deep slow
+  // motion at the hit, quicker through the flight, a dip on the bounce, back up for the fade
   const rate = (a) => {
-    let r = 1 - 0.78 * sm(TC - 0.14, TC + 0.01, a);             // 0.22 at the hit
-    r += 0.45 * sm(TC + 0.2, TC + 0.45, a);                      // 0.67 through the flight
-    r -= 0.32 * sm(TB - 0.2, TB - 0.02, a);                      // 0.35 on the bounce
-    r += 0.55 * sm(TB + 0.15, TB + 0.5, a);                      // 0.9 for the roll and fade
+    let r = 0.4 - 0.2 * sm(TC - 0.12, TC, a);                   // 0.2 at the hit
+    r += 0.42 * sm(TC + 0.15, TC + 0.4, a);                      // 0.62 through the flight
+    r -= 0.22 * sm(TB - 0.2, TB - 0.02, a);                      // 0.4 on the bounce
+    r += 0.5 * sm(TB + 0.15, TB + 0.5, a);                       // 0.9 for the roll and fade
     return r;
   };
   const WT = new Float64Array(Math.ceil(A_END * 1000) + 2);
@@ -46,7 +47,7 @@
     let lo = 0, hi = WT.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (WT[m] <= t) lo = m; else hi = m; }
     return (lo + (t - WT[lo]) / (WT[hi] - WT[lo])) * 0.001;
   }
-  const FADE0 = realAt(TB + 0.45), FADE1 = FADE0 + 0.5, LOGO0 = FADE1 - 0.15, LOGO1 = LOGO0 + 0.55;
+  const FADE0 = realAt(TB + 0.4), FADE1 = FADE0 + 0.5, LOGO0 = FADE1 - 0.15, LOGO1 = LOGO0 + 0.55;
   const END = Math.max(LOGO1 + 0.7, 6.6);
 
   function supported() {
@@ -306,7 +307,7 @@
     // blades: one merged geometry of triangle blades along the camera's path, sway in the shader
     const uTime = { value: 0 };
     const blades = (() => {
-      const areas = [[-24, 8, 0.25, 3.8, 3600], [-24, 8, -2.2, 0.25, 2200], [-24, 8, -6, -2.2, 900], [-30, 14, -16, -6, 260]];
+      const areas = [[-4.5, 6, 2, 5.6, 4200], [-4.5, 6, -2, 2, 3000], [-6.5, 8, -8, -2, 1100], [-14, 16, -20, -8, 240]];
       let n = 0; for (const [x0, x1, z0, z1, d] of areas) n += Math.round((x1 - x0) * (z1 - z0) * d);
       const P = new Float32Array(n * 9), C = new Uint8Array(n * 9);
       let k = 0;
@@ -467,24 +468,22 @@
     // ---------------- simulation state ----------------
     const v3 = () => new THREE.Vector3();
     const st = {
-      a: 0,
-      run: { x: 0, z: 0, yaw: Math.PI / 2, mode: 'run', y: 0, roll: 0, pitch: 0 },
-      tac: { x: 0, z: 0, yaw: -Math.PI / 2 - 0.2, mode: 'run', y: 0 },
-      ball: { held: true, p: v3(), v: v3(), q: new THREE.Quaternion(), w: v3(), bounces: 0, prev: v3() },
-      camP: v3(), camL: v3(), shake: 0, punch: 0,
+      run: { x: 0, z: 0, mode: 'run' },
+      tac: { x: 0, z: 0, mode: 'run' },
+      ball: { held: true, p: v3(), v: v3(), q: new THREE.Quaternion(), w: v3(), bounces: 0, local: null },
+      pushR: v3(), pushT: v3(),                     // contact resolver offsets (carrier / tackler), eased
+      wrapS: { L: null, R: null },                  // smoothed hand targets of the wrap
     };
-    const tmpQ = new THREE.Quaternion(), tmpV = v3(), tmpV2 = v3(), UP = new THREE.Vector3(0, 1, 0);
+    const tmpQ = new THREE.Quaternion(), tmpV = v3(), tmpV2 = v3(), tmpM = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
     const AX = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
-    // carrier root: sprinting on z = 0 until the legs are taken, then a short skid forward
-    const runX = (a) => (a < TC ? V_RUN * (a - TC) : 0.4 * (1 - Math.exp(-(a - TC) * 7)));
-    // tackler: angles in from the far side, chops his feet, then drives through the hips
-    const TAC_DIR = new THREE.Vector3(-Math.cos(0.2), 0, Math.sin(0.2));
-    const tacS = (a) => (a < TC ? -V_TAC * (TC - a) : -0.42 * (1 - Math.exp(-(a - TC) * 5)));
-    const TAC0 = new THREE.Vector3(0.6, 0, -0.12);    // tackler root at contact (relative to the carrier's root then)
+    // carrier root: sprinting on z = 0 until his legs are taken, then a short skid as he goes over
+    const runX = (a) => (a < TC ? V_RUN * (a - TC) : 0.35 * (1 - Math.exp(-(a - TC) * 7)));
+    // tackler: square on, a body-width toward the camera so his head goes past the near hip; he stops dead and
+    // gives a little ground as the carrier's weight comes over him
+    const tacX = (a) => (a < TC ? TAC_X + V_TAC * (TC - a) : TAC_X + 0.2 * (1 - Math.exp(-(a - TC) * 6)));
 
-    // two-bone IK in world space on (upper_arm, forearm): the wrist goes to T, the elbow bends toward the pole.
-    // w blends from the animated arm. Written over the mixer output (the mixer rewrites the bones every update).
+    // ---- two-bone arm IK in world space on (upper_arm, forearm): wrist to T, elbow toward the pole, w blends ----
     const ikV = { S: v3(), E: v3(), Wr: v3(), T: v3(), E2: v3(), f: v3(), m: v3(), d0: v3(), d1: v3() }, ikQ = new THREE.Quaternion(), ikP = new THREE.Quaternion(), ikB = new THREE.Quaternion(), ikI = new THREE.Quaternion();
     function aimBone(bone, from, to, w) {
       ikQ.setFromUnitVectors(from, to);
@@ -511,7 +510,7 @@
       V.T.lerp(V.Wr, 1 - w);
       aimBone(fo, V.d0.copy(V.Wr).sub(V.E).normalize(), V.d1.copy(V.T).sub(V.E).normalize(), 1);
     }
-    // the carrier's chest basis (origin at the chest joint): U up the spine, F forward, Lf to his left
+    // ---- the carrier's chest basis (origin at the chest joint): U up the spine, F forward, Lf to his left ----
     const CB = { O: v3(), U: v3(), F: v3(), Lf: v3(), a: v3() };
     function chestBasis() {
       const rig = RUN.rig; RUN.holder.updateMatrixWorld(true);
@@ -523,96 +522,200 @@
       return CB;
     }
     const inChest = (out, r, u, f) => out.copy(CB.O).addScaledVector(CB.Lf, -r).addScaledVector(CB.U, u).addScaledVector(CB.F, f);
+    // the tuck: ball against the OUTSIDE of the right ribs, nose forward and up in the palm, forearm under it
+    const BALL_IN = [0.29, -0.2, 0.1], WRIST_IN = [0.25, -0.27, 0.22];
     const tuckT = v3(), tuckPole = v3(), wrapT = v3(), wrapPole = v3(), thA = v3(), thB = v3(), bk = v3();
-    // the ball high in the tuck: against the right pec and ribs, nose up in the palm, the forearm wrapped under it
-    const BALL_IN = [0.16, -0.2, 0.13], WRIST_IN = [0.1, -0.24, 0.27];
-    function poseRigs(a, dt) {
-      const r = st.run, t = st.tac;
-      // ---- carrier ----
-      r.x = runX(a);
+
+    // ---- contact resolver: capsules on both skeletons, the carrier is lifted / slid over the tackler ----
+    const CAPS = [['hips', 'spine_001', 0.13, 'pelvis'], ['spine_001', 'spine_003', 0.14, 'torso'], ['spine_003', 'neck', 0.12, 'chest'], ['head', 'head+', 0.1, 'head'],
+      ['thigh_L', 'shin_L', 0.08, 'thigh'], ['thigh_R', 'shin_R', 0.08, 'thigh'], ['shin_L', 'foot_L', 0.055, 'shin'], ['shin_R', 'foot_R', 0.055, 'shin'],
+      ['upper_arm_L', 'forearm_L', 0.05, 'upper'], ['upper_arm_R', 'forearm_R', 0.05, 'upper'], ['forearm_L', 'hand_L', 0.04, 'fore'], ['forearm_R', 'hand_R', 0.04, 'fore']];
+    const capsOf = (rig) => CAPS.map(([a, b, r, k]) => ({ a: rig.bone[a], b: b === 'head+' ? null : rig.bone[b], r, k, p: v3(), q: v3() }));
+    const capR = capsOf(RUN.rig), capT = capsOf(TAC.rig);
+    function updCaps(caps, rig) {
+      for (const c of caps) {
+        c.a.getWorldPosition(c.p);
+        if (c.b) c.b.getWorldPosition(c.q);
+        else { rig.bone.neck.getWorldPosition(tmpV); c.q.copy(c.p).sub(tmpV).normalize().multiplyScalar(0.13).add(c.p); }
+      }
+    }
+    // closest points between segments p1q1 / p2q2 (Ericson)
+    const cA = v3(), cB = v3(), d1 = v3(), d2 = v3(), rr0 = v3();
+    function segSeg(p1, q1, p2, q2) {
+      d1.subVectors(q1, p1); d2.subVectors(q2, p2); rr0.subVectors(p1, p2);
+      const a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(rr0);
+      let s, t;
+      if (a <= 1e-9 && e <= 1e-9) { s = t = 0; }
+      else if (a <= 1e-9) { s = 0; t = clamp(f / e, 0, 1); }
+      else {
+        const c = d1.dot(rr0);
+        if (e <= 1e-9) { t = 0; s = clamp(-c / a, 0, 1); }
+        else {
+          const b = d1.dot(d2), den = a * e - b * b;
+          s = den > 1e-9 ? clamp((b * f - c * e) / den, 0, 1) : 0;
+          t = (b * s + f) / e;
+          if (t < 0) { t = 0; s = clamp(-c / a, 0, 1); } else if (t > 1) { t = 1; s = clamp((b - c) / a, 0, 1); }
+        }
+      }
+      cA.copy(p1).addScaledVector(d1, s); cB.copy(p2).addScaledVector(d2, t);
+      return cA.distanceTo(cB);
+    }
+    // the wrap is contact by design: the tackler's arms on the carrier's legs and hips are not resolved
+    const allowed = (kr, kt) => (kt === 'fore' || kt === 'upper') && (kr === 'thigh' || kr === 'shin' || kr === 'pelvis');
+    const sep = v3();
+    function penetration(out) {
+      RUN.holder.updateMatrixWorld(true); TAC.holder.updateMatrixWorld(true);
+      updCaps(capR, RUN.rig); updCaps(capT, TAC.rig);
+      let worst = 0; out.set(0, 0, 0);
+      for (const r of capR) for (const t of capT) {
+        if (allowed(r.k, t.k)) continue;
+        const d = segSeg(r.p, r.q, t.p, t.q), pen = r.r + t.r - d;
+        if (pen > 0) {
+          tmpV.subVectors(cA, cB); if (tmpV.lengthSq() < 1e-10) tmpV.set(0, 1, 0); tmpV.normalize();
+          out.addScaledVector(tmpV, pen);
+          if (pen > worst) worst = pen;
+        }
+      }
+      return worst;
+    }
+    st.out = { worst: 0 };
+    function resolve(a, dt) {
+      // push the bodies apart: the carrier takes the lift and the sideways slide, the tackler gives ground in x
+      for (let it = 0; it < 3; it++) {
+        const w = penetration(sep);
+        if (w < 0.002) break;
+        const k = 0.7;
+        // the tackler is on the near side: the carrier gives way to the far side (and a little up), the tackler in x
+        st.pushR.z -= w * 0.9 * k; st.pushR.y += Math.max(0, sep.y) * 0.25 * k; st.pushR.x += sep.x * 0.2 * k;
+        st.pushT.x -= sep.x * 0.5 * k; st.pushT.z += w * 0.2 * k;
+        applyRoots(a);
+      }
+      st.out.worst = penetration(sep);
+      // ease back toward the clip positions when free (slowly: the next contact pushes again, no jitter)
+      const dec = Math.exp(-dt * 1.2);
+      st.pushR.y *= dec; st.pushR.x *= dec; st.pushR.z *= dec; st.pushT.multiplyScalar(dec);
+    }
+    function applyRoots(a) {
       const fall = sm(TC + 0.05, TC + 0.55, a);
-      r.z = -0.42 * fall;                               // he twists off the far side of the tackler's back
-      r.y = 0.2 * sm(TC + 0.08, TC + 0.26, a) * (1 - 0.85 * sm(TC + 0.32, TC + 0.62, a));   // carried over the tackler's back
-      RUN.holder.position.set(r.x, r.y, r.z);
-      RUN.holder.rotation.set(0, Math.PI / 2 - 0.12 * fall, 0);
-      RUN.holder.rotateOnAxis(AX.z, -0.3 * fall);     // roll toward the far side as he lands
-      const rr = RUN.rig;
+      RUN.holder.position.set(st.run.x + st.pushR.x, st.pushR.y, st.run.z + st.pushR.z);
+      RUN.holder.rotation.set(0, Math.PI / 2 - 0.1 * fall, 0);
+      RUN.holder.rotateOnAxis(AX.z, -0.22 * fall);     // rolls toward the far side as he lands
+      TAC.holder.position.set(st.tac.x + st.pushT.x, 0, st.tac.z + st.pushT.z);
+      TAC.holder.rotation.set(0, -Math.PI / 2, 0);
+    }
+
+    function poseRigs(a, dt) {
+      const r = st.run, t = st.tac, rr = RUN.rig, tr = TAC.rig;
+      r.x = runX(a); r.z = -0.22 * sm(TC + 0.08, TC + 0.5, a);    // he twists off the far side of the tackler's back
+      t.x = tacX(a); t.z = TAC_Z;
+      applyRoots(a);
+      // ---- carrier ----
       if (a < TC) rr.locomote(V_RUN, dt, { sprint: true });
       else {
-        if (r.mode === 'run') { r.mode = 'fall'; rr.play('K_FallFwd', { fade: 0.12, speed: 0.85 }); }
+        if (r.mode === 'run') { r.mode = 'fall'; rr.play('K_FallFwd', { fade: 0.14, speed: 0.8 }); }
         rr.locomote(0, dt);
       }
       rr.update(dt);
       // ---- tackler ----
-      const s = tacS(a);
-      t.x = TAC0.x + TAC_DIR.x * s; t.z = TAC0.z + TAC_DIR.z * s;
-      TAC.holder.position.set(t.x, 0, t.z + 0.12 * sm(TC + 0.1, TC + 0.5, a));
-      TAC.holder.rotation.set(0, Math.atan2(TAC_DIR.x, TAC_DIR.z), 0);
-      const tr = TAC.rig;
-      if (a < TC - 0.2) tr.locomote(V_TAC, dt, { sprint: true });
+      if (a < TC - 0.18) tr.locomote(V_TAC, dt, { sprint: true });
       else {
-        if (t.mode === 'run') { t.mode = 'wrap'; tr.play('K_TackleWrap', { fade: 0.2, loop: true }); }
-        if (t.mode === 'wrap' && a >= TGND) { t.mode = 'ground'; tr.play('K_TackleGround', { fade: 0.22, speed: 1.15 }); }
+        if (t.mode === 'run') { t.mode = 'wrap'; tr.play('K_TackleWrap', { fade: 0.18, loop: true }); }
+        if (t.mode === 'wrap' && a >= TC) tr.over.a.timeScale = 0;   // feet stop: he has hit
+        // down onto his chest: a straight blend from the wrap into the prone pose (no in-between keys to swing through)
+        if (t.mode === 'wrap' && a >= TGND) { t.mode = 'ground'; tr.play('K_Prone', { fade: 0.42, loop: true, speed: 0.0001 }); for (const f of tr.overs) f.fade = 0.42; }   // equal cross-fade: no idle stand-up in between
         tr.locomote(a < TC ? V_TAC : 0, dt);
       }
       tr.update(dt);
       tweak(a);
-      // the right arm locks the ball into the chest (the left keeps pumping); released once the ball squirts out
-      const tw = 1 - sm(TREL - 0.02, TREL + 0.14, a);
+      // the carrier's right arm locks the ball against his ribs (the left keeps pumping); eased off after the spill
+      const tw = 1 - sm(TREL, TREL + 0.22, a);
       if (tw > 0) {
         chestBasis();
         inChest(tuckT, WRIST_IN[0], WRIST_IN[1], WRIST_IN[2]);
-        tuckPole.copy(CB.Lf).multiplyScalar(-0.8).addScaledVector(CB.F, -0.5).addScaledVector(CB.U, -0.6);
+        tuckPole.copy(CB.Lf).multiplyScalar(-0.7).addScaledVector(CB.F, -0.6).addScaledVector(CB.U, -0.5);
         armIK(rr, 'R', tuckT, tuckPole, tw);
       }
-      // the tackler's arms lock round the carrier's thighs, hands behind the hamstrings
-      const ww = sm(TC - 0.08, TC + 0.04, a) * (1 - sm(TGND + 0.2, TGND + 0.6, a));
+      // the carrier's hands go out to break the fall: two points on the turf ahead of his shoulders, picked once,
+      // reached for with an eased weight, then held (the arms bend as the chest comes down onto them)
+      const bw = sm(TC + 0.22, TC + 0.42, a);
+      if (bw > 0) {
+        if (!st.brace) {
+          chestBasis(); st.brace = {};
+          for (const sd of ['L', 'R']) {
+            rr.bone['upper_arm_' + sd].getWorldPosition(thA);
+            const P = thA.clone().addScaledVector(CB.F, 0.42).addScaledVector(CB.Lf, sd === 'L' ? 0.12 : -0.12);
+            P.y = 0.05; st.brace[sd] = P;
+          }
+        }
+        for (const sd of ['L', 'R']) {
+          rr.bone['upper_arm_' + sd].getWorldPosition(thA);
+          wrapPole.copy(thA).sub(RUN.holder.position); wrapPole.y = 0.6; wrapPole.normalize();
+          armIK(rr, sd, st.brace[sd], wrapPole, bw);
+        }
+      }
+      // the tackler's arms lock round the carrier's thighs, hands behind the hamstrings, and stay there on the ground
+      const ww = sm(TC - 0.1, TC + 0.03, a);
       if (ww > 0) {
         RUN.holder.updateMatrixWorld(true); TAC.holder.updateMatrixWorld(true);
         bk.set(0, 0, -1).applyQuaternion(RUN.holder.quaternion);
         for (const sd of ['L', 'R']) {
           rr.bone['thigh_' + sd].getWorldPosition(thA); rr.bone['shin_' + sd].getWorldPosition(thB);
-          wrapT.copy(thA).lerp(thB, 0.5).addScaledVector(bk, 0.07);
+          wrapT.copy(thA).lerp(thB, 0.45).addScaledVector(bk, 0.1);
+          // smoothed target: the hands hold on, they don't chase every wobble of the legs
+          const S = st.wrapS[sd] || (st.wrapS[sd] = wrapT.clone());
+          S.lerp(wrapT, 1 - Math.exp(-dt * 14));
           tr.bone['upper_arm_' + sd].getWorldPosition(thA);
-          wrapPole.copy(thA).sub(TAC.holder.position); wrapPole.y = -0.3; wrapPole.normalize();
-          armIK(tr, sd, wrapT, wrapPole, ww);
+          wrapPole.copy(thA).sub(TAC.holder.position); wrapPole.y = -0.2; wrapPole.normalize();
+          armIK(tr, sd, S, wrapPole, ww);
         }
       }
+      resolve(a, dt);
     }
-    // procedural layer after the mixer: the impact jolt and the fold
+    // procedural layer after the mixer: the impact jolt and the fold, faded out before they hit the ground
     function tweak(a) {
       const rr = RUN.rig, tr = TAC.rig, h = a - TC;
-      if (h > -0.05) {
+      if (h > -0.05 && h < 0.7) {
         const j = h > 0 ? Math.exp(-h * 9) * Math.sin(Math.min(h * 18, Math.PI)) : 0;     // whiplash
-        const fold = sm(0, 0.18, h) * (1 - 0.7 * sm(0.3, 0.7, h));
-        rr.turn('spine_001', AX.x, 0.5 * fold + 0.25 * j);    // jack-knife over the shoulder
-        rr.turn('spine_003', AX.x, 0.25 * fold);
-        rr.turn('neck', AX.x, -0.35 * j);                       // head snaps back then forward
-        rr.turn('hips', AX.x, -0.25 * j);
-        tr.turn('spine_003', AX.z, 0.18 * sm(-0.05, 0.05, h) * (1 - sm(0.6, 1.0, h)));   // shoulder rolled into the hip
-        tr.turn('neck', AX.y, 0.25 * sm(-0.1, 0.05, h));                                // cheek to the side
+        const fold = sm(0, 0.16, h) * (1 - sm(0.2, 0.55, h));
+        rr.turn('spine_001', AX.x, 0.45 * fold + 0.2 * j);     // jack-knife over the shoulder
+        rr.turn('spine_003', AX.x, 0.2 * fold);
+        rr.turn('neck', AX.x, -0.3 * j);                        // head snaps back then forward
+        const hd = sm(-0.12, 0.02, h) * (1 - sm(0.3, 0.6, h));
+        tr.turn('neck', AX.y, 0.45 * hd);                       // cheek to the near side, past the hip
+        tr.turn('spine_003', AX.y, 0.15 * hd);
       }
       // a sprinter's lean into the run
       if (a < TC) { rr.turn('hips', AX.x, 0.1); rr.turn('spine_002', AX.x, 0.08 + 0.1 * sm(TC - 0.4, TC, a)); }
     }
-    function rrHand(out) { chestBasis(); return inChest(out, BALL_IN[0], BALL_IN[1], BALL_IN[2]); }
-    function tuckQuat(out) {
-      chestBasis();
-      tmpV.copy(CB.F).addScaledVector(CB.U, 0.5).addScaledVector(CB.Lf, 0.15).normalize();
-      return out.setFromUnitVectors(UP, tmpV);
+    // the ball rides in the right hand (child of the hand bone). Its offset in the hand is solved once from the
+    // tuck placement (outside the ribs), so it moves with the hand and can't sink into the chest.
+    const ballQ = new THREE.Quaternion(), ballP = v3(), ballS = new THREE.Vector3(1, 1, 1);
+    function holdBall() {
+      const b = st.ball, hand = RUN.rig.bone.hand_R;
+      if (!b.local) {
+        chestBasis();
+        inChest(ballP, BALL_IN[0], BALL_IN[1], BALL_IN[2]);
+        tmpV.copy(CB.F).addScaledVector(CB.U, 0.6).addScaledVector(CB.Lf, -0.12).normalize();
+        ballQ.setFromUnitVectors(UP, tmpV);
+        hand.updateMatrixWorld(true);
+        b.local = new THREE.Matrix4().copy(hand.matrixWorld).invert().multiply(tmpM.compose(ballP, ballQ, ballS));
+        hand.add(ball); ball.matrixAutoUpdate = true;
+        b.local.decompose(ball.position, ball.quaternion, ball.scale);
+      }
+      ball.updateMatrixWorld(true);
+      ball.matrixWorld.decompose(b.p, b.q, tmpV2);
     }
     function stepBall(a, dt) {
       const b = st.ball;
       if (b.held) {
-        b.prev.copy(b.p);
-        rrHand(b.p); tuckQuat(b.q);
+        holdBall();
         if (a >= TREL) {
           b.held = false;
-          // squirts forward and up out of the arm, toward the camera, timed to land on TB
+          scene.attach(ball);
+          // squirts forward and up out of the arm, a little toward the lens, timed to land on TB
           const T = TFLY, yEnd = BALL_B + 0.01;
-          b.v.set(2.3, (yEnd - b.p.y + 4.9 * T * T) / T, 1.25);
-          b.w.set(0.6, 1.2, -16);
-          debris.burst(st.tac.x - 0.2, 0, st.tac.z + 0.1, 16, { up: 1.2, spread: 0.6, clod: 0.4, size: 0.8 });
+          b.v.set(1.75, (yEnd - b.p.y + 4.9 * T * T) / T, 0.55);
+          b.w.set(0.6, 1.2, -15);
         }
         return;
       }
@@ -628,42 +731,21 @@
         b.p.y = ext;
         const hard = -b.v.y;
         b.bounces++;
-        // a prolate ball kicks sideways off its tip: the tilt turns some of the drop into run and a new spin
+        // a prolate ball kicks off its tip: the tilt turns some of the drop into run and a new spin
         const tilt = uy * Math.sign(ax.x || 1);
-        b.v.y = hard * (b.bounces === 1 ? 0.52 : 0.4);
-        b.v.x = b.v.x * 0.72 + tilt * 0.9; b.v.z *= 0.6;
+        b.v.y = hard * (b.bounces === 1 ? 0.5 : 0.38);
+        b.v.x = b.v.x * 0.6 + tilt * 0.5; b.v.z *= 0.5;
         b.w.set(b.w.x * 0.4 + 2.5, b.w.y * 0.5, b.w.z * 0.55 - tilt * 9);
         if (hard > 1.2) {
           const n = b.bounces === 1 ? 140 : 40;
-          debris.burst(b.p.x, 0, b.p.z, n, { up: hard * (b.bounces === 1 ? 0.75 : 0.5), spread: 0.9, vx: b.v.x * 0.35, vz: b.v.z * 0.3, clod: 0.5, size: b.bounces === 1 ? 1.5 : 0.9 });
-          st.shake = Math.max(st.shake, b.bounces === 1 ? 0.5 : 0.2);
+          debris.burst(b.p.x, 0, b.p.z, n, { up: hard * (b.bounces === 1 ? 0.75 : 0.5), spread: 0.9, vx: b.v.x * 0.35, vz: b.v.z * 0.3, clod: 0.5, size: b.bounces === 1 ? 1.6 : 1.0 });
         }
       }
       if (b.p.y <= ext + 0.002) { b.v.x *= 1 - 1.6 * dt; b.v.z *= 1 - 1.6 * dt; b.w.multiplyScalar(1 - 1.2 * dt); }
     }
 
-    // ---------------- camera ----------------
-    // close and low beside the runner (boots and ball in frame), drifts wide as the tackler arrives,
-    // pushes in on the hit, then drops to the turf to watch the ball come down and bounce at the lens
-    function camAt(a, outP, outL) {
-      const xr = runX(Math.min(a, TC)) ;
-      const k1 = sm(0.9, TC - 0.15, a), k2 = sm(TC - 0.05, TC + 0.35, a), k3 = sm(TREL + 0.15, TB - 0.1, a);
-      // phase 1: tight on the legs
-      outP.set(xr + 0.9, 0.26, 2.35); outL.set(xr + 0.35, 0.72, 0);
-      // phase 2: wider, leading the runner
-      tmpV.set(xr + 1.25, 0.42, 3.4); tmpV2.set(xr + 0.95, 0.85, -0.05);
-      outP.lerp(tmpV, k1); outL.lerp(tmpV2, k1);
-      // phase 3: held on the contact, a push-in
-      tmpV.set(0.75, 0.42, 2.85); tmpV2.set(0.35, 0.78, -0.1);
-      outP.lerp(tmpV, k2); outL.lerp(tmpV2, k2);
-      // phase 4: to the grass, ball in the foreground
-      const b = st.ball.p;
-      tmpV.set(3.55, 0.14, 2.75); tmpV2.set(lerp(0.9, b.x, 0.85), lerp(0.55, Math.max(0.12, b.y * 0.85), 0.9), lerp(0, b.z, 0.9));
-      outP.lerp(tmpV, k3); outL.lerp(tmpV2, k3);
-      // a slow creep after the bounce
-      const k4 = sm(TB, A_END, a);
-      outP.x += 0.25 * k4; outP.y += 0.03 * k4;
-    }
+    // ---------------- camera: one fixed, low, side-on shot ----------------
+    const CAM_P = new THREE.Vector3(0.72, 0.5, 4.8), CAM_L = new THREE.Vector3(0.72, 0.6, 0);
 
     // ---------------- stepping ----------------
     let lastA = 0;
@@ -674,37 +756,28 @@
         poseRigs(a, dt);
         stepBall(a, dt);
         debris.step(dt);
-        if (a >= TC && !st.hit) { st.hit = true; st.shake = 1; st.punch = 1; debris.burst(0.45, 0, -0.05, 22, { up: 0.9, spread: 0.7, clod: 0.5, size: 0.7 }); }
-        st.shake *= Math.exp(-dt * 6); st.punch *= Math.exp(-dt * 7);
+        if (a >= TC && !st.hit) { st.hit = true; debris.burst(0.55, 0, TAC_Z, 18, { up: 0.8, spread: 0.6, clod: 0.5, size: 0.8 }); }
         lastA = a;
       }
     }
-    const focusV = v3();
     function render(t) {
       resize();
       const a = actionAt(t);
       simulate(a);
       const b = st.ball;
-      ball.position.copy(b.p); ball.quaternion.copy(b.q);
-      ball.visible = a > 0.05;
+      if (!b.held) { ball.position.copy(b.p); ball.quaternion.copy(b.q); }
       debris.draw();
-      camAt(a, st.camP, st.camL);
-      if (root.__introCam) { st.camP.fromArray(root.__introCam, 0); st.camL.fromArray(root.__introCam, 3); }
-      const sh = st.shake * 0.012;
-      cam.position.copy(st.camP); cam.position.x += Math.sin(a * 97) * sh; cam.position.y += Math.sin(a * 131 + 1) * sh;
-      cam.lookAt(st.camL);
+      cam.position.copy(CAM_P); cam.lookAt(CAM_L);
+      if (root.__introCam) { cam.position.fromArray(root.__introCam, 0); cam.lookAt(tmpV.fromArray(root.__introCam, 3)); }
       cam.updateMatrixWorld();
-      // lights follow the action so the shadow map stays tight on it
-      const cx = (st.run.x + st.tac.x) / 2;
+      const cx = 0.6;
       key.position.set(cx - 7, 14, 9); key.target.position.set(cx, 0, 0);
       back.position.set(cx + 4, 9, -14); back.target.position.set(cx, 0.8, 0);
       side.position.set(cx + 12, 4, 4); side.target.position.set(cx, 0.8, 0);
       uTime.value = t;
-      // focus: the players, then the ball
-      const fk = sm(TREL + 0.1, TB - 0.25, a);
-      focusV.set(lerp(Math.min(st.run.x, 0.6) + 0.2, b.p.x, fk), lerp(0.8, b.p.y, fk), lerp(0, b.p.z, fk));
+      // focus on the action plane, drifting a touch toward the ball as it comes forward
       const U = dof.uniforms;
-      U.uFocus.value = cam.position.distanceTo(focusV);
+      U.uFocus.value = CAM_P.z - lerp(0.05, b.p.z, sm(TREL, TB, a));
       U.uAperture.value = 1.5;
       U.uNear.value = cam.near; U.uFar.value = cam.far;
       // depth pre-pass (sprites and additive bits skipped)
@@ -715,7 +788,7 @@
       bokeh.visible = true; dome.visible = true;
       U.tDepth.value = depthRT.depthTexture;
       grade.uniforms.uTime.value = t;
-      grade.uniforms.uPunch.value = st.punch;
+      grade.uniforms.uPunch.value = 0;
       // open from black, close on navy
       const open = sm(0, 0.5, t), shut = sm(FADE0, FADE1, t);
       grade.uniforms.uFade.value = open * (1 - shut);

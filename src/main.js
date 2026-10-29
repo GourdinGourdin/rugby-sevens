@@ -145,7 +145,7 @@
     audio.init();
     lastMatch = { teamA, teamB, s, autopilot, onEnd: s.onEnd };
     practice = s.practice != null; endInfo = null;
-    game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot, knockout: !!s.knockout, weather: autopilot ? 'clear' : s.weather || Save.data.weather || 'auto' });
+    game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot, knockout: !!s.knockout, advantage: !practice, weather: autopilot ? 'clear' : s.weather || Save.data.weather || 'auto' });
     mode = 'game'; paused = false; endShown = false; prevState = '';
     UI.hideAll();
     for (const id of ['pause', 'end']) $(id).classList.add('hidden');

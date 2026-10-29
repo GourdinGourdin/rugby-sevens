@@ -17,6 +17,8 @@
 
   let data = fresh();
   try { const raw = localStorage.getItem(KEY); if (raw) data = Object.assign(fresh(), JSON.parse(raw)); } catch (e) { /* private mode: play without saving */ }
+  // dev: ?credits=N adds N credits once (the param is then stripped from the URL)
+  try { const q = new URLSearchParams(location.search), n = parseInt(q.get("credits"), 10); if (n > 0) { data.credits += n; localStorage.setItem(KEY, JSON.stringify(data)); q.delete("credits"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } } catch (e) { /* no location in node */ }
 
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ } };
   const listeners = new Set();

@@ -494,9 +494,9 @@
       bone.quaternion.copy(ikP.invert().multiply(ikB));
       bone.updateMatrixWorld(true);
     }
-    function armIK(rig, side, T, pole, w) {
+    function armIK(rig, side, T, pole, w, leg) {
       if (w <= 0.001) return;
-      const up = rig.bone['upper_arm_' + side], fo = rig.bone['forearm_' + side], ha = rig.bone['hand_' + side], V = ikV;
+      const up = rig.bone[(leg ? 'thigh_' : 'upper_arm_') + side], fo = rig.bone[(leg ? 'shin_' : 'forearm_') + side], ha = rig.bone[(leg ? 'foot_' : 'hand_') + side], V = ikV;
       up.parent.updateMatrixWorld(true); up.updateMatrixWorld(true);
       up.getWorldPosition(V.S); fo.getWorldPosition(V.E); ha.getWorldPosition(V.Wr);
       const L1 = V.E.distanceTo(V.S), L2 = V.Wr.distanceTo(V.E), reach = (L1 + L2) * 0.985;
@@ -586,7 +586,10 @@
         if (w < 0.002) break;
         const k = 0.7;
         // the tackler is on the near side: the carrier gives way to the far side (and a little up), the tackler in x
-        st.pushR.z -= w * 0.9 * k; st.pushR.y += Math.max(0, sep.y) * 0.25 * k; st.pushR.x += sep.x * 0.2 * k;
+        // before the fold he slides off sideways; once going down he is carried up onto the tackler's back
+        const over = sm(TC + 0.1, TC + 0.3, a);
+        st.pushR.z -= w * 0.9 * k * (1 - over) + w * 0.15 * k * over;
+        st.pushR.y += (Math.max(0, sep.y) * 0.25 * (1 - over) + w * 0.9 * over) * k; st.pushR.x += sep.x * 0.2 * k;
         st.pushT.x -= sep.x * 0.5 * k; st.pushT.z += w * 0.2 * k;
         applyRoots(a);
       }
@@ -606,7 +609,7 @@
 
     function poseRigs(a, dt) {
       const r = st.run, t = st.tac, rr = RUN.rig, tr = TAC.rig;
-      r.x = runX(a); r.z = -0.22 * sm(TC + 0.08, TC + 0.5, a);    // he twists off the far side of the tackler's back
+      r.x = runX(a); r.z = -0.06 * sm(TC + 0.08, TC + 0.5, a);    // he goes over the tackler's back
       t.x = tacX(a); t.z = TAC_Z;
       applyRoots(a);
       // ---- carrier ----
@@ -635,39 +638,77 @@
         tuckPole.copy(CB.Lf).multiplyScalar(-0.7).addScaledVector(CB.F, -0.6).addScaledVector(CB.U, -0.5);
         armIK(rr, 'R', tuckT, tuckPole, tw);
       }
-      // the carrier's hands go out to break the fall: two points on the turf ahead of his shoulders, picked once,
-      // reached for with an eased weight, then held (the arms bend as the chest comes down onto them)
-      const bw = sm(TC + 0.22, TC + 0.42, a);
+      RUN.holder.updateMatrixWorld(true); TAC.holder.updateMatrixWorld(true);
+      const ease1 = (S, T, k) => (S.v ? S.v.lerp(T, k) : (S.v = T.clone()));
+      const smoothK = 1 - Math.exp(-dt * 10);
+      // the carrier's arms: both hands go out onto the grass ahead of the shoulders, one each side. Both stay on the camera side of his body and above the turf.
+      const bw = sm(TC + 0.22, TC + 0.45, a);
       if (bw > 0) {
-        if (!st.brace) {
-          chestBasis(); st.brace = {};
-          for (const sd of ['L', 'R']) {
-            rr.bone['upper_arm_' + sd].getWorldPosition(thA);
-            const P = thA.clone().addScaledVector(CB.F, 0.42).addScaledVector(CB.Lf, sd === 'L' ? 0.12 : -0.12);
-            P.y = 0.05; st.brace[sd] = P;
-          }
-        }
-        for (const sd of ['L', 'R']) {
-          rr.bone['upper_arm_' + sd].getWorldPosition(thA);
-          wrapPole.copy(thA).sub(RUN.holder.position); wrapPole.y = 0.6; wrapPole.normalize();
-          armIK(rr, sd, st.brace[sd], wrapPole, bw);
-        }
+        // ground frame (the chest basis degenerates once he is horizontal): forward flat, his right = camera side
+        rr.bone.upper_arm_L.getWorldPosition(thA); rr.bone.upper_arm_R.getWorldPosition(thB);
+        CB.O.copy(thA).add(thB).multiplyScalar(0.5);
+        CB.F.set(0, 0, 1).applyQuaternion(RUN.holder.quaternion); CB.F.y = 0; CB.F.normalize();
+        CB.U.set(0, 1, 0); CB.Lf.set(CB.F.z, 0, -CB.F.x);
+        // far hand: on the grass ahead and out to his left
+        inChest(wrapT, -0.3, 0, 0.45); wrapT.y = 0.06;
+        const SL = st.braceL || (st.braceL = {}); ease1(SL, wrapT, smoothK);
+        rr.bone.upper_arm_L.getWorldPosition(thA);
+        wrapPole.copy(CB.Lf).addScaledVector(CB.U, 0.4).normalize();
+        armIK(rr, 'L', SL.v, wrapPole, bw);
+        // near hand: on the grass ahead, on the camera side
+        inChest(wrapT, 0.3, 0, 0.45); wrapT.y = 0.06;
+        const SR = st.braceR || (st.braceR = {}); ease1(SR, wrapT, smoothK);
+        wrapPole.copy(CB.Lf).multiplyScalar(-1).addScaledVector(CB.U, 0.5).normalize();
+        armIK(rr, 'R', SR.v, wrapPole, bw);
       }
-      // the tackler's arms lock round the carrier's thighs, hands behind the hamstrings, and stay there on the ground
+      // the tackler's arms lock round the carrier's thighs: the near arm over the top of them (seen by the camera),
+      // the far hand round the back of the far thigh. Targets smoothed so the hands hold on rather than chase.
       const ww = sm(TC - 0.1, TC + 0.03, a);
       if (ww > 0) {
-        RUN.holder.updateMatrixWorld(true); TAC.holder.updateMatrixWorld(true);
+        const gk = sm(TC + 0.2, TC + 0.5, a);   // standing wrap -> grounded wrap
         bk.set(0, 0, -1).applyQuaternion(RUN.holder.quaternion);
         for (const sd of ['L', 'R']) {
-          rr.bone['thigh_' + sd].getWorldPosition(thA); rr.bone['shin_' + sd].getWorldPosition(thB);
-          wrapT.copy(thA).lerp(thB, 0.45).addScaledVector(bk, 0.1);
-          // smoothed target: the hands hold on, they don't chase every wobble of the legs
+          const ts = sd === 'L' ? 'R' : 'L';      // his left (near) hand on the carrier's right (near) thigh
+          // standing: round the thighs; on the ground his arms slide down onto the carrier's calves (in reach, in view)
+          rr.bone['thigh_' + ts].getWorldPosition(thA); rr.bone['shin_' + ts].getWorldPosition(thB);
+          wrapT.copy(thA).lerp(thB, 0.45).addScaledVector(bk, 0.1 * (1 - gk));
+          rr.bone['foot_' + ts].getWorldPosition(thA); thA.lerp(thB, 0.55);
+          wrapT.lerp(thA, gk);
+          if (sd === 'L') { wrapT.y += 0.16 * gk; wrapT.z += 0.08 * gk; } else { wrapT.z -= 0.1 * gk; }
+          wrapT.y = Math.max(wrapT.y, 0.07);
           const S = st.wrapS[sd] || (st.wrapS[sd] = wrapT.clone());
           S.lerp(wrapT, 1 - Math.exp(-dt * 14));
           tr.bone['upper_arm_' + sd].getWorldPosition(thA);
-          wrapPole.copy(thA).sub(TAC.holder.position); wrapPole.y = -0.2; wrapPole.normalize();
+          wrapPole.copy(thA).sub(TAC.holder.position); wrapPole.y = lerp(-0.2, sd === 'L' ? 1.2 : 0.3, gk); wrapPole.normalize();
           armIK(tr, sd, S, wrapPole, ww);
         }
+      }
+      // knees: once down, both bend their knees (shins lifted off the turf, a bit of spread), eased in
+      const lw = sm(TC + 0.4, TC + 0.75, a);
+      if (lw > 0) {
+        for (const [P, rig, key] of [[RUN, rr, 'legR'], [TAC, tr, 'legT']]) {
+          const fwd = tmpV.set(0, 0, 1).applyQuaternion(P.holder.quaternion); fwd.y = 0; fwd.normalize();
+          const side = tmpV2.set(-fwd.z, 0, fwd.x);
+          const st2 = st[key] || (st[key] = {});
+          for (const [sd, sg, lift] of key === 'legT' ? [['L', 1, 0.16], ['R', -1, 0.1]] : [['L', 1, 0.3], ['R', -1, 0.18]]) {
+            rig.bone['thigh_' + sd].getWorldPosition(thA);
+            wrapT.copy(thA).addScaledVector(fwd, key === 'legT' ? -0.74 : -0.62).addScaledVector(side, sg * 0.1); wrapT.y = lift;
+            const S = st2[sd] || (st2[sd] = {}); ease1(S, wrapT, smoothK);
+            wrapPole.copy(fwd).multiplyScalar(-0.3); wrapPole.y = -1; wrapPole.normalize();
+            armIK(rig, sd, S.v, wrapPole, lw, true);
+          }
+        }
+      }
+      // heads: once down, neck and head are held still on a pose captured on landing (the tackler's cheek turned to
+      // the carrier's thigh), blended in; nothing else turns them after that
+      for (const [rig, t0, key, yaw] of [[tr, TGND + 0.3, 'hdT', -0.45], [rr, TC + 0.5, 'hdR', 0.25]]) {
+        const hw = sm(t0, t0 + 0.3, a);
+        if (hw <= 0) continue;
+        if (!st[key]) {
+          rig.turn('neck', AX.y, yaw * 0.5); rig.turn('head', AX.y, yaw * 0.5);
+          st[key] = { n: rig.bone.neck.quaternion.clone(), h: rig.bone.head.quaternion.clone() };
+        }
+        rig.bone.neck.quaternion.slerp(st[key].n, hw); rig.bone.head.quaternion.slerp(st[key].h, hw);
       }
       resolve(a, dt);
     }
@@ -745,7 +786,7 @@
     }
 
     // ---------------- camera: one fixed, low, side-on shot ----------------
-    const CAM_P = new THREE.Vector3(0.72, 0.5, 4.8), CAM_L = new THREE.Vector3(0.72, 0.6, 0);
+    const CAM_P = new THREE.Vector3(0.72, 0.62, 4.8), CAM_L = new THREE.Vector3(0.72, 0.55, 0);
 
     // ---------------- stepping ----------------
     let lastA = 0;

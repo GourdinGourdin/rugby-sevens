@@ -100,3 +100,23 @@ cube capture, 1024 shadow map, capped pixel ratio. The static stadium shadow sta
 ## 6. Assets and licences
 
 No new third-party assets. Everything is procedural (canvas textures, shaders). Sources above are references only.
+
+## 7. Visual bug pass (2026-10-29)
+
+Frames in `docs/qa/match/` (before/after sheets). All render-only, engine untouched.
+
+- **Scrums** interlock: bound front rows close to shoulder contact, the two lines offset by half a man so heads alternate
+  (`updatePlayers`, `r.scrumAt` / `r.scrumK`); the capsule solver skips pairs inside a bound scrum.
+- **Set-piece ball**: the half-back holds it while the scrum forms, the hooker carries it to the lineout mark
+  (`setPieceHolder`, lobbed into the hands with a short arc instead of popping).
+- **Director cuts**: entering/leaving the kick-off and try cut-scenes is a hard cut (a full match had ~107 frames of
+  camera swoop, now 0; `camera-swoops-before-after.txt`).
+- **Replays**: shots are rejected when a padded upright close to the lens or a body right in front of it would fill the
+  frame (`postsBlock` angular test, `bodyBlock`); no stamina bar, minimap, attack strip, ruck disc or landing ring over
+  replays and cut-scenes.
+- **Score bug**: clock digits and the 1H/2H/TIME tag no longer overlap.
+- **Pitch**: mowing band edges softened with distance (no crawl on pans), mow contrast 0.16 → 0.14, ruck wear builds
+  more slowly, darker mud in the rain.
+- **Bodies**: the separation solver reacts faster (frames with a torso overlap in a 3000-frame AI match 3.2 % → 2.4 %,
+  the rest is intended tackle contact).
+- Perf (`__lab.bench`, 1600×900): day 8.4 → 8.4 ms, night rain 9.3 → 9.4 ms, low quality 2.3 → 2.3 ms (noise).

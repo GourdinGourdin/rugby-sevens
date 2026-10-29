@@ -4327,10 +4327,10 @@
         A.px += nx * need * sa; A.pz += nz * need * sa;
         Bq.px -= nx * need * (1 - sa); Bq.pz -= nz * need * (1 - sa);
       }
-      const decay = Math.min(1, dt * 2.5), cap = dt * 3;
+      const decay = Math.min(1, dt * 2.5), cap = dt * 5;
       for (const e of L) {
         const r = e.r;
-        let ax = e.px * 0.6 - r.sepX * decay, az = e.pz * 0.6 - r.sepZ * decay;
+        let ax = e.px * 0.85 - r.sepX * decay, az = e.pz * 0.85 - r.sepZ * decay;
         const am = Math.hypot(ax, az);
         if (am > cap) { ax *= cap / am; az *= cap / am; }
         r.sepX = clamp(r.sepX + ax, -0.9, 0.9); r.sepZ = clamp(r.sepZ + az, -0.9, 0.9);

@@ -408,4 +408,6 @@
 .wo-shirt { position: relative; width: clamp(150px, 22vmin, 230px); filter: drop-shadow(0 20px 40px rgba(0,0,0,.55)); }
 .wo-shirt svg { display: block; width: 100%; height: auto; }
 .wo-num { position: absolute; left: 0; right: 0; top: 30%; font-family: var(--display); font-size: clamp(70px, 11vmin, 120px); line-height: 1; color: #F4EFE6; -webkit-text-stroke: 3px var(--s2); opacity: 0; }
+.wo-num { display: flex; justify-content: center; text-align: center; white-space: nowrap; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.wo-num.two { font-size: clamp(54px, 8.2vmin, 92px); top: 33%; letter-spacing: -.04em; }
 .wv-pos .wo-big { font-size: clamp(48px, 9vw, 110px); }

@@ -1,13 +1,14 @@
 /* ACHIEVEMENTS screen (src/achievements.js + src/trophyroom.js): the trophy room. A full-bleed three.js
    scene behind the usual top bar, a brass count plaque, and an engraved brass detail plaque that follows
-   the hovered piece. Without WebGL (.flat) the same plaques sit in a plain grid. */
+   the hovered piece. Without WebGL (.flat) the same plaques sit in a plain grid.
+   The room chrome (.tr-screen stage/shade/top bar), the brass and the plaques are shared with Défis (src/challenges.css). */
 
-#achievements.tr-screen { overflow: hidden; background: #0b0604; }
-#achievements .tr-stage { position: absolute; inset: 0; z-index: 0; }
-#achievements .tr-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#achievements .tr-shade { position: absolute; inset: 0 0 auto; height: 150px; z-index: 1; pointer-events: none;
+.screen.tr-screen { overflow: hidden; background: #0b0604; }
+.tr-screen .tr-stage { position: absolute; inset: 0; z-index: 0; }
+.tr-screen .tr-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tr-screen .tr-shade { position: absolute; inset: 0 0 auto; height: 150px; z-index: 1; pointer-events: none;
   background: linear-gradient(180deg, rgba(8, 5, 3, .82), rgba(8, 5, 3, .35) 55%, transparent); }
-#achievements .topbar { position: relative; z-index: 3; }
+.tr-screen .topbar { position: relative; z-index: 3; }
 #achievements .ach-body { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 
 /* ---------- brass, shared by the count and the detail plaque ---------- */

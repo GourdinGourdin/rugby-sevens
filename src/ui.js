@@ -483,38 +483,5 @@
     },
   };
 
-  // ---------- squad-building challenges screen (logic in src/challenges.js) ----------
-  const CH = () => R.Challenges;
-  const chalReward = (r) => r.pack ? `${r.credits ? r.credits + tr(' crédits + ', ' credits + ') : ''}${(R.PACKS.find((p) => p.id === r.pack) || { name: 'Pack' }).name}` : r.credits + tr(' crédits', ' credits');
-  R.UI.register('challenges', {
-    render() {
-      if (!CH()) return;
-      const c = CH();
-      const row = (d) => {
-        const canClaim = d.status === 'done';
-        const cls = d.status === 'claimed' ? 'ok' : d.status === 'locked' ? 'dim' : '';
-        return `<div class="st-row ${cls}"><div class="st-label"><b>${d.name}${d.weekly ? ` <span class="dim">· ${tr('hebdo', 'weekly')}</span>` : ''}</b><small>${d.desc} — ${chalReward(d.reward)}</small></div>
-          ${canClaim ? `<button class="btn" data-claim="${d.id}">${tr('ENCAISSER', 'COLLECT')}</button>` : `<span class="chip">${d.status === 'active' ? tr('En cours', 'In progress') : d.status === 'done' ? tr('Réussi !', 'Done!') : d.status === 'claimed' ? tr('Encaissé', 'Collected') : tr('Verrouillé', 'Locked')}</span>`}</div>`;
-      };
-      const one = c.all().filter((d) => !d.weekly), week = c.all().filter((d) => d.weekly);
-      $('challengesBody').innerHTML = `
-        <section class="cp-panel"><h3>${tr('CARRIÈRE', 'CAREER')}</h3>${one.map(row).join('')}</section>
-        <section class="cp-panel"><h3>${tr('HEBDOS', 'WEEKLY')}</h3>${week.map(row).join('')}</section>`;
-    },
-    refresh: (d) => {
-      const n = R.Challenges ? R.Challenges.claimable().length : 0;
-      for (const el of document.querySelectorAll('[data-chal-sub]')) el.textContent = n ? (n > 1 ? tr('{n} récompenses à encaisser', '{n} rewards to collect', { n }) : tr('1 récompense à encaisser', '1 reward to collect')) : tr('Compose ton sept · gagne · encaisse', 'Build your seven · win · collect');
-    },
-    init() {
-      $('challengesBody').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-claim]'); if (!b || !CH()) return;
-        const res = CH().claim(b.dataset.claim);
-        if (!res) return;
-        ctx.audio.play('coin');
-        toast(res.pack ? tr('Défi réussi ! +{c} crédits + pack', 'Challenge complete! +{c} credits + pack', { c: res.credits || 0 }) : tr('Défi réussi ! +{c} crédits', 'Challenge complete! +{c} credits', { c: res.credits }));
-        renderers.challenges();
-        if (res.pack) R.UI.openPack(res.pack, true);
-      });
-    },
-  });
+  // the Défis screen (squad-building challenges) lives in src/challengesui.js
 })(globalThis);

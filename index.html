@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="src/menus.css">
 <link rel="stylesheet" href="src/pint.css">
 <link rel="stylesheet" href="src/achievements.css">
+<link rel="stylesheet" href="src/challenges.css">
 <link rel="stylesheet" href="src/hub.css">
 <link rel="preload" as="script" href="src/data/athlete.js">
 <link rel="preload" as="script" href="vendor/three.min.js">
@@ -191,14 +192,15 @@
 </section>
 
 <!-- ============ CHALLENGES ============ -->
-<section id="challenges" class="screen hidden">
+<section id="challenges" class="screen hidden tr-screen">
+  <div id="chStage" class="tr-stage"></div>
+  <div class="tr-shade" aria-hidden="true"></div>
   <header class="topbar">
     <button class="back" data-go="hub" data-i18n="back"></button>
     <div class="screen-title" data-i18n="chal.title"></div>
     <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
   </header>
-  <p class="screen-sub" data-i18n="chal.sub">Des défis de construction d'équipe : aligne la bonne composition et gagne pour encaisser.</p>
-  <div id="challengesBody" class="st-grid"></div>
+  <div id="chBody" class="ch-body"></div>
 </section>
 
 <!-- ============ SEVENS CUP ============ -->
@@ -362,8 +364,11 @@
 <script defer src="src/trainingui.js"></script>
 <script defer src="src/settings.js"></script>
 <script defer src="src/pintui.js"></script>
+<script defer src="src/clubroom.js"></script>
 <script defer src="src/trophyroom.js"></script>
 <script defer src="src/achievements.js"></script>
+<script defer src="src/challengeroom.js"></script>
+<script defer src="src/challengesui.js"></script>
 <script defer src="src/main.js"></script>
 <script>if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>

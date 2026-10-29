@@ -113,19 +113,11 @@
     el.innerHTML = plaqueHTML(hit.r, hit.g);
     el.classList.toggle('lit', !!hit.r.done);
     const p = room.project(id); if (!p) return;
-    const w = el.offsetWidth || 300, h = el.offsetHeight || 160, gap = 70;
-    const right = p.x < p.w * 0.62;
-    let x = right ? p.x + gap : p.x - gap - w;
-    x = Math.max(16, Math.min(p.w - w - 16, x));
-    let y = (p.y + p.bottom) / 2 - h / 2;
-    y = Math.max(96, Math.min(p.h - h - 16, y));
-    el.style.transform = `translate(${x | 0}px, ${y | 0}px)`;
+    R.ClubRoom.place(el, p);
     el.classList.add('on');
   }
 
-  function countHTML(got, total) {
-    return `<div class="tr-count"><i class="tp-screw"></i><i class="tp-screw"></i><b>${got}</b><span>/ ${total}</span></div>`;
-  }
+  const countHTML = (got, total) => R.ClubRoom.countHTML(got, total);
 
   function fallbackHTML() {
     return `<div class="tr-flat">${groups.map((g) => `<section class="tr-fg"><h3>${esc(g.title)} <span>${g.got} / ${g.rows.length}</span></h3>

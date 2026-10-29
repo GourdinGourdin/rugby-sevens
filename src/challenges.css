@@ -1,0 +1,39 @@
+/* DÉFIS screen (src/challengesui.js + src/challengeroom.js): the challenge boards in the club room.
+   The room chrome (.tr-screen), count plaque, detail plaque and flat grid come from src/achievements.css;
+   this adds the overlay layer and the brass Claim buttons that ride on the plaques. */
+
+#challenges .ch-body { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+
+/* ---------- brass claim button ---------- */
+.ch-claim {
+  position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer;
+  padding: 8px 16px 7px; border: 0; border-radius: 5px;
+  font: 900 11.5px/1 var(--brand, 'Unbounded'), sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #2b1a07;
+  text-shadow: 0 1px 0 rgba(255, 245, 215, .7);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 240, 200, .06) 0 1px, transparent 1px 3px, rgba(60, 35, 10, .05) 3px 4px),
+    linear-gradient(176deg, #fff0bd 0%, #f0c768 24%, #c8923a 55%, #e2b35a 76%, #9a6a26 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 225, .9), inset 0 -2px 0 rgba(90, 55, 12, .6), inset 0 0 0 1px rgba(110, 70, 20, .75),
+    0 6px 16px rgba(0, 0, 0, .5), 0 0 22px rgba(232, 182, 76, .45);
+  animation: chGlow 2.4s ease-in-out infinite;
+  transition: filter .15s;
+}
+.ch-claim:hover { filter: brightness(1.12); }
+.ch-claim:active { filter: brightness(.94); }
+.ch-claim:focus-visible { outline: 2px solid #F4EFE6; outline-offset: 2px; }
+@keyframes chGlow {
+  50% { box-shadow: inset 0 1px 0 rgba(255, 250, 225, .9), inset 0 -2px 0 rgba(90, 55, 12, .6), inset 0 0 0 1px rgba(110, 70, 20, .75),
+    0 6px 16px rgba(0, 0, 0, .5), 0 0 34px rgba(232, 182, 76, .75); }
+}
+
+/* detail plaque additions */
+.tp-prog.over i { background: linear-gradient(180deg, #ff9a8a, #E5484D); }
+.tr-plaque .ch-reset { margin-top: 8px; font-weight: 800; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; }
+
+/* ---------- no WebGL: the plaques in a plain grid ---------- */
+#challenges.flat { overflow-y: auto; background: radial-gradient(1200px 700px at 50% -10%, #3a2312, #120a05 70%); }
+#challenges.flat .ch-body { position: static; pointer-events: auto; }
+#challenges.flat .tr-count { position: relative; left: auto; top: auto; transform: none; width: max-content; margin: 0 auto 22px; animation: none; }
+#challenges .tr-plaque.static { padding-bottom: 54px; }
+#challenges .tr-plaque.ch-locked { opacity: .55; filter: saturate(.5); }
+.ch-claim.static { left: auto; top: auto; right: 18px; bottom: 14px; }

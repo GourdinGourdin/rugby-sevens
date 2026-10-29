@@ -35,27 +35,37 @@
 
   // ---------- challenge definitions ----------
   // Requirements are predicates over the starting seven My Club actually fielded
-  // (s = { win, draw, diff, cards, full, ownPicks, gold, maxClub, maxNat, chem, chemPct, maxOvr }).
+  // (s = { win, draw, diff, cards, full, ownPicks, ownCount, gold, maxClub, maxNat, chem, chemPct, maxOvr }).
+  // meter(s) mirrors the squad part of the predicate for the Défis board ({kind, cur, need, ok}; max = an upper bound).
   // "gold" counts gold-or-better rarities; OVR ratings are the played ones (upgrade level applied).
   const DEFS = [
     { id: 'seven-strong', name: 'Seven Strong', desc: 'Save a full starting seven of your own in My Club, then win a match with it.',
-      reward: { credits: 150 }, test: (s) => s.win && s.ownPicks && s.full },
+      reward: { credits: 150 }, meter: (s) => ({ kind: 'own', cur: s.ownCount, need: 7, ok: s.ownPicks }),
+      test: (s) => s.win && s.ownPicks && s.full },
     { id: 'champagne-two', name: 'Champagne Standard', desc: 'Win a match with exactly two gold-or-better players in your starting seven.',
-      reward: { credits: 200 }, test: (s) => s.win && s.full && s.gold === 2 },
+      reward: { credits: 200 }, meter: (s) => ({ kind: 'gold', cur: s.gold, need: 2, ok: s.gold === 2, exact: true }),
+      test: (s) => s.win && s.full && s.gold === 2 },
     { id: 'club-core', name: 'Club Core', desc: 'Win a match with at least four players from the same club in your starting seven.',
-      reward: { credits: 220 }, test: (s) => s.win && s.full && s.maxClub >= 4 },
+      reward: { credits: 220 }, meter: (s) => ({ kind: 'club', cur: s.maxClub, need: 4, ok: s.maxClub >= 4 }),
+      test: (s) => s.win && s.full && s.maxClub >= 4 },
     { id: 'four-nation', name: 'Four of a Nation', desc: 'Win a match with at least four players from the same nation in your starting seven.',
-      reward: { credits: 220 }, test: (s) => s.win && s.full && s.maxNat >= 4 },
+      reward: { credits: 220 }, meter: (s) => ({ kind: 'nat', cur: s.maxNat, need: 4, ok: s.maxNat >= 4 }),
+      test: (s) => s.win && s.full && s.maxNat >= 4 },
     { id: 'perfect-blend', name: 'Perfect Blend', desc: 'Win a match with squad chemistry of 80% or higher (17 of 21).',
-      reward: { credits: 250 }, test: (s) => s.win && s.full && s.chemPct >= 80 },
+      reward: { credits: 250 }, meter: (s) => ({ kind: 'chem', cur: s.chemPct, need: 80, ok: s.chemPct >= 80 }),
+      test: (s) => s.win && s.full && s.chemPct >= 80 },
     { id: 'tight-budget', name: 'Tight Budget', desc: 'Win a match without any player in your starting seven rated above 80.',
-      reward: { credits: 250 }, test: (s) => s.win && s.full && s.maxOvr <= 80 },
+      reward: { credits: 250 }, meter: (s) => ({ kind: 'ovr', cur: s.maxOvr, need: 80, ok: s.maxOvr <= 80, max: true }),
+      test: (s) => s.win && s.full && s.maxOvr <= 80 },
     { id: 'lean-machine', name: 'Lean Machine', desc: 'Win a match without any player in your starting seven rated above 75. Resets every week.', weekly: true,
-      reward: { credits: 180 }, test: (s) => s.win && s.full && s.maxOvr <= 75 },
+      reward: { credits: 180 }, meter: (s) => ({ kind: 'ovr', cur: s.maxOvr, need: 75, ok: s.maxOvr <= 75, max: true }),
+      test: (s) => s.win && s.full && s.maxOvr <= 75 },
     { id: 'foundation-day', name: 'Foundation Day', desc: 'Win a match with a starting seven of only bronze and silver players. Resets every week.', weekly: true,
-      reward: { credits: 150, pack: 'bronze' }, test: (s) => s.win && s.full && s.cards.every((c) => rank(c.rarity) < rank('gold')) },
+      reward: { credits: 150, pack: 'bronze' }, meter: (s) => ({ kind: 'gold', cur: s.gold, need: 0, ok: s.gold === 0, max: true }),
+      test: (s) => s.win && s.full && s.cards.every((c) => rank(c.rarity) < rank('gold')) },
     { id: 'total-sync', name: 'Total Sync', desc: 'Win a match with squad chemistry of 90% or higher (19 of 21). Resets every week.', weekly: true,
-      reward: { credits: 200, pack: 'silver' }, test: (s) => s.win && s.full && s.chemPct >= 90 },
+      reward: { credits: 200, pack: 'silver' }, meter: (s) => ({ kind: 'chem', cur: s.chemPct, need: 90, ok: s.chemPct >= 90 }),
+      test: (s) => s.win && s.full && s.chemPct >= 90 },
   ];
 
   // French names / descriptions; name and desc follow Rugby.I18n when it is loaded (English otherwise, e.g. in Node)
@@ -102,6 +112,7 @@
       win, draw, diff: match.diffName || null,
       cards, full: cards.length === 7,
       ownPicks: !!(saved && saved.every(Boolean)),
+      ownCount: saved ? saved.filter(Boolean).length : 0,
       gold: cards.filter((c) => rank(c.rarity) >= rank('gold')).length,
       maxClub: counts('teamId'), maxNat: counts('nat'),
       chem, chemPct: Math.round((chem / CHEM_MAX) * 100),
@@ -149,6 +160,20 @@
     now: null,                                    // test hook: () => timestamp (defaults to Date.now())
     all() { const st = store(); return DEFS.map((d) => ({ id: d.id, name: d.name, desc: d.desc, weekly: !!d.weekly, reward: d.reward, status: statusOf(d, st) })); },
     claimable() { return API.all().filter((d) => d.status === 'done'); },
+    // read-only: how the seven My Club would field right now measures up to each requirement
+    // ({id: {kind, cur, need, ok, full}}; the "win a match" part is left to the board's wording)
+    check(myTeam) {
+      let s = null;
+      try { s = context({ teams: [{ score: 1 }, { score: 0 }] }, myTeam); } catch (e) { return {}; }
+      const out = {};
+      for (const d of DEFS) { try { out[d.id] = Object.assign({ full: s.full }, d.meter(s)); } catch (e) { /* no meter */ } }
+      return out;
+    },
+    // milliseconds until the weekly challenges reset (next Monday 00:00 UTC, when weekKey() rolls over)
+    resetIn() {
+      const t = now(), d = new Date(t), day = (d.getUTCDay() + 6) % 7;
+      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 7) - t;
+    },
   };
   R.Challenges = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

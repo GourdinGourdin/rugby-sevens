@@ -60,10 +60,29 @@
   function choose() {
     if (ctl.impl || ctl.revealed) return;
     let impl = null;
-    try { impl = R.Intro3D && !/[?&]intro2d\b/.test(location.search) ? R.Intro3D.start(ctl) : null; } catch (e) { console.warn('intro 3d', e); impl = null; }
+    // owner 2026-10-29: no scene, just the logo — the ball mark, then SEVENS right after
+    try { impl = startLogo(); } catch (e) { console.warn('intro logo', e); impl = null; }
     if (impl) ctl.impl = impl; else ctl.fail();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', choose); else setTimeout(choose, 0);
+
+
+  // ---------- logo-only intro: the gold ball mark scales in on navy, then SEVENS slides in beside it ----------
+  function startLogo() {
+    if (!R.Brand) return null;
+    const el = document.createElement('div');
+    el.className = 'intro-logo';
+    el.innerHTML = `<span class="il-mark">${R.Brand.mark({ cls: 'sv-mark' })}</span>${R.Brand.wordmark({ cls: 'il-word' })}`;
+    boot.appendChild(el);
+    const LEN = 2.2;
+    let timer = setTimeout(() => ctl.finish(), LEN * 1000);
+    return {
+      mode: 'logo', length: LEN,
+      skip() { clearTimeout(timer); el.classList.add('il-end'); ctl.finish(); },
+      stop() { clearTimeout(timer); el.remove(); },
+      seek() {}, resume() {},
+    };
+  }
 
   // ---------- 2D fallback: SVG cut ----------
   function start2d() {

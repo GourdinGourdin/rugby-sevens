@@ -27,6 +27,7 @@
   const markConv = () => { const cv = game && game.state === 'conversion' && game.conv; if (cv && cv.human && cv.phase === 'aim' && convAt == null) convAt = game.stateT; };
   const GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'KeyK', 'KeyL', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'ShiftLeft', 'ShiftRight', 'Enter'];
   addEventListener('keydown', (e) => {
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;   // typing a nickname / lobby code
     audio.init();
     renderer.padMode = false;
     if (e.code === 'KeyM' && !e.repeat) toggleMute();
@@ -152,6 +153,7 @@
     $('touch').classList.toggle('hidden', autopilot);
     renderer.touchUI = !autopilot && getComputedStyle($('touch')).display !== 'none';
     renderer.popups = []; renderer.particles = [];
+    renderer.hudNick = autopilot || practice ? null : Save.nickname; renderer.hudMe = 0;
     renderer.cam.x = 60; renderer.cam.y = 35;
     renderer.popup(`${teamA.short} v ${teamB.short}`, null);
     music('match');
@@ -366,7 +368,7 @@
     $('ft').className = 'ft ' + (g.autopilot ? 'r-exh' : 'r-' + result);
     $('endKicker').textContent = `${tr('Fin du match', 'Full time')} · ${practice ? tr('Entraînement', 'Training') : g.autopilot ? tr('Exhibition', 'Exhibition') : tr('Match rapide', 'Quick match')} · ${DN(g.diffName)}`;
     $('endTitle').textContent = title;
-    $('endScore').innerHTML = `<div class="fts-t" style="--c:${ink(A)}">${crestOf(A)}<div><b>${escH(A.name)}</b><small>${g.autopilot ? '' : tr('Toi', 'You')}</small></div></div>
+    $('endScore').innerHTML = `<div class="fts-t" style="--c:${ink(A)}">${crestOf(A)}<div><b>${escH(A.name)}</b><small>${g.autopilot ? '' : escH(Save.nickname || tr('Toi', 'You'))}</small></div></div>
       <div class="fts-n"><b class="${a >= b ? 'w' : ''}">${a}</b><i>–</i><b class="${b >= a ? 'w' : ''}">${b}</b><small>${[0, 1].map((k) => { const n = g.teams[k].tries; return n === 1 ? tr('1 essai', '1 try') : tr('{n} essais', '{n} tries', { n }); }).join(' · ')}</small></div>
       <div class="fts-t r" style="--c:${ink(B)}">${crestOf(B)}<div><b>${escH(B.name)}</b><small>${g.autopilot ? '' : tr('Adversaire', 'Opponent')}</small></div></div>`;
     if (audio.stinger) audio.stinger(g.autopilot ? 'win' : result);
@@ -453,7 +455,7 @@
     pint = new R.PintGame(stage, {
       mode: pmode, difficulty: pdiff || 'normal', audio, external: !!o.opponent || pmode === 'duo' && !!o.format,
       opponent: o.opponent, format: o.format,
-      names: pmode === 'cpu' ? [tr('Toi', 'You'), reg ? reg.name : 'Jean-Mi'] : [tr('Joueur 1', 'Player 1'), tr('Joueur 2', 'Player 2')],
+      names: pmode === 'cpu' ? [Save.nickname || tr('Toi', 'You'), reg ? reg.name : 'Jean-Mi'] : [tr('Joueur 1', 'Player 1'), tr('Joueur 2', 'Player 2')],
       colors: ['#3B6CFF', '#E5484D'],
       onFinish(res) {
         if (pmode !== 'cpu') return;

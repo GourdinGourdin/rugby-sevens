@@ -317,7 +317,7 @@
       const def = g.teamDefs[t], ps = g.players.filter((p) => p.team === t);
       const crest = R.Cards ? R.Cards.crest(def) : '';
       return `<div class="lu-side" style="--c:${accentOf(def)}">
-        <div class="lu-head">${crest}<div><div class="lu-name">${esc(def.name)}</div><div class="lu-meta">${t === 0 && !g.autopilot ? tr('Toi', 'You') : tr('Adversaire', 'Opponent')} · ${tr('note', 'rating')} ${def.rating || '—'}</div></div></div>
+        <div class="lu-head">${crest}<div><div class="lu-name">${esc(def.name)}</div><div class="lu-meta">${t === 0 && !g.autopilot ? esc((R.Save && R.Save.nickname) || tr('Toi', 'You')) : tr('Adversaire', 'Opponent')} · ${tr('note', 'rating')} ${def.rating || '—'}</div></div></div>
         <ol>${SLOT_ORDER.map((i) => { const p = ps[i]; return `<li><span class="n">${p.num}</span><span class="nm">${esc(p.name)}</span><span class="lu-pos">${esc(R.Cards && R.Cards.posAbbr ? R.Cards.posAbbr(p.pos) : p.pos)}</span><span class="ov">${p.ovr}</span></li>`; }).join('')}</ol></div>`;
     };
     return `${INTRO_CSS}<div class="intro-card"><div class="intro-top">${tr('Rugby à 7', 'Rugby Sevens')} · ${(R.I18n ? R.I18n.diff(g.diffName) : g.diffName).toUpperCase()}</div>

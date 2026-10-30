@@ -4782,11 +4782,13 @@
       }
       // attack direction strip under the bug
       if (!g.autopilot && !this.replayCam) {
-        const d = g.dir(0), txt = this.rotated ? `${g.teams[0].name} ATTACK  ▲` : d > 0 ? `${g.teams[0].name} ATTACK  ▶▶` : `◀◀  ${g.teams[0].name} ATTACK`;
+        // hudMe: the side this screen plays (online guest = 1), hudNick: the player's nickname in front of the team
+        const me = this.hudMe || 0, km = me ? k1 : k0, who = (this.hudNick ? String(this.hudNick).toUpperCase() + ' · ' : '') + g.teams[me].name;
+        const d = g.dir(me), txt = this.rotated ? `${who} ATTACK  ▲` : d > 0 ? `${who} ATTACK  ▶▶` : `◀◀  ${who} ATTACK`;
         ctx.font = `400 19px ${DISPLAY}`;
         const tw = ctx.measureText(txt).width + 26;
-        ctx.fillStyle = k0.main; rr(ctx, 52, H + 16, tw, 24, 6); ctx.fill();
-        ctx.fillStyle = luminance(k0.main) > 0.62 ? '#0A0E1A' : '#ffffff'; ctx.textAlign = 'center';
+        ctx.fillStyle = km.main; rr(ctx, 52, H + 16, tw, 24, 6); ctx.fill();
+        ctx.fillStyle = luminance(km.main) > 0.62 ? '#0A0E1A' : '#ffffff'; ctx.textAlign = 'center';
         ctx.fillText(txt, 52 + tw / 2, H + 29);
       }
       ctx.restore();

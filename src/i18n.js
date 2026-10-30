@@ -61,6 +61,13 @@
     'hub.about': ['À propos du jeu', 'About the game'],
     // team select
     'teams.you': ['TOI', 'YOU'],
+    // nickname (registration screen, hub chip, Settings)
+    'reg.k': ['Bienvenue au club', 'Welcome to the club'],
+    'reg.title': ['Choisis ton pseudo', 'Pick a nickname'],
+    'reg.ph': ['Ton pseudo', 'Your nickname'],
+    'reg.rule': ['3 à 16 caractères : lettres, chiffres, espace, _ ou -', '3 to 16 characters: letters, digits, space, _ or -'],
+    'nick.edit': ['Changer de pseudo', 'Change nickname'],
+    'you': ['Toi', 'You'],
     'teams.opp': ['ADVERSAIRE', 'OPPONENT'],
     'teams.club': ['Mon club', 'My club'],
     'teams.random': ['🎲 Adversaire au hasard', '🎲 Random opponent'],

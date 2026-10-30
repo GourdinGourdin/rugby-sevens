@@ -67,6 +67,7 @@
     <div class="brand-wrap" data-brand></div>
     <div class="top-chips">
       <button class="chip trophy-chip" data-go="achievements" data-i18n-attr="title:achievements"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5a5 5 0 01-10 0V3zM7 5H3v2a4 4 0 004 4M17 5h4v2a4 4 0 01-4 4M12 13v4M8 21h8M9 17h6v4H9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg><b data-trophies>0</b></button>
+      <button class="chip nick-chip" data-go="settings" data-i18n-attr="title:nick.edit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 21c1.4-4.2 4.4-6 8-6s6.6 1.8 8 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><b data-nick></b></button>
       <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
       <div class="lang-sw" role="group" data-i18n-attr="aria-label:lang.label"><button type="button" data-lang="fr">FR</button><button type="button" data-lang="en">EN</button></div>
       <button class="icon-btn" data-go="settings" data-i18n-attr="title:settings;aria-label:settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
@@ -120,6 +121,18 @@
     <a class="link" href="site/index.html" data-i18n="hub.about"></a>
     <span class="record" data-record></span>
   </footer>
+</section>
+
+<!-- ============ REGISTER (first launch: pick a nickname) ============ -->
+<section id="register" class="screen hidden reg-screen">
+  <header class="topbar hub-top"><div class="brand-wrap" data-brand></div><div class="top-chips"><div class="lang-sw" role="group" data-i18n-attr="aria-label:lang.label"><button type="button" data-lang="fr">FR</button><button type="button" data-lang="en">EN</button></div></div></header>
+  <form class="reg" id="regForm" autocomplete="off" novalidate>
+    <div class="reg-k" data-i18n="reg.k"></div>
+    <h1 class="reg-h" data-i18n="reg.title"></h1>
+    <label class="reg-field"><span class="sr-only" data-i18n="reg.title"></span><input id="regNick" type="text" maxlength="16" spellcheck="false" autocapitalize="off" data-i18n-attr="placeholder:reg.ph"></label>
+    <p class="reg-rule" id="regRule" data-i18n="reg.rule"></p>
+    <button class="btn" id="regGo" type="submit" disabled data-i18n="continue"></button>
+  </form>
 </section>
 
 <!-- ============ TEAM SELECT ============ -->

@@ -2,7 +2,10 @@
 //  - Supabase (preferred when set): SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY, table "players" (see api/players.sql)
 //  - Upstash Redis REST: KV_REST_API_URL + KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_URL / _TOKEN), hash "players"
 // Rows: { id, nickname, created, lastSeen, names[], lang }
-const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, ''), SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+// SUPABASE_URL may be the full project URL or just the project ref ("abcd1234" -> https://abcd1234.supabase.co)
+const SB_RAW = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SB_URL = !SB_RAW ? '' : /^https?:\/\//.test(SB_RAW) ? SB_RAW : /\./.test(SB_RAW) ? `https://${SB_RAW}` : `https://${SB_RAW}.supabase.co`;
+const SB_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL, R_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 
 async function sb(path, opt = {}) {

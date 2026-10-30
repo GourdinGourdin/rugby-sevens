@@ -1,1 +1,1 @@
-{"buildCommand":null,"outputDirectory":".","framework":null,"cleanUrls":false}
+{"buildCommand":null,"outputDirectory":".","framework":null,"cleanUrls":false,"headers":[{"source":"/admin.html","headers":[{"key":"X-Robots-Tag","value":"noindex"},{"key":"Cache-Control","value":"no-store"}]}]}

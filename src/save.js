@@ -41,13 +41,27 @@
     // player nickname (registration screen, Settings): 3-16 letters, digits, spaces, _ or -; null when not set yet
     get nickname() { return data.nickname || null; },
     cleanNick(s) { const v = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return /^[\p{L}\p{N} _-]{3,16}$/u.test(v) ? v : null; },
-    setNickname(s) { const v = this.cleanNick(s); if (!v) return false; data.nickname = v; changed(); return true; },
+    setNickname(s) { const v = this.cleanNick(s); if (!v) return false; data.nickname = v; changed(); this.syncNick(); return true; },
+    // player registry (api/register.js on Vercel): one row per browser, keyed by a random device id; silent when offline / local
+    get deviceId() {
+      if (!data.deviceId) { let r = ''; try { const a = new Uint8Array(12); crypto.getRandomValues(a); r = Array.from(a, (x) => x.toString(36).padStart(2, '0')).join(''); } catch (e) { r = (Math.random().toString(36) + Date.now().toString(36)).replace(/[^a-z0-9]/g, ''); } data.deviceId = r.slice(0, 24).padEnd(16, '0'); persist(); }
+      return data.deviceId;
+    },
+    syncNick() {
+      try {
+        if (!data.nickname || typeof fetch === 'undefined' || !/^https?:$/.test(location.protocol) || /^(localhost|127\.|192\.168\.)/.test(location.hostname)) return;
+        fetch('/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: this.deviceId, nickname: data.nickname, lang: data.lang || '' }), keepalive: true }).catch(() => {});
+      } catch (e) { /* ignore */ }
+    },
     // wipe progress (credits, cards, record, cup, training) but keep the player's settings
     reset() {
       const keep = {};
       for (const k of Object.keys(SETTINGS())) keep[k] = data[k];
+      keep.deviceId = data.deviceId;   // same registry row after a progress reset
       data = Object.assign(fresh(), keep, { welcomed: true });
       changed();
     },
   };
+  // refresh the registry row (last seen) once per session
+  setTimeout(() => root.Rugby.Save.syncNick(), 4000);
 })(globalThis);

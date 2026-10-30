@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SEVENS · Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+<style>
+  :root { --navy: #0A0E1A; --navy2: #111A2E; --gold: #E8B64C; --red: #E5484D; --ivory: #F4EFE6; --muted: rgba(244, 239, 230, .55); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--navy); color: var(--ivory); font: 14px/1.45 Inter, system-ui, sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 40px 24px; }
+  h1 { font: 800 26px/1 Unbounded, sans-serif; letter-spacing: .02em; margin: 0 0 24px; }
+  h1 span { color: var(--gold); }
+  form { display: flex; gap: 10px; max-width: 420px; }
+  input { flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(244, 239, 230, .15); background: var(--navy2); color: var(--ivory); font: inherit; }
+  button { padding: 12px 18px; border: 0; border-radius: 10px; background: var(--gold); color: var(--navy); font: 800 13px Inter, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid rgba(244, 239, 230, .15); }
+  .msg { margin-top: 12px; color: var(--red); min-height: 1.4em; }
+  .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .bar input { max-width: 280px; }
+  .count { color: var(--muted); margin-left: auto; }
+  table { width: 100%; border-collapse: collapse; background: var(--navy2); border-radius: 12px; overflow: hidden; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid rgba(244, 239, 230, .06); }
+  th { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); cursor: pointer; user-select: none; }
+  td.nick { font-weight: 800; }
+  td.dim, .dim { color: var(--muted); font-size: 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SEVENS <span>· Joueurs</span></h1>
+
+  <section id="login">
+    <form id="f">
+      <input id="pw" type="password" placeholder="Mot de passe admin" autocomplete="current-password" autofocus>
+      <button>Entrer</button>
+    </form>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <section id="list" hidden>
+    <div class="bar">
+      <input id="q" type="search" placeholder="Rechercher un pseudo">
+      <button class="ghost" id="refresh">Actualiser</button>
+      <button class="ghost" id="csv">CSV</button>
+      <button class="ghost" id="out">Déconnexion</button>
+      <span class="count" id="count"></span>
+    </div>
+    <table>
+      <thead><tr><th data-k="nickname">Pseudo</th><th data-k="created">Inscrit le</th><th data-k="lastSeen">Vu le</th><th data-k="names">Anciens pseudos</th><th data-k="id">ID appareil</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'sevens.admin';
+  let players = [], sortK = 'lastSeen', sortDir = -1;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const when = (t) => t ? new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  const token = () => { try { return sessionStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
+
+  async function load(pw) {
+    const r = await fetch('/api/admin/players', { headers: { Authorization: 'Bearer ' + pw }, cache: 'no-store' });
+    if (r.status === 401) throw new Error('Mot de passe incorrect.');
+    if (r.status === 503) throw new Error('Stockage non configuré sur Vercel.');
+    if (!r.ok) throw new Error('Erreur serveur (' + r.status + ').');
+    return (await r.json()).players || [];
+  }
+  function render() {
+    const q = $('q').value.trim().toLowerCase();
+    const list = players.filter((p) => !q || (p.nickname || '').toLowerCase().includes(q) || (p.names || []).some((n) => n.toLowerCase().includes(q)))
+      .sort((a, b) => { const x = a[sortK], y = b[sortK]; return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+    $('rows').innerHTML = list.map((p) => `<tr><td class="nick">${esc(p.nickname)}</td><td>${when(p.created)}</td><td>${when(p.lastSeen)}</td><td class="dim">${esc((p.names || []).join(', '))}</td><td class="dim">${esc(p.id)}</td></tr>`).join('');
+    $('count').textContent = `${list.length} / ${players.length} joueurs`;
+  }
+  async function enter(pw) {
+    $('msg').textContent = '';
+    try {
+      players = await load(pw);
+      try { sessionStorage.setItem(KEY, pw); } catch (e) { /* ignore */ }
+      $('login').hidden = true; $('list').hidden = false; render();
+    } catch (e) { $('msg').textContent = e.message; $('login').hidden = false; $('list').hidden = true; }
+  }
+  $('f').addEventListener('submit', (e) => { e.preventDefault(); enter($('pw').value); });
+  $('q').addEventListener('input', render);
+  $('refresh').addEventListener('click', () => enter(token()));
+  $('out').addEventListener('click', () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ } players = []; $('pw').value = ''; $('list').hidden = true; $('login').hidden = false; });
+  $('csv').addEventListener('click', () => {
+    const rows = [['pseudo', 'inscrit', 'vu', 'anciens', 'id']].concat(players.map((p) => [p.nickname, new Date(p.created).toISOString(), new Date(p.lastSeen).toISOString(), (p.names || []).join(' | '), p.id]));
+    const csv = rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'sevens-joueurs.csv'; a.click();
+  });
+  document.querySelectorAll('th').forEach((th) => th.addEventListener('click', () => { const k = th.dataset.k; sortDir = sortK === k ? -sortDir : 1; sortK = k; render(); }));
+  if (token()) enter(token());
+})();
+</script>
+</body>
+</html>

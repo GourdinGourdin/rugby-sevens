@@ -67,11 +67,11 @@
   function update(g, o = {}) {
     if (!g || g.autopilot || o.hidden) { hide(); return; }
     const box = ensure(); if (!box) return;
-    const pad = !!o.pad, touch = !!o.touch;
+    const pad = !!o.pad, touch = !!o.touch, me = o.me || 0;   // me: the side this screen plays (online guest = 1)
     let html = '', key = '', mk = -1, zone = null;
     const r = g.restart, lo = g.state === 'restart' && r && r.kind === 'LINEOUT' ? r.lo : null;
-    const sc = g.state === 'restart' && r && r.kind === 'SCRUM' && r.sc && r.sc.human && r.sc.phase === 'feed' ? r.sc : null;
-    if (lo && lo.phase === 'call' && lo.humanAtt) {
+    const sc = g.state === 'restart' && r && r.kind === 'SCRUM' && r.sc && r.sc.human && r.team === me && r.sc.phase === 'feed' ? r.sc : null;
+    if (lo && lo.phase === 'call' && lo.humanAtt && r.team === me) {
       // throw: marker on a bar whose ends (|m| > 0.88) are crooked
       key = 'lo-att' + pad + touch;
       const m = (lo.marker + 1) / 2;
@@ -81,7 +81,7 @@
         <div class="sh-bar"><i class="z bad" style="left:0;width:6%"></i><i class="z ok" style="left:30%;width:40%"></i><i class="z bad" style="left:94%;width:6%"></i><i class="m" style="left:${pct(m)}"></i></div>
         ${options(pad, touch, -1)}
         <div class="sh-note">${tr('Centre = lancer parfait · extrémités = pas droit (mêlée pour eux)', 'Centre = perfect throw · ends = not straight (scrum to them)')}</div></div>`;
-    } else if (lo && lo.phase === 'call' && lo.humanDef) {
+    } else if (lo && lo.phase === 'call' && lo.humanDef && r.team !== me) {
       key = 'lo-def' + lo.read + pad + touch;
       html = `<div class="sh-box"><div class="sh-k">${tr('Leur touche', 'Their lineout')}</div><div class="sh-t">${tr('LIS LE LANCER · CONTESTE UN SAUTEUR', 'READ THE THROW · CONTEST A JUMPER')}</div>
         ${options(pad, touch, lo.read)}

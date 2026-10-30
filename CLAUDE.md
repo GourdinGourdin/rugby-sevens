@@ -34,6 +34,7 @@ Some files are generated and far too large to read into a session (they blow the
 - `src/data/teams_top14.js`, `teams_intl.js`, `icons.js` — researched real squads (2026-27 Top 14, top-10 World Rugby nations as of Oct 2026, ~33 retired legends). Same player shape everywhere: `{name,pos,nat,ovr,pac,pow,tac,han,kic}`.
 - `src/data.js` merges them into `Rugby.ALL_TEAMS`, `Rugby.CARD_POOL` (rarity by ovr: ≥86 gold, ≥77 silver, else bronze; icons separate), pack defs/odds (`Rugby.PACKS`, `openPack`), duplicate refunds and `matchReward`.
 - `src/save.js` — `Rugby.Save` in localStorage (`rugby7.save.v1`): credits (start 500; one-time `mig1030` lifts old saves to 500 and unmutes), cards owned, record, settings.
+  `Save.nickname` / `setNickname` / `cleanNick` (3–16 letters, digits, space, _ -): without one, `UI.show('hub')` shows the `#register` screen.
 - Engine takes `teams: [teamDef, teamDef]`; `buildLineup` picks 7 from a squad (slots: 0/6 wings, 1 SH, 2–4 forwards, 5 FH/CE) and ratings map to speed/strength/tackling/handling/kicking. `timeScale` (Slow 0.6 / Normal 0.75 / Fast 1) slows physics without changing the match clock or balance.
 - `src/pint.js` — 3ème mi-temps sim: `PintSim` (rhythm band, breath/choke, hiccup, cul-sec ×2), `PintBot` (AI + test drinkers), `PintMatch` (best of 3: demi, pinte, belle), plus the 2D fallback `PintGame2D`. Merged 2026-10-26: the bar ladder of regulars (`R.PINT` — 6 named drinkers + Jean-Mi boss, `regular(id)`, `FORMATS` tournées, `ACHIEVEMENTS`, per-regular rewards with first-win ×2), `rewardFor`, career progress in `Save.data.pint`.
 - `src/pintui.js` + `src/pint.css` — the `#pint` pub screen (replaced the old buttons in ui.js): ladder of regulars with lazy 3D portraits (`R.Portraits.hero` with `look` override), mode tabs (ladder / duel), selected-challenger panel, formats unlocked by beating a regular. Started through `startPint(mode, level, {opponent, format})` (third arg new).
@@ -95,6 +96,20 @@ Some files are generated and far too large to read into a session (they blow the
   bending to the posts, decoys at full tilt hold their marker, chip/grubber kicks scan 13 lateral landing spots for the open grass (`kickSpace`,
   ≥2.8 m clearance from every defender). Won kicks open a 4 s counter-attack window (`game.counter`; `counter` event with commentary lines in broadcast.js).
   Balance re-tuned via the documented DIFF levers; no existing event renamed or removed.
+
+## Online 1v1 (2026-10-30, local only — not deployed)
+- Engine: `new Game({humans: [0, 1]})` = two humans (`game.versus`), `update(dt, inp0, inp1)`. Each human side has its own context in `game.hc[t]`
+  (controlled, input buffer, idle/switch timers, prompts); `game.controlled` & co. are accessors onto `hc[game.hT]` (hT = 0 outside the engine's
+  per-side loops `forHumans`). `cpu(t)` = side with the difficulty handicaps (team 1 unless versus). Single player is bit-identical to before
+  (seeded compare). `node tests/versus.js` = two scripted humans.
+- `src/net.js` (`Rugby.Net`): lobby codes (5 chars, no I/L/O/0/1) = the host's PeerJS id (`sevens7-rugby-v1-` prefix), PeerJS 1.5.4 loaded lazily
+  from jsdelivr/unpkg, free PeerJS cloud broker, JSON reliable data channel, hello/welcome handshake with `PROTO`, 1 s ping, 8 s timeout.
+  `?net=local` (or the "test locally" link after a broker error) = BroadcastChannel between tabs of one browser, same interface.
+- `src/online.js` + `src/online.css`: the `#online` lobby screen (hub PLAY row "D", pub menu "En ligne" tab), host-authoritative match sync
+  (`MatchHost`: guest input → team 1, 30 Hz snapshots + events; `MatchGuest`: a never-simulated Game set to the snapshot ~100 ms behind,
+  `game.hT = 1`), pub sync (`pubAttach`: guest presses timestamped and replayed on the host with a 60 ms jitter buffer, PintSim state + phase
+  changes streamed). main.js: `online`/`net`, `ME()` = the side this screen plays (`renderer.hudMe`, SetHUD `me`). Online: no walk-out,
+  replays, slow-mo or pause (the menu opens, play goes on), no credits/record.
 
 ## Modes added on top of the match (meta-game)
 - `src/cup.js` — SEVENS CUP logic (no DOM, `node`-loadable): 8 teams, 2 pools of 4, top 2 to semis, Final. Other matches simulated from ratings with a seeded RNG; knockout draws go to tries then a coin flip. State saved in `Save.data.cup`; trophies in `Save.data.trophies`. `src/cupui.js` has the screens (hero, pool tables, fixtures, bracket, trophy cabinet).

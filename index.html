@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="src/achievements.css">
 <link rel="stylesheet" href="src/challenges.css">
 <link rel="stylesheet" href="src/hub.css">
+<link rel="stylesheet" href="src/online.css">
 <link rel="preload" as="script" href="src/data/athlete.js">
 <link rel="preload" as="script" href="vendor/three.min.js">
 <link rel="preload" as="script" href="vendor/three-post.js">
@@ -87,6 +88,7 @@
           <button data-go="teams"><i>A</i><b data-i18n="hub.quick"></b><span data-i18n="hub.quick.sub"></span></button>
           <button data-go="season" class="tile-season"><i>B</i><b data-i18n="hub.season"></b><span data-season-sub></span></button>
           <button data-go="training"><i>C</i><b data-i18n="hub.training"></b><span data-i18n="hub.training.sub"></span></button>
+          <button data-go="online" class="tile-online"><i>D</i><b data-i18n="hub.online"></b><span data-i18n="hub.online.sub"></span></button>
         </div>
       </li>
       <li class="hs-row" data-stage-to="pint">
@@ -133,6 +135,16 @@
     <p class="reg-rule" id="regRule" data-i18n="reg.rule"></p>
     <button class="btn" id="regGo" type="submit" disabled data-i18n="continue"></button>
   </form>
+</section>
+
+<!-- ============ ONLINE 1V1 (lobby: create / join with a code) ============ -->
+<section id="online" class="screen hidden ol-screen">
+  <header class="topbar">
+    <button class="back" data-go="hub" data-i18n="back"></button>
+    <div class="screen-title" data-i18n="online.title"></div>
+    <div class="credits" data-i18n-attr="title:credits"><i class="coin"></i><b data-credits>100</b></div>
+  </header>
+  <div id="olBody" class="ol-body"></div>
 </section>
 
 <!-- ============ TEAM SELECT ============ -->
@@ -382,6 +394,8 @@
 <script defer src="src/achievements.js"></script>
 <script defer src="src/challengeroom.js"></script>
 <script defer src="src/challengesui.js"></script>
+<script defer src="src/net.js"></script>
+<script defer src="src/online.js"></script>
 <script defer src="src/main.js"></script>
 <script>if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>

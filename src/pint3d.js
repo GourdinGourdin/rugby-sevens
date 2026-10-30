@@ -261,7 +261,7 @@
   // ------------------------------------------------------------------ the pub
   class Pub {
     constructor(scene, renderer, colors, opts) {
-      this.scene = scene; this.colors = colors; this.t = 0;
+      this.scene = scene; this.colors = colors; this.t = 0; this.gl = renderer;
       this.anim = []; this.patrons = []; this.opts = opts || {};
       SEEDR = 4242;
       this.buildRoom(renderer);
@@ -487,158 +487,391 @@
       }
     }
     buildBottles(levels) {
-      // Back-bar bottles: varied silhouettes (round, square, hexagonal, flask, magnum, tall liqueur), each with
-      // a liquid core, its own glass tint and roughness (clear, tinted, frosted, stoneware), a closure (screw cap,
-      // cork, wax seal, pourer) and a label cut to its body. Grouped in families, with gaps and the odd tilt.
-      const P = {
-        //        profile [r, y]                                                                                   seg  body[y0,y1]
-        bordeaux: [[[0, 0], [0.036, 0], [0.037, 0.005], [0.037, 0.2], [0.033, 0.225], [0.015, 0.255], [0.013, 0.33], [0.015, 0.335], [0.015, 0.345], [0, 0.345]], 22, [0.03, 0.19]],
-        burgundy: [[[0, 0], [0.04, 0], [0.041, 0.006], [0.04, 0.13], [0.03, 0.2], [0.016, 0.245], [0.014, 0.31], [0.016, 0.318], [0, 0.318]], 22, [0.03, 0.12]],
-        spirit: [[[0, 0], [0.042, 0], [0.044, 0.006], [0.044, 0.17], [0.04, 0.19], [0.018, 0.215], [0.016, 0.26], [0.018, 0.27], [0, 0.27]], 22, [0.04, 0.16]],
-        square: [[[0, 0], [0.05, 0], [0.052, 0.006], [0.052, 0.17], [0.046, 0.185], [0.02, 0.2], [0.018, 0.24], [0.02, 0.246], [0, 0.246]], 4, [0.03, 0.16]],
-        hex: [[[0, 0], [0.042, 0], [0.044, 0.006], [0.044, 0.2], [0.03, 0.215], [0.016, 0.225], [0.015, 0.26], [0.017, 0.266], [0, 0.266]], 6, [0.04, 0.18]],
-        squat: [[[0, 0], [0.05, 0], [0.054, 0.01], [0.056, 0.07], [0.052, 0.12], [0.04, 0.145], [0.02, 0.16], [0.018, 0.2], [0.02, 0.21], [0, 0.21]], 24, [0.02, 0.11]],
-        flask: [[[0, 0], [0.034, 0], [0.036, 0.006], [0.036, 0.15], [0.03, 0.17], [0.015, 0.18], [0.014, 0.21], [0.016, 0.215], [0, 0.215]], 8, [0.03, 0.14]],
-        liqueur: [[[0, 0], [0.03, 0], [0.032, 0.005], [0.034, 0.12], [0.038, 0.17], [0.03, 0.2], [0.012, 0.23], [0.011, 0.31], [0.013, 0.318], [0, 0.318]], 22, [0.02, 0.11]],
-        magnum: [[[0, 0], [0.048, 0], [0.05, 0.007], [0.05, 0.25], [0.042, 0.285], [0.018, 0.33], [0.016, 0.41], [0.019, 0.418], [0, 0.418]], 24, [0.05, 0.22]],
-      };
-      const geos = {}, inner = {};
-      // split long profile edges (<= 1.5 cm) so a corner's averaged normal only shades a sliver, not a whole
-      // tall face (which read as pale triangles inside the bottles)
-      const fine = (pts) => {
+      // Back-bar bottles (reworked 2026-10-30): lathe silhouettes cut from real bottle shapes (Bordeaux, Burgundy, Alsace flute,
+      // magnum, round and square spirits, gin, rum, cognac flask, pastis litre, aperitif, liqueur, longneck beer), tinted glass in
+      // three passes (back faces, front faces, an additive reflection-only pass lit by a softbox PMREM so the glass carries the
+      // vertical highlights of a real back bar), an inner liquid mesh cut at its fill level with a meniscus, closures (foil
+      // capsules, wax, screw caps, bar stoppers, pourers, crown caps) and fictional labels from one canvas atlas.
+      // Everything is merged per material (~40 draw calls for ~150 bottles). Uses its own seed and puts the shared one back
+      // where the old bottles left it, so the rest of the pub's random decor is unchanged.
+      const seed0 = SEEDR; SEEDR = 90917;
+      const TAU = Math.PI * 2;
+      const qb = (a, c, b, n) => { const o = []; for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t; o.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]); } return o; };
+      const fine = (pts, step) => {
         const o = [pts[0]];
         for (let i = 1; i < pts.length; i++) {
-          const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.015));
+          const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (step || 0.012)));
           for (let j = 1; j <= n; j++) o.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
         }
         return o;
       };
-      for (const k in P) {
-        const seg = P[k][1], pts = fine(P[k][0]);
-        let g = lathe(pts, seg, Math.PI / seg); if (k === 'flask') g.scale(1, 1, 0.55);
-        if (seg <= 8) { g = g.toNonIndexed(); g.computeVertexNormals(); } // flat faces: no smeared corner highlights
-        geos[k] = g;
-        // liquid: the profile shrunk by the glass thickness, cut at the shoulder
-        const sh = P[k][2][1] + 0.01;
-        const ip = pts.filter((p) => p[1] <= sh).map((p) => [Math.max(0, p[0] - 0.004), Math.max(0.006, p[1])]);
-        ip.push([0, sh]);
-        let ig = lathe(fine(ip), seg, Math.PI / seg); if (k === 'flask') ig.scale(1, 1, 0.55);
-        if (seg <= 8) { ig = ig.toNonIndexed(); ig.computeVertexNormals(); }
-        inner[k] = { geo: ig, top: sh };
-      }
-      // families: glass tint, roughness, liquid colour, closures, label palette, which shapes
-      const FAM = [
-        { n: 'WHISKY', glass: 0xe8efe9, rough: 0.05, liquid: 0xb5641c, shapes: ['square', 'spirit', 'hex', 'squat'], cap: 'cork', lab: ['#1d1d1d', '#d9b25a'] },
-        { n: 'COGNAC', glass: 0xd8e2dc, rough: 0.04, liquid: 0x8a3a10, shapes: ['squat', 'flask', 'spirit'], cap: 'wax', lab: ['#efe4c8', '#5a3010'] },
-        { n: 'GIN', glass: 0x9ec7d6, rough: 0.05, liquid: 0xe9f2f0, shapes: ['hex', 'square', 'spirit'], cap: 'cap', lab: ['#F4EFE6', '#1a3a7a'] },
-        { n: 'RHUM', glass: 0x4a2a12, rough: 0.12, liquid: 0x3a1806, shapes: ['spirit', 'squat', 'magnum'], cap: 'cork', lab: ['#b8202a', '#F4EFE6'] },
-        { n: 'PASTIS', glass: 0xe0e8e0, rough: 0.05, liquid: 0xd6a830, shapes: ['spirit', 'magnum'], cap: 'cap', lab: ['#1a3a7a', '#E8B64C'] },
-        { n: 'VIN', glass: 0x1f3a22, rough: 0.08, liquid: 0x2a0508, shapes: ['bordeaux', 'burgundy', 'magnum'], cap: 'foil', lab: ['#efe4c8', '#5a1520'] },
-        { n: 'VODKA', glass: 0xf0f4f4, rough: 0.55, liquid: 0xf4f6f6, shapes: ['spirit', 'hex'], cap: 'cap', lab: ['#d9d9d9', '#0A0E1A'] },
-        { n: 'CHARTREUSE', glass: 0x5a6a32, rough: 0.1, liquid: 0x6a7a20, shapes: ['liqueur', 'burgundy'], cap: 'wax', lab: ['#efe4c8', '#204a2a'] },
-        { n: 'ARMAGNAC', glass: 0xd8e2dc, rough: 0.04, liquid: 0x7a3010, shapes: ['flask', 'liqueur'], cap: 'cork', lab: ['#0A0E1A', '#E8B64C'] },
-        { n: 'AMARO', glass: 0x2a1408, rough: 0.35, liquid: 0x1a0a04, shapes: ['liqueur', 'square'], cap: 'cap', lab: ['#E5484D', '#F4EFE6'] },
-      ];
-      const env = 2.0;
-      for (const f of FAM) {
-        f.mat = new THREE.MeshPhysicalMaterial({ color: f.glass, roughness: f.rough, metalness: 0, clearcoat: f.rough < 0.3 ? 1 : 0.3, clearcoatRoughness: 0.05,
-          transparent: true, opacity: f.rough > 0.3 ? 0.8 : 0.3, envMapIntensity: env, depthWrite: false, side: THREE.FrontSide });
-        f.liq = new THREE.MeshStandardMaterial({ color: f.liquid, roughness: 0.25, metalness: 0, transparent: true, opacity: 0.75, envMapIntensity: 0.6 });
-        // two label variants per family
-        f.labs = [0, 1].map((v) => {
-          const c = canvas(256, 128), x = c.getContext('2d');
-          const [bg, fg] = v ? [f.lab[1], f.lab[0]] : f.lab;
-          x.fillStyle = bg; x.fillRect(0, 0, 256, 128);
-          for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${rnd() * 0.05})`; x.fillRect(rnd() * 256, rnd() * 128, 2, 2); } // paper grain
-          x.strokeStyle = fg; x.lineWidth = 2; x.strokeRect(12, 10, 232, 108); x.lineWidth = 1; x.strokeRect(17, 15, 222, 98);
-          x.fillStyle = fg; x.fillRect(12, 40 + v * 10, 232, 30 - v * 10); // a bold colour band, readable as a brand at 3 m
-          x.beginPath(); x.arc(128, 98, 10, 0, 7); x.fill();
-          return new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1 });
-        });
-      }
-      const closures = {
-        cork: new THREE.MeshStandardMaterial({ color: 0x9a6a3a, roughness: 0.9 }),
-        wax: new THREE.MeshPhysicalMaterial({ color: 0x8a1a1e, roughness: 0.35, clearcoat: 0.6 }),
-        cap: new THREE.MeshStandardMaterial({ color: 0x1c1c22, metalness: 0.8, roughness: 0.35 }),
-        foil: new THREE.MeshStandardMaterial({ color: 0x5a1520, metalness: 0.9, roughness: 0.3 }),
-        pour: new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 1, roughness: 0.25 }),
+      // ---- silhouettes: r body radius, h top of the straight body, nr neck radius, sh where the shoulder meets the neck,
+      // c shoulder control (0..1 toward the neck / toward sh: high = round, square-ish shoulder), top, lip ring, body bulge
+      const K = {
+        bordeaux: { r: 0.037, h: 0.195, nr: 0.0148, sh: 0.238, c: [0.04, 0.92], top: 0.3, lip: 0.0022, base: 0.028, label: [0.035, 0.15] },
+        burgundy: { r: 0.040, h: 0.112, nr: 0.0152, sh: 0.228, c: [0.02, 0.5], top: 0.3, lip: 0.0022, base: 0.03, label: [0.03, 0.105] },
+        flute: { r: 0.0335, h: 0.125, nr: 0.0135, sh: 0.262, c: [0.06, 0.42], top: 0.338, lip: 0.002, base: 0.012, label: [0.03, 0.12] },
+        magnum: { r: 0.05, h: 0.255, nr: 0.0175, sh: 0.31, c: [0.04, 0.9], top: 0.405, lip: 0.0025, base: 0.035, label: [0.06, 0.2] },
+        spirit: { r: 0.041, h: 0.186, nr: 0.0162, sh: 0.218, c: [0.05, 0.85], top: 0.272, lip: 0.0025, base: 0.008, label: [0.035, 0.17] },
+        square: { r: 0.045, h: 0.172, nr: 0.0175, sh: 0.192, c: [0.02, 0.92], top: 0.245, lip: 0.003, base: 0.01, label: [0.03, 0.16], sq: 5 },
+        gin: { r: 0.042, h: 0.198, nr: 0.019, sh: 0.222, c: [0.04, 0.88], top: 0.262, lip: 0.003, base: 0.01, label: [0.05, 0.18], sq: 2.6 },
+        rum: { r: 0.047, h: 0.13, nr: 0.017, sh: 0.172, c: [0.12, 0.62], top: 0.222, lip: 0.003, base: 0.01, label: [0.025, 0.12], bulge: 0.004 },
+        flask: { r: 0.046, h: 0.15, nr: 0.016, sh: 0.176, c: [0.03, 0.85], top: 0.215, lip: 0.003, base: 0.01, label: [0.03, 0.14], flat: 0.55 },
+        pastis: { r: 0.043, h: 0.228, nr: 0.0172, sh: 0.262, c: [0.08, 0.72], top: 0.322, lip: 0.0028, base: 0.01, label: [0.05, 0.2] },
+        aperitif: { r: 0.0385, h: 0.158, nr: 0.0168, sh: 0.204, c: [0.05, 0.6], top: 0.272, lip: 0.0026, base: 0.01, label: [0.035, 0.15] },
+        liqueur: { r: 0.033, h: 0.165, nr: 0.0122, sh: 0.215, c: [0.1, 0.45], top: 0.305, lip: 0.002, base: 0.008, label: [0.03, 0.15], bulge: 0.005 },
+        beer: { r: 0.0305, h: 0.118, nr: 0.0128, sh: 0.188, c: [0.0, 0.32], top: 0.232, lip: 0.0028, base: 0.006, label: [0.03, 0.105] },
       };
-      const capGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
-      const pourGeo = new THREE.CylinderGeometry(0.004, 0.006, 0.05, 8);
-      const buckets = new Map();
-      const addBottle = (kind, f, x, y, z, s, rotY) => {
-        const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; g.scale.setScalar(s); this.scene.add(g);
-        const fill = 0.35 + rnd() * 0.65;
-        const liq = new THREE.Mesh(inner[kind].geo, f.liq); liq.scale.y = fill; liq.renderOrder = 1; g.add(liq);
-        const b = new THREE.Mesh(geos[kind], f.mat); b.renderOrder = 2; g.add(b);
-        const pts = P[kind][0], top = pts[pts.length - 1][1], neckR = pts[pts.length - 3][0];
-        const pour = f.n !== 'VIN' && rnd() < 0.3;
-        const cm = pour ? closures.pour : closures[f.cap];
-        const capH = f.cap === 'foil' ? 0.06 : f.cap === 'wax' ? 0.03 : 0.022;
-        const cap = new THREE.Mesh(pour ? pourGeo : capGeo, cm);
-        if (pour) { cap.position.set(0, top + 0.02, 0); cap.rotation.z = 0.5; }
-        else { cap.scale.set(neckR * 1.15, capH, neckR * 1.15); cap.position.y = top - capH * 0.5 + 0.006; }
-        g.add(cap);
-        // body label (front-facing arc), sometimes a neck band
-        const [y0, y1] = P[kind][2], seg = P[kind][1];
-        let r = 0; for (const p of pts) if (p[1] >= y0 && p[1] <= y1) r = Math.max(r, p[0]);
-        const lh = (y1 - y0) * (0.45 + rnd() * 0.35);
-        let lab;
-        if (seg <= 8) { // flat label on the front face
-          const ap = r * Math.cos(Math.PI / seg) * (kind === 'flask' ? 0.55 : 1), fw = 2 * r * Math.sin(Math.PI / seg) * (kind === 'flask' ? 1.6 : 0.86);
-          lab = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(fw, r * 1.6), lh), f.labs[(rnd() * 2) | 0]); lab.position.z = ap + 0.0015;
-        } else {
-          const arc = Math.PI * (0.55 + rnd() * 0.3);
-          lab = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.012, r * 1.012, lh, 16, 1, true, -arc / 2, arc), f.labs[(rnd() * 2) | 0]);
+      for (const k in K) {
+        const d = K[k], r = d.r, lipH = 0.007;
+        const body = [[0, 0], [r - 0.006, 0], ...qb([r - 0.006, 0], [r, 0], [r, 0.008], 4)];
+        if (d.bulge) body.push([r + d.bulge * 0.6, d.h * 0.35], [r + d.bulge, d.h * 0.7]);
+        body.push([r + (d.bulge || 0) * 0.8, d.h]);
+        const rb = r + (d.bulge || 0) * 0.8;
+        const ctrl = [rb + (d.nr - rb) * d.c[0], d.h + (d.sh - d.h) * d.c[1]];
+        const sh = qb([rb, d.h], ctrl, [d.nr, d.sh], 14);
+        const neck = [[d.nr * 0.98, d.top - lipH - 0.004], [d.nr + d.lip, d.top - lipH], [d.nr + d.lip, d.top - 0.0015], [d.nr + d.lip * 0.4, d.top], [d.nr - 0.0035, d.top], [0, d.top]];
+        d.pts = fine(body).concat(fine([[rb, d.h], ...sh]).slice(1), fine([[d.nr, d.sh], ...neck]).slice(1));
+        // radius of the outside wall at a height (profile is monotonic in y up to the lip)
+        const prof = d.pts;
+        d.rAt = (y) => { for (let i = 1; i < prof.length; i++) { const a = prof[i - 1], b = prof[i]; if (b[1] > a[1] && y >= a[1] && y <= b[1]) return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]); } return d.nr; };
+        d.seg = d.sq ? 36 : 28;
+      }
+      // rounded-square bodies: push the round lathe out toward a superellipse below the shoulder
+      const squarify = (g, d, inset) => {
+        if (!d.sq && !d.flat) return g;
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+          if (d.sq) {
+            const w = y < d.h ? 1 : y < d.h + 0.018 ? 1 - (y - d.h) / 0.018 : 0, th = Math.atan2(x, z), n = d.sq;
+            const kk = Math.pow(Math.pow(Math.abs(Math.cos(th)), n) + Math.pow(Math.abs(Math.sin(th)), n), -1 / n);
+            x *= 1 + (kk - 1) * w; z *= 1 + (kk - 1) * w;
+          }
+          if (d.flat) { const w = y < d.sh ? 1 : y < d.sh + 0.01 ? 1 - (y - d.sh) / 0.01 : 0; z *= 1 - (1 - d.flat) * w; }
+          p.setXYZ(i, x, y, z);
         }
-        lab.position.y = y0 + (y1 - y0 - lh) * (0.25 + rnd() * 0.4) + lh / 2; g.add(lab);
-        if (rnd() < 0.35 && seg > 6) {
-          const nr = pts.find((p) => p[1] > P[kind][2][1] + 0.04);
-          if (nr) { const nb = new THREE.Mesh(new THREE.CylinderGeometry(nr[0] * 1.05, nr[0] * 1.08, 0.022, 14, 1, true), f.labs[0]); nb.position.y = nr[1]; g.add(nb); }
-        }
-        g.updateMatrixWorld(true);
-        for (const m of g.children) {
-          let geo = m.geometry.clone().applyMatrix4(m.matrixWorld); if (geo.index) geo = geo.toNonIndexed();
-          if (!buckets.has(m.material)) buckets.set(m.material, { list: [], order: m.renderOrder });
-          buckets.get(m.material).list.push(geo);
-        }
-        this.scene.remove(g);
+        g.computeVertexNormals();
         return g;
       };
+      for (const k in K) K[k].geo = squarify(lathe(K[k].pts, K[k].seg), K[k]);
+      // liquid inside, cut at height L with a meniscus climbing the wall
+      const liquidGeo = (d, L) => {
+        const wall = 0.0026, y0 = d.base, pts = [[0, y0]];
+        for (let y = y0; y < L - 0.002; y += 0.006) pts.push([Math.max(0.002, d.rAt(Math.max(y, 0.008)) - wall), y]);
+        const rl = Math.max(0.002, d.rAt(L) - wall);
+        pts.push([rl, L - 0.001], [rl - 0.0006, L + 0.0018], [rl * 0.82, L + 0.0002], [0, L]);
+        return squarify(lathe(pts, d.seg), d);
+      };
+      // ---- environment for the glass: a dim warm room with softboxes, so reflections read as long vertical highlights
+      if (!this.bottleEnv && this.gl) {
+        const es = new THREE.Scene();
+        es.add(new THREE.Mesh(new THREE.BoxGeometry(10, 6, 10), new THREE.MeshBasicMaterial({ color: 0x24140a, side: THREE.BackSide })));
+        const panel = (x, y, z, w, h, c, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, y * 0.3, 0); es.add(m); };
+        panel(-2.6, 0.6, 3.6, 0.45, 3.4, 0xffe6c4, 5); // tall strips in front-left / front-right: the classic glass streaks
+        panel(2.9, 0.4, 3.2, 0.3, 3.2, 0xffd8a8, 3.5);
+        panel(0, 2.9, 0.5, 3.5, 1.2, 0xffd49a, 2.2); // ceiling lamps
+        panel(0.6, 0.2, 4.9, 2.2, 1.3, 0xa8c0ff, 1.1); // the street window
+        panel(0, -0.2, -4.9, 4, 0.12, 0xffb070, 4); // LED strip behind
+        panel(-4.9, 0.5, 0, 1.6, 1.0, 0xff9a60, 1.2);
+        const pm = new THREE.PMREMGenerator(this.gl);
+        this.bottleEnv = pm.fromScene(es, 0.015).texture; pm.dispose();
+        es.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      }
+      const envM = this.bottleEnv || null;
+      // ---- materials
+      const GL = {
+        clear: [0xf2f7f3, 0.16, 0.02], flint: [0xdfe8c8, 0.2, 0.02], green: [0x1f421f, 0.7, 0.03], dark: [0x14281a, 0.84, 0.03],
+        amber: [0x6a3410, 0.74, 0.03], brown: [0x3a1c08, 0.86, 0.04], cobalt: [0x2c56b8, 0.52, 0.02], aqua: [0xbfe6de, 0.24, 0.02],
+        frost: [0xe8eef0, 0.62, 0.42], smoke: [0x585450, 0.5, 0.03],
+      };
+      const glass = {};
+      for (const g in GL) {
+        const [c, op, ro] = GL[g];
+        glass[g] = {
+          back: new THREE.MeshStandardMaterial({ color: c, roughness: ro + 0.1, metalness: 0, transparent: true, opacity: op * 0.55, depthWrite: false, side: THREE.BackSide, envMap: envM, envMapIntensity: 0.4 }),
+          front: new THREE.MeshPhysicalMaterial({ color: c, roughness: ro, metalness: 0, transparent: true, opacity: op, depthWrite: false, envMap: envM, envMapIntensity: 0.5, clearcoat: ro > 0.2 ? 0.2 : 0 }),
+        };
+      }
+      const shine = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, reflectivity: 0.7,
+        envMap: envM, envMapIntensity: 2.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      const shineFrost = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.4, metalness: 0, reflectivity: 0.5, envMap: envM, envMapIntensity: 1.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+      const liqMats = new Map();
+      const liqMat = (c, op) => {
+        const key = c + ':' + op;
+        if (!liqMats.has(key)) {
+          const col = new THREE.Color(c);
+          liqMats.set(key, new THREE.MeshPhysicalMaterial({ color: col, emissive: col.clone().multiplyScalar(0.05), roughness: 0.08, metalness: 0, transparent: true, opacity: op,
+            depthWrite: false, envMap: envM, envMapIntensity: 0.5, clearcoat: 0.5 }));
+        }
+        return liqMats.get(key);
+      };
+      const metal = (c, ro, k) => new THREE.MeshPhysicalMaterial({ color: c, metalness: 1, roughness: ro, envMap: envM, envMapIntensity: k || 1.2, clearcoat: 0.3 });
+      const CL = {
+        foilRed: metal(0x7a1420, 0.28), foilBlack: metal(0x1a1a1e, 0.3), foilGold: metal(0xc79a3e, 0.25), foilGreen: metal(0x1e4a2c, 0.3), foilCream: metal(0xd8cfb8, 0.3),
+        capBlack: new THREE.MeshPhysicalMaterial({ color: 0x141416, roughness: 0.32, clearcoat: 0.6, envMap: envM, envMapIntensity: 0.8 }),
+        capGold: metal(0xd2a54a, 0.22), capSilver: metal(0xd6d9de, 0.2), capRed: metal(0xa01a22, 0.3),
+        wax: new THREE.MeshPhysicalMaterial({ color: 0x8a121a, roughness: 0.3, clearcoat: 0.7, envMap: envM, envMapIntensity: 0.7 }),
+        waxBlack: new THREE.MeshPhysicalMaterial({ color: 0x18110e, roughness: 0.28, clearcoat: 0.7, envMap: envM, envMapIntensity: 0.7 }),
+        wood: new THREE.MeshStandardMaterial({ color: 0x3a1f10, roughness: 0.45, envMap: envM, envMapIntensity: 0.5 }),
+        cork: new THREE.MeshStandardMaterial({ color: 0xb08250, roughness: 0.92, envMap: envM, envMapIntensity: 0.2 }),
+        chrome: metal(0xe8eaee, 0.12, 1.6), rubber: new THREE.MeshStandardMaterial({ color: 0x101012, roughness: 0.6 }),
+        crown: metal(0xb88a30, 0.3),
+      };
+      // ---- labels: one atlas of fictional brands, 8 x 4 cells of 256 x 320 (aspect 0.8), shaped ones cut by alpha
+      const CW = 256, CH = 320, AC = 8, AR = 4, atlas = canvas(CW * AC, CH * AR), ax = atlas.getContext('2d');
+      let cellN = 0;
+      const SERIF = 'Georgia, "Times New Roman", serif', SANS = '"Helvetica Neue", Arial, sans-serif', DISP = '"Bebas Neue", Impact, "Arial Narrow", sans-serif';
+      const fitText = (t, maxW, size, font, weight) => { let s = size; do { ax.font = `${weight || ''} ${s}px ${font}`; s -= 1; } while (ax.measureText(t).width > maxW && s > 6); };
+      const text = (t, x, y, maxW, size, font, col, weight, ls) => { fitText(t, maxW, size, font, weight); ax.fillStyle = col; ax.textAlign = 'center'; ax.textBaseline = 'middle'; if (ls != null && 'letterSpacing' in ax) ax.letterSpacing = ls + 'px'; ax.fillText(t, x, y); if ('letterSpacing' in ax) ax.letterSpacing = '0px'; };
+      const lines = (x0, x1, y, n, col, gap) => { ax.fillStyle = col; for (let i = 0; i < n; i++) { const w = (x1 - x0) * (0.55 + rnd() * 0.45); ax.fillRect((x0 + x1) / 2 - w / 2, y + i * (gap || 7), w, 2); } };
+      const grain = (x, y, w, h, k) => { for (let i = 0; i < 500; i++) { ax.fillStyle = `rgba(${rnd() < 0.5 ? '60,40,20' : '255,255,255'},${rnd() * (k || 0.06)})`; ax.fillRect(x + rnd() * w, y + rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2); } };
+      const shapePath = (shape, x, y, w, h) => {
+        ax.beginPath();
+        if (shape === 'oval') ax.ellipse(x + w / 2, y + h / 2, w / 2 - 2, h / 2 - 2, 0, 0, TAU);
+        else if (shape === 'arch') { ax.moveTo(x + 2, y + h - 2); ax.lineTo(x + 2, y + w / 2); ax.arc(x + w / 2, y + w / 2, w / 2 - 2, Math.PI, 0); ax.lineTo(x + w - 2, y + h - 2); ax.closePath(); }
+        else if (shape === 'shield') { ax.moveTo(x + 4, y + 6); ax.lineTo(x + w - 4, y + 6); ax.lineTo(x + w - 4, y + h * 0.62); ax.quadraticCurveTo(x + w - 6, y + h * 0.9, x + w / 2, y + h - 4); ax.quadraticCurveTo(x + 6, y + h * 0.9, x + 4, y + h * 0.62); ax.closePath(); }
+        else if (shape === 'band') ax.rect(x, y + h * 0.18, w, h * 0.64);
+        else ax.rect(x, y, w, h);
+      };
+      // one label design into the next cell; returns its uv rectangle [u0, v0, u1, v1] and the visible band (for 'band' shapes)
+      const label = (L) => {
+        const cx = (cellN % AC) * CW, cy = ((cellN / AC) | 0) * CH; cellN++;
+        const w = CW, h = CH, m = w / 2 + cx;
+        ax.save(); shapePath(L.shape, cx, cy, w, h); ax.clip();
+        const gr = ax.createLinearGradient(cx, cy, cx + w, cy + h); gr.addColorStop(0, L.paper); gr.addColorStop(1, shadeHex(L.paper, 0.86));
+        ax.fillStyle = gr; ax.fillRect(cx, cy, w, h); grain(cx, cy, w, h, L.dark ? 0.08 : 0.06);
+        const ink = L.ink, acc = L.acc;
+        ax.strokeStyle = acc; ax.lineWidth = 3; shapePath(L.shape, cx + 9, cy + 9, w - 18, h - 18); ax.stroke();
+        ax.lineWidth = 1; shapePath(L.shape, cx + 15, cy + 15, w - 30, h - 30); ax.stroke();
+        const top = L.shape === 'arch' ? cy + 70 : L.shape === 'band' ? cy + 78 : cy + 46;
+        switch (L.deco) {
+          case 'house': { // engraved chateau
+            ax.strokeStyle = ink; ax.lineWidth = 1.5; const bx = m, by = top + 46;
+            ax.strokeRect(bx - 42, by - 18, 84, 30); ax.strokeRect(bx - 12, by - 34, 24, 46);
+            ax.beginPath(); ax.moveTo(bx - 16, by - 34); ax.lineTo(bx, by - 52); ax.lineTo(bx + 16, by - 34); ax.moveTo(bx - 46, by - 18); ax.lineTo(bx - 30, by - 32); ax.lineTo(bx + 30, by - 32); ax.lineTo(bx + 46, by - 18); ax.stroke();
+            for (let i = -3; i <= 3; i++) if (i) ax.strokeRect(bx + i * 12 - 3, by - 10, 6, 9);
+            for (let i = 0; i < 18; i++) { ax.beginPath(); ax.moveTo(cx + 30 + i * 11, by + 16); ax.lineTo(cx + 34 + i * 11, by + 12); ax.stroke(); }
+            break; }
+          case 'sun': { ax.fillStyle = acc; ax.beginPath(); ax.arc(m, top + 34, 26, 0, TAU); ax.fill(); ax.strokeStyle = acc; ax.lineWidth = 2;
+            for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; ax.beginPath(); ax.moveTo(m + Math.cos(a) * 32, top + 34 + Math.sin(a) * 32); ax.lineTo(m + Math.cos(a) * 44, top + 34 + Math.sin(a) * 44); ax.stroke(); } break; }
+          case 'leaf': { ax.strokeStyle = acc; ax.lineWidth = 2; ax.beginPath(); ax.arc(m, top + 36, 34, 0, TAU); ax.stroke(); ax.fillStyle = acc;
+            for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.42; ax.save(); ax.translate(m + Math.cos(a) * 16, top + 40 + Math.sin(a) * 16); ax.rotate(a + Math.PI / 2); ax.beginPath(); ax.ellipse(0, 0, 5, 13, 0, 0, TAU); ax.fill(); ax.restore(); }
+            ax.beginPath(); ax.arc(m, top + 52, 6, 0, TAU); ax.fill(); break; }
+          case 'crest': { ax.fillStyle = acc; ax.beginPath(); ax.moveTo(m - 24, top + 6); ax.lineTo(m + 24, top + 6); ax.lineTo(m + 24, top + 38); ax.quadraticCurveTo(m, top + 66, m - 24, top + 38); ax.closePath(); ax.fill();
+            ax.fillStyle = L.paper; ax.font = `bold 26px ${SERIF}`; ax.textAlign = 'center'; ax.textBaseline = 'middle'; ax.fillText(L.mono || L.name[0], m, top + 30); break; }
+          case 'stripes': { ax.fillStyle = acc; ax.fillRect(cx + 15, top + 6, w - 30, 10); ax.fillRect(cx + 15, top + 22, w - 30, 4); break; }
+          case 'medal': { ax.fillStyle = acc; ax.beginPath(); ax.arc(m, top + 34, 30, 0, TAU); ax.fill(); ax.strokeStyle = L.paper; ax.lineWidth = 1.5; ax.beginPath(); ax.arc(m, top + 34, 24, 0, TAU); ax.stroke();
+            text(L.mono || '★', m, top + 35, 40, 22, SERIF, L.paper, 'bold'); break; }
+          default: break;
+        }
+        let y = top + (L.deco ? 92 : 30);
+        if (L.pre) { text(L.pre, m, y, w - 50, 13, SANS, ink, '600', 3); y += 24; }
+        for (const n of L.name) { text(n, m, y + 12, w - 40, L.size || 40, L.font || SERIF, L.nameCol || ink, L.weight || 'bold', L.ls); y += (L.size || 40) * 0.95; }
+        if (L.sub) { y += 4; text(L.sub, m, y + 6, w - 60, 15, L.subFont || SERIF, acc, 'italic', 1); y += 24; }
+        if (L.big) { text(L.big, m, y + 22, w - 80, 46, DISP, acc, '', 2); y += 50; }
+        lines(cx + 50, cx + w - 50, Math.min(y + 8, cy + h - 66), 2, shadeHex(ink, L.dark ? 0.7 : 1.6) , 8);
+        text(L.foot || '70 cl · 40 % vol', m, cy + h - 36, w - 70, 13, SANS, ink, '500', 1);
+        ax.restore();
+        const pad = 0.5;
+        return [(cx + pad) / atlas.width, 1 - (cy + h - pad) / atlas.height, (cx + w - pad) / atlas.width, 1 - (cy + pad) / atlas.height];
+      };
+      const P = (paper, ink, acc, o) => Object.assign({ paper, ink, acc, shape: 'rect' }, o);
+      // ---- families (all names fictional)
+      const FAM = {
+        redWine: { kinds: ['bordeaux', 'bordeaux', 'burgundy'], glass: ['dark', 'green', 'dark'], liq: [0x3a0610, 0.95], close: ['foilRed', 'foilBlack', 'foilGold', 'wax'], sealed: 0.85,
+          labs: [P('#efe6cf', '#2a1a10', '#7a1420', { deco: 'house', name: ['Château', 'Lagravère'], sub: 'Grand Vin de Bordeaux', foot: '2019 · 75 cl · 13,5 %' }),
+            P('#f4efe2', '#1d1d1d', '#9a7a3a', { deco: 'crest', mono: 'M', name: ['Château', 'Mauvezin'], sub: 'Saint-Émilion', foot: '2018 · 75 cl · 14 %' }),
+            P('#1b1814', '#e8d9b0', '#c79a3e', { dark: 1, shape: 'band', name: ['Clos des', 'Sept Ormes'], sub: 'Côtes du Rhône', foot: '2020 · 75 cl', size: 34 }),
+            P('#e9e1cf', '#3a1a20', '#5a1520', { deco: 'stripes', name: ['Domaine', 'Barthas'], sub: 'Minervois', foot: '2021 · 75 cl · 13 %' })] },
+        whiteWine: { kinds: ['flute', 'burgundy', 'bordeaux'], glass: ['flint', 'green', 'flint'], liq: [0xd9c46a, 0.7], close: ['foilGold', 'foilGreen', 'foilCream'], sealed: 0.8,
+          labs: [P('#f6f2e6', '#2b3a2a', '#3a6a3a', { shape: 'arch', deco: 'leaf', name: ['Frénel'], pre: 'DOMAINE', sub: 'Riesling · Alsace', foot: '2022 · 75 cl' }),
+            P('#fbf8ef', '#1d2a3a', '#c79a3e', { deco: 'crest', mono: 'H', name: ['Haut-Vallon'], sub: 'Chablis', foot: '2021 · 75 cl · 12,5 %' })] },
+        whisky: { kinds: ['square', 'spirit', 'square'], glass: ['clear', 'clear', 'smoke'], liq: [0x8a400e, 0.86], close: ['wood', 'capBlack', 'capGold'], sealed: 0.35, pour: 0.5,
+          labs: [P('#151412', '#e6d4a4', '#c79a3e', { dark: 1, pre: 'SINGLE MALT', name: ['Glen Arrach'], big: '12', sub: 'Years · Speyside', foot: '70 cl · 43 % vol' }),
+            P('#efe3c4', '#2a1a10', '#8a2a14', { deco: 'medal', mono: 'K', name: ['Old Kestrel'], sub: 'Blended Scotch', foot: '70 cl · 40 % vol' }),
+            P('#e8e4da', '#1b2a20', '#2a5a3a', { shape: 'shield', pre: 'HIGHLAND', name: ['Ben Corran'], big: '15', foot: '70 cl · 46 %' })] },
+        cognac: { kinds: ['flask', 'rum'], glass: ['clear'], liq: [0x7a3410, 0.9], close: ['wood', 'waxBlack', 'capGold'], sealed: 0.5, pour: 0.25,
+          labs: [P('#141210', '#d8bf80', '#c79a3e', { dark: 1, shape: 'oval', deco: 'crest', mono: 'D', name: ['Dauzat'], pre: 'MAISON', big: 'XO', foot: 'Cognac · 70 cl' }),
+            P('#efe6d0', '#3a1a0c', '#9a6a2a', { shape: 'arch', name: ['Vieux', 'Ferrand'], big: 'VSOP', foot: 'Armagnac · 70 cl' })] },
+        gin: { kinds: ['gin', 'gin', 'spirit'], glass: ['cobalt', 'aqua', 'clear'], liq: [0xe4f0ec, 0.07], close: ['capSilver', 'capBlack', 'wood'], sealed: 0.4, pour: 0.5,
+          labs: [P('#f2efe6', '#1a2e5a', '#2a5a8a', { deco: 'leaf', name: ['Hartmoor'], sub: 'London Dry Gin', foot: '70 cl · 41,6 %' }),
+            P('#1e3a3a', '#e8efe6', '#c9b27a', { dark: 1, shape: 'oval', pre: 'BOTANICAL', name: ['Saint-Ondrel'], sub: 'Gin de Bretagne', foot: '50 cl · 43 %', size: 32 }),
+            P('#e6efe8', '#203a2a', '#7a2a4a', { shape: 'arch', deco: 'medal', mono: 'B', name: ['Bramble', '& Co'], foot: '70 cl · 40 %', size: 34 })] },
+        vodka: { kinds: ['spirit'], glass: ['frost', 'clear'], liq: [0xeef4f4, 0.06], close: ['capSilver', 'capBlack', 'capRed'], sealed: 0.4, pour: 0.5,
+          labs: [P('#f6f6f4', '#14161c', '#a01a22', { deco: 'stripes', name: ['VOLNAYA'], font: SANS, size: 34, ls: 4, sub: 'Vodka · Pure Grain', foot: '70 cl · 40 % vol' }),
+            P('#10141c', '#e6e8ee', '#8fa6c8', { dark: 1, shape: 'band', name: ['SEVERNY', 'LYOD'], font: SANS, size: 32, ls: 3, foot: '70 cl · 40 %' })] },
+        rum: { kinds: ['rum', 'spirit', 'rum'], glass: ['amber', 'clear', 'brown'], liq: [0x5a2608, 0.92], close: ['wood', 'capBlack', 'capGold'], sealed: 0.4, pour: 0.45,
+          labs: [P('#b81f28', '#f4efe6', '#e8b64c', { deco: 'sun', name: ['Capitán', 'Moreno'], sub: 'Ron Añejo', foot: '70 cl · 40 %', nameCol: '#f8eedc' }),
+            P('#efe2c0', '#3a1a08', '#2a5a3a', { shape: 'oval', deco: 'leaf', name: ['Isla', 'Cabrita'], sub: 'Rhum Ambré', foot: '70 cl · 45 %' }),
+            P('#1c1410', '#e8b64c', '#b81f28', { dark: 1, shape: 'shield', name: ['Morne', 'Rouge'], big: 'VIEUX', foot: 'Rhum agricole · 50 cl', size: 34 })] },
+        pastis: { kinds: ['pastis'], glass: ['clear'], liq: [0xb88418, 0.8], close: ['capGold', 'capSilver'], sealed: 0.25, pour: 0.6,
+          labs: [P('#1a3a7a', '#f4efe6', '#e8b64c', { deco: 'sun', name: ['Mistral'], pre: 'PASTIS', sub: 'de Marseille', foot: '1 L · 45 % vol', nameCol: '#f6d36a' }),
+            P('#f6e7a0', '#1a2a5a', '#c0302a', { shape: 'arch', deco: 'stripes', name: ['Calanque'], pre: 'ANIS', sub: 'Apéritif anisé', foot: '1 L · 45 %' })] },
+        aperitif: { kinds: ['aperitif'], glass: ['clear', 'clear', 'smoke'], liq: [0x6a0810, 0.9], close: ['capBlack', 'capGold', 'capRed'], sealed: 0.35, pour: 0.4,
+          labs: [P('#f2ead8', '#7a1018', '#7a1018', { shape: 'oval', deco: 'medal', mono: 'V', name: ['Vespera'], pre: 'BITTER', sub: 'Aperitivo', foot: '70 cl · 25 %' }),
+            P('#5a1018', '#f2e6cc', '#d2a54a', { dark: 1, name: ['Quinquina', 'Brune'], sub: 'Vin aromatisé', foot: '75 cl · 17 %', size: 34 }),
+            P('#efe8d6', '#2a2a2a', '#b81f28', { deco: 'crest', mono: 'F', name: ['Rosso', 'Fiorai'], sub: 'Vermouth', foot: '75 cl · 16 %' })] },
+        liqueur: { kinds: ['liqueur', 'liqueur', 'aperitif'], glass: ['green', 'clear', 'amber'], liq: [0x6a8a18, 0.85], liq2: [0xd8a020, 0.8], close: ['wax', 'waxBlack', 'capGold'], sealed: 0.5, pour: 0.2,
+          labs: [P('#efe4c4', '#204a2a', '#9a7a3a', { shape: 'arch', deco: 'crest', mono: '✠', name: ['Liqueur', 'des Moines'], foot: '70 cl · 55 %', size: 32 }),
+            P('#e8e6d6', '#4a3a10', '#7a8a20', { shape: 'oval', deco: 'leaf', name: ['Herbe de', 'St-Aubrac'], foot: '50 cl · 40 %', size: 30 })] },
+        beer: { kinds: ['beer'], glass: ['amber', 'brown', 'green'], liq: [0x7a4008, 0.9], close: ['crown', 'capRed', 'capGold'], sealed: 1,
+          labs: [P('#efe2bc', '#1a2a4a', '#b81f28', { shape: 'shield', deco: 'stripes', name: ['La Mêlée'], sub: 'Bière Blonde', foot: '33 cl · 5,5 %', size: 34 }),
+            P('#1a2a4a', '#f4efe6', '#e8b64c', { dark: 1, shape: 'oval', pre: 'BRASSERIE', name: ['du Pack'], sub: 'Ambrée', foot: '33 cl · 6 %' }),
+            P('#e6c27a', '#3a1a08', '#2a4a2a', { deco: 'medal', mono: '3', name: ['Troisième', 'Ligne'], sub: 'Triple', foot: '33 cl · 8 %', size: 30 })] },
+        magnum: { kinds: ['magnum'], glass: ['dark', 'green'], liq: [0x3a0610, 0.95], close: ['foilRed', 'foilGold', 'wax'], sealed: 1,
+          labs: [P('#efe6cf', '#2a1a10', '#7a1420', { deco: 'house', name: ['Château', 'Lagravère'], sub: 'Magnum · Grand Cru', foot: '2016 · 150 cl' })] },
+      };
+      for (const k in FAM) FAM[k].uv = FAM[k].labs.map(label);
+      const labT = tex(atlas); labT.anisotropy = 8;
+      const labMat = new THREE.MeshStandardMaterial({ map: labT, roughness: 0.62, alphaTest: 0.5, side: THREE.FrontSide, envMap: envM, envMapIntensity: 0.35, polygonOffset: true, polygonOffsetFactor: -1 });
+      const setUV = (g, r) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, r[0] + (r[2] - r[0]) * uv.getX(i), r[1] + (r[3] - r[1]) * uv.getY(i)); return g; };
+      // ---- assembly: each part is transformed into place and appended to its material's bucket
+      const buckets = new Map();
+      const M4 = new THREE.Matrix4(), tmp = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+      const put = (geo, mat, order, local, base, keep) => {
+        const g = keep ? geo.clone() : geo;
+        if (local) g.applyMatrix4(local);
+        g.applyMatrix4(base);
+        if (!buckets.has(mat)) buckets.set(mat, { list: [], order });
+        buckets.get(mat).list.push(g);
+      };
+      const at = (x, y, z, rx, ry, rz, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromEuler(eu.set(rx || 0, ry || 0, rz || 0)), new THREE.Vector3(sx || 1, sy || sx || 1, sz || sx || 1));
+      const tube = (r0, r1, h, seg) => new THREE.CylinderGeometry(r1, r0, h, seg || 20, 1, false);
+      const pick = (a) => a[(rnd() * a.length) | 0];
+      let count = 0;
+      const addBottle = (fk, kind, x, y, z, s, rotY, open, li) => {
+        const F = FAM[fk], d = K[kind];
+        const base = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q.setFromEuler(eu.set(0, rotY, 0)), new THREE.Vector3(s, s, s));
+        const gk = F.glass[(rnd() * F.glass.length) | 0], gm = glass[gk];
+        // liquid: sealed bottles are filled into the neck, open ones anywhere from a finger to most of the body
+        const full = d.sh + (d.top - d.sh) * 0.35;
+        const L = open ? d.base + 0.012 + (d.h - d.base) * (0.08 + rnd() * 0.85) : full - rnd() * 0.012;
+        const lc = F.liq2 && rnd() < 0.5 ? F.liq2 : F.liq;
+        put(liquidGeo(d, L), liqMat(lc[0], lc[1]), 2, null, base);
+        put(d.geo, gm.back, 1, null, base, true);
+        put(d.geo, gm.front, 3, null, base, true);
+        put(d.geo, gk === 'frost' ? shineFrost : shine, 4, null, base, true);
+        // closure
+        const top = d.top, nr = d.nr + d.lip;
+        let cl = pick(F.close);
+        const pour = open && F.pour && rnd() < F.pour;
+        if (cl === 'crown') {
+          put(tube(nr * 1.12, nr * 1.05, 0.007, 21), CL.crown, 0, at(0, top + 0.0025, 0), base);
+        } else if (pour) { // bar pourer: rubber bung, chrome collar and an angled spout
+          put(tube(nr * 0.95, nr * 1.0, 0.012, 16), CL.rubber, 0, at(0, top + 0.004, 0), base);
+          put(tube(nr * 0.82, nr * 0.78, 0.008, 16), CL.chrome, 0, at(0, top + 0.013, 0), base);
+          put(tube(0.0042, 0.0034, 0.06, 10), CL.chrome, 0, at(0, top + 0.035, 0.01, 0.5, 0, 0), base);
+        } else if (cl.startsWith('foil') || (cl.startsWith('wax') && d.base > 0.02)) {
+          if (open && cl.startsWith('foil')) { // cut capsule, the cork pushed back in proud of the lip
+            put(tube(nr * 1.04, nr * 1.04, 0.035, 22), CL[cl], 0, at(0, top - 0.024, 0), base);
+            put(tube(d.nr * 0.85, d.nr * 0.9, 0.022, 14), CL.cork, 0, at(0, top + 0.008, 0), base);
+          } else {
+            const ch = cl.startsWith('wax') ? 0.04 : 0.052;
+            put(tube(nr * 1.06, nr * (cl.startsWith('wax') ? 1.2 : 1.06), ch, 24), CL[cl], 0, at(0, top - ch / 2 + 0.0015, 0), base);
+          }
+        } else if (cl === 'wax' || cl === 'waxBlack') { // wax-dipped stopper with a drip line
+          put(tube(nr * 1.15, nr * 1.3, 0.03, 22), CL[cl], 0, at(0, top - 0.008, 0), base);
+          put(new THREE.SphereGeometry(nr * 1.32, 18, 8, 0, TAU, 0, Math.PI / 2), CL[cl], 0, at(0, top + 0.006, 0, 0, 0, 0, 1, 0.35, 1), base);
+        } else if (cl === 'wood') { // bar-top stopper: wooden head over a gold neck seal
+          const hr = nr * 1.55;
+          put(tube(hr, hr * 0.96, 0.016, 24), CL.wood, 0, at(0, top + 0.011, 0), base);
+          put(new THREE.SphereGeometry(hr * 0.96, 20, 6, 0, TAU, 0, Math.PI / 2), CL.wood, 0, at(0, top + 0.019, 0, 0, 0, 0, 1, 0.3, 1), base);
+          put(tube(nr * 1.03, nr * 1.03, 0.018, 20), CL.foilGold, 0, at(0, top - 0.012, 0), base);
+        } else { // ribbed screw cap
+          const g = tube(nr * 1.22, nr * 1.2, 0.026, 32), p = g.attributes.position;
+          for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getX(i), p.getZ(i)), r = Math.hypot(p.getX(i), p.getZ(i)); if (r > nr) { const k = 1 + 0.03 * (Math.round(a / TAU * 32) % 2); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } }
+          g.computeVertexNormals();
+          put(g, CL[cl], 0, at(0, top + 0.004, 0), base);
+        }
+        // front label: an arc on round bodies, a flat panel on square / flask fronts
+        const r0 = F.uv[li % F.uv.length], [ly0, ly1] = d.label;
+        const avail = ly1 - ly0;
+        if (d.sq || d.flat) {
+          const fw = d.flat ? d.r * 1.25 : d.r * 1.62, fh = Math.min(avail, fw / 0.8), fw2 = fh * 0.8;
+          const zf = d.flat ? d.r * d.flat + 0.0012 : d.r + 0.0012;
+          const pg = setUV(new THREE.PlaneGeometry(fw2, fh), r0);
+          put(pg, labMat, 0, at(0, ly0 + (avail - fh) * 0.45 + fh / 2, zf), base);
+        } else {
+          const rr = (y) => d.rAt(y) + 0.0009;
+          let arc = Math.PI * (0.62 + rnd() * 0.18), lh = arc * d.rAt(ly0 + avail / 2) / 0.8;
+          if (lh > avail) { lh = avail; arc = lh * 0.8 / d.rAt(ly0 + avail / 2); }
+          const yc = ly0 + (avail - lh) * (0.35 + rnd() * 0.3);
+          // a lathe band so the label follows bulges and tapers
+          const pts = []; for (let i = 0; i <= 6; i++) { const yy = yc + lh * i / 6; pts.push([rr(yy), yy]); }
+          const lg = new THREE.LatheGeometry(V2(pts), 24, -arc / 2, arc); // u runs left to right seen from the front
+          const uv = lg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, (lg.attributes.position.getY(i) - yc) / lh);
+          lg.computeVertexNormals();
+          put(setUV(lg, r0), labMat, 0, null, base);
+          if (kind !== 'beer' && rnd() < 0.45) { // neck collar label
+            const ny = d.sh + (d.top - d.sh) * 0.3, nh = 0.018, npts = [[d.rAt(ny) + 0.0008, ny], [d.rAt(ny + nh) + 0.0008, ny + nh]];
+            const ng = new THREE.LatheGeometry(V2(npts), 16, -1.1, 2.2);
+            ng.computeVertexNormals();
+            put(setUV(ng, [r0[0], r0[1] + (r0[3] - r0[1]) * 0.03, r0[2], r0[1] + (r0[3] - r0[1]) * 0.1]), labMat, 0, null, base);
+          }
+        }
+        count++;
+      };
+      // ---- stocking: wines and liqueurs up top, spirits in the middle, the pours of the day (beer, pastis, aperitifs,
+      // open spirits with pourers) on the back bar
+      const STOCK = {
+        top: [['redWine', 5], ['whiteWine', 3], ['magnum', 1], ['liqueur', 2], ['cognac', 1.5], ['whisky', 1]],
+        mid: [['whisky', 3], ['gin', 2.5], ['vodka', 1.5], ['rum', 2], ['cognac', 1.5], ['liqueur', 1.5], ['aperitif', 1], ['redWine', 1]],
+        bar: [['beer', 2.5], ['pastis', 2], ['aperitif', 2], ['whisky', 1.5], ['gin', 1.5], ['rum', 1], ['vodka', 1]],
+      };
+      const wpick = (list) => { let t = 0; for (const e of list) t += e[1]; let r = rnd() * t; for (const e of list) if ((r -= e[1]) <= 0) return e[0]; return list[0][0]; };
       for (const y of levels) {
+        const lvl = y < 1 ? 'bar' : y > 1.6 ? 'top' : 'mid', maxH = lvl === 'top' ? 0.43 : lvl === 'mid' ? 0.4 : 0.36;
         const z = y < 1 ? -3.06 : -3.27, x1 = 2.55;
         let x = -x1;
         while (x < x1) {
           if (y < 1 && Math.abs(x) < 0.55) { x += 0.55; continue; } // gap behind the central tap
-          if (rnd() < 0.08) { x += 0.08 + rnd() * 0.12; continue; } // gaps: a bottle is out on the bar
-          const f = FAM[(rnd() * FAM.length) | 0];
-          const run = 1 + ((rnd() * 3) | 0); // the same bottle two or three times in a row, as stocked
-          const kind = f.shapes[(rnd() * f.shapes.length) | 0], s = 0.88 + rnd() * 0.22;
+          if (rnd() < 0.07) { x += 0.06 + rnd() * 0.12; continue; } // a bottle is out on the bar
+          const fk = wpick(STOCK[lvl]), F = FAM[fk];
+          let kind = pick(F.kinds);
+          let s = 0.94 + rnd() * 0.1;
+          if (K[kind].top * s > maxH) s = maxH / K[kind].top;
+          if (K[kind].top * s > maxH + 0.001) continue;
+          const run = fk === 'beer' ? 3 + ((rnd() * 2) | 0) : 1 + ((rnd() * 2) | 0); // stocked in twos and threes
+          const li = (rnd() * 8) | 0;
           for (let k = 0; k < run && x < x1; k++) {
-            const w = (kind === 'squat' || kind === 'square' || kind === 'magnum' ? 0.11 : kind === 'flask' ? 0.08 : 0.09) * s;
-            if (y < 1 && x + w > -1.45 && x < -1.05) { x += w + 0.02; continue; } // leave room for the rugby ball on the back bar
-            addBottle(kind, f, x + w / 2, y + 0.02, z + (rnd() - 0.5) * 0.05 + (k % 2) * 0.015, s, (seg4(kind) ? (rnd() - 0.5) * 0.3 : rnd() * 0.5 - 0.25));
-            x += w + 0.012 + rnd() * 0.02;
+            const d = K[kind], w = d.r * 2 * s * (d.sq ? 1.12 : 1) + (d.bulge || 0) * 2 * s;
+            if (y < 1 && x + w > -1.45 && x < -1.05) { x = -1.05 + 0.01; continue; } // leave room for the rugby ball on the back bar
+            if (x + w > x1) break;
+            const open = rnd() > (lvl === 'top' ? Math.max(F.sealed, 0.85) : lvl === 'mid' ? F.sealed : F.sealed * 0.6);
+            const turned = rnd() < 0.12 ? (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 0.9) : 0;
+            const rotY = turned || (rnd() - 0.5) * (d.sq ? 0.24 : 0.4);
+            const depth = z + (rnd() - 0.5) * 0.04 + (k % 2) * 0.012 - (lvl === 'bar' ? 0 : (d.top > 0.3 ? 0.03 : 0));
+            addBottle(fk, kind, x + w / 2, y + 0.02, depth, s, rotY, open, li + (k && rnd() < 0.2 ? 1 : 0));
+            x += w + 0.006 + rnd() * 0.014;
           }
-          x += 0.02 + rnd() * 0.04;
+          x += 0.07 + rnd() * 0.12; // breathing space between groups
         }
       }
-      // ~200 bottles x 4 parts were ~800 draw calls; merged per material they are ~40
+      // ---- merge per material (indexed)
       for (const [mat, b] of buckets) {
-        let n = 0; for (const geo of b.list) n += geo.attributes.position.count;
-        const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-        let o = 0;
-        for (const geo of b.list) {
-          const c = geo.attributes.position.count;
-          pos.set(geo.attributes.position.array, o * 3); nrm.set(geo.attributes.normal.array, o * 3);
-          if (geo.attributes.uv) uv.set(geo.attributes.uv.array, o * 2);
-          o += c; geo.dispose();
+        let nv = 0, ni = 0;
+        for (const g of b.list) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+        const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+        let o = 0, oi = 0;
+        for (const g of b.list) {
+          const c = g.attributes.position.count;
+          pos.set(g.attributes.position.array, o * 3);
+          if (!g.attributes.normal) g.computeVertexNormals();
+          nrm.set(g.attributes.normal.array, o * 3);
+          if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+          if (g.index) { const a = g.index.array; for (let i = 0; i < a.length; i++) idx[oi + i] = a[i] + o; oi += a.length; } else { for (let i = 0; i < c; i++) idx[oi + i] = o + i; oi += c; }
+          o += c; g.dispose();
         }
         const mg = new THREE.BufferGeometry();
         mg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); mg.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); mg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        mg.setIndex(new THREE.BufferAttribute(idx, 1));
+        mg.computeBoundingSphere();
         const mesh = new THREE.Mesh(mg, mat); mesh.renderOrder = b.order; mesh.castShadow = false; mesh.receiveShadow = false; this.scene.add(mesh);
       }
-      function seg4(k) { return P[k][1] <= 8; }
+      for (const k in K) K[k].geo.dispose();
+      this.bottleCount = count; this.bottleDraws = buckets.size;
+      SEEDR = seed0 === 1229273417 ? 1044696780 : seed0; // where the previous bottle code left the shared seed
     }
     buildDecor() {
       const c0 = this.colors[0], c1 = this.colors[1];

@@ -4605,7 +4605,7 @@
       this.kickArc.visible = showArc;
       if (!showArc) this.kickLabel = null;
       // next defender a switch would pick
-      const nx = g.switchTo, showNext = human && g.state === 'play' && nx && nx !== h && b.carrier && b.carrier.team !== 0 && !nx.off;
+      const nx = g.switchTo, showNext = human && g.state === 'play' && nx && nx !== h && b.carrier && b.carrier.team !== (this.hudMe || 0) && !nx.off;
       this.nextRing.visible = !!showNext;
       if (showNext) { this.nextRing.position.set(nx.x, 0.04, nx.y); this.nextRing.material.opacity = 0.35 + 0.2 * pulse; }
       this.landRing.visible = this.landFill.visible = showLand;
@@ -4634,10 +4634,10 @@
       const showTZ = !this.menuMode && !g.autopilot && live && !this.replayCam && !this.cine;
       this.tryZone.visible = this.tryCurtain.visible = showTZ;
       if (showTZ) {
-        const d = g.dir(0), line = d > 0 ? F.TRY_HI : F.TRY_LO;
+        const me = this.hudMe || 0, d = g.dir(me), line = d > 0 ? F.TRY_HI : F.TRY_LO;
         this.tryZone.position.set(line + d * 5, 0.025, 35);
         this.tryZone.rotation.y = d > 0 ? 0 : Math.PI;
-        const att = b.carrier && b.carrier.team === 0;
+        const att = b.carrier && b.carrier.team === me;
         const near = att ? clamp(1 - Math.abs(line - b.carrier.x) / 30, 0, 1) : 0;
         this.tryZone.material.opacity = 0.12 + (att ? 0.1 + near * 0.25 : 0) * (0.7 + 0.3 * pulse);
         this.tryCurtain.position.x = line;
@@ -5052,7 +5052,7 @@
       this.promptA = (this.promptA || 0) + ((list.length && h && !g.autopilot ? 1 : 0) - (this.promptA || 0)) * Math.min(1, dt * 10);
       if (this.promptA < 0.02 || !h || !list.length || g.state === 'conversion') return;
       const pad = this.padMode;
-      const d = g.dir(0), fwd = this.rotated ? '▲' : d > 0 ? '▶' : '◀';
+      const d = g.dir(this.hudMe || 0), fwd = this.rotated ? '▲' : d > 0 ? '▶' : '◀';
       const KB = { pass: ['SPACE', 'Pass'], step: ['E', 'Step'], fend: ['F', 'Fend'], kick: ['L', 'Kick'], offload: ['SPACE', 'Offload'], drive: [fwd, 'Leg drive'],
         cross: ['J/K', 'Cross-kick'], crossSet: ['L', 'Let go'], dive: ['L', 'Dive'], switch: ['SPACE', 'Switch'], jackal: ['E', 'Jackal'], counter: ['F', 'Counter-ruck'],
         quick: ['SPACE', 'Quick ball'], secure: ['F', 'Secure'], tap: ['SPACE', 'Quick tap'], touch: ['L', 'Kick to touch'], strike: ['SPACE', 'Strike'] };

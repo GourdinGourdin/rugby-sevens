@@ -23,14 +23,16 @@
   }
 
   // ---------- routing ----------
-  const SCREENS = ['hub', 'register', 'teams', 'packs', 'club', 'challenges', 'pint', 'cup', 'season', 'training', 'settings'];
-  const MUSIC = { hub: 'menu', register: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint', cup: 'menu', season: 'menu', training: 'menu', settings: 'menu' };
+  const SCREENS = ['hub', 'register', 'online', 'teams', 'packs', 'club', 'challenges', 'pint', 'cup', 'season', 'training', 'settings'];
+  const MUSIC = { hub: 'menu', register: 'menu', online: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint', cup: 'menu', season: 'menu', training: 'menu', settings: 'menu' };
   const renderers = {}, refreshers = [], inits = [], syncers = [];   // extra screens register themselves (cupui.js, trainingui.js, settings.js)
   let ctx = null, current = 'hub';
   function show(name) {
     // first launch: no nickname yet, the registration screen stands in for the hub
     if (name === 'hub' && !R.Save.nickname) name = 'register';
     if (name === 'teams') { pick.mode = pick.cupNext ? 'cup' : 'match'; pick.cupNext = false; }
+    // leaving the online lobby screen for another menu closes the lobby (src/online.js)
+    if (current === 'online' && name !== 'online' && R.Online) R.Online.left();
     current = name;
     for (const s of SCREENS) $(s).classList.toggle('hidden', s !== name);
     if (name === 'teams') { renderTeams(); sidesHeroPump(); }

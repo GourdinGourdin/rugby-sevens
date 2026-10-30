@@ -96,6 +96,7 @@
         <div class="pub-tabs" role="tablist">
           <button class="${st.mode === 'ladder' ? 'on' : ''}" data-pub-mode="ladder" role="tab">${tr('1 joueur', '1 player')}</button>
           <button class="${st.mode === 'duo' ? 'on' : ''}" data-pub-mode="duo" role="tab">${tr('2 joueurs', '2 players')}</button>
+          <button data-pub-online="1" role="tab">${tr('En ligne', 'Online')}</button>
         </div>
       </div>
       ${st.mode === 'duo' ? duoHTML() : ladderHTML(pr)}`;
@@ -181,8 +182,9 @@
     st.sel = i; render();
   }
   function onClick(e) {
-    const t = e.target.closest('[data-pub-reg],[data-pub-mode],[data-pub-level],[data-pub-fmt],[data-pub-duo],[data-pub-go],[data-pub-pick],[data-pub-close]');
+    const t = e.target.closest('[data-pub-reg],[data-pub-mode],[data-pub-level],[data-pub-fmt],[data-pub-duo],[data-pub-go],[data-pub-pick],[data-pub-close],[data-pub-online]');
     if (!t) return;
+    if (t.dataset.pubOnline) { if (R.Online) { if (ctx && ctx.audio) ctx.audio.play('menu'); R.Online.open('pint'); } return; }
     if (t.dataset.pubReg != null) select(+t.dataset.pubReg);
     else if (t.dataset.pubMode) { st.mode = t.dataset.pubMode; savePrefs(); render(); }
     // option toggles flip the highlight in place: a full re-render flashes the portraits like a page reload

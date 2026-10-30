@@ -1,0 +1,88 @@
+/* =====================================================================
+   ONLINE 1V1 lobby (#online, src/online.js): create / join with a code, then both players in one room.
+   Navy + champagne gold, Unbounded headings, Inter body. Desktop first.
+   ===================================================================== */
+.ol-screen { --ol-gold: #E8B64C; --ol-gold-l: #F5D58A; --ol-red: #E5484D; --ol-ivory: #F4EFE6; --ol-cobalt: #3B6CFF; --ol-navy: #0A0E1A; --ol-navy2: #111A2E;
+  --ol-line: rgba(244, 239, 230, .12); }
+.ol-body { max-width: 1120px; margin: 0 auto; padding: 8px 0 40px; color: var(--ol-ivory); }
+.ol-k { font: 800 11px/1.2 Inter, sans-serif; letter-spacing: .24em; text-transform: uppercase; color: var(--ol-gold); }
+.ol-k b { color: var(--ol-ivory); letter-spacing: .12em; }
+
+/* home: two cards */
+.ol-wrap { display: flex; flex-direction: column; gap: 22px; padding-top: 4vh; }
+.ol-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ol-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.ol-card { display: flex; flex-direction: column; gap: 12px; padding: 26px 26px 24px; border-radius: 16px; background: linear-gradient(160deg, rgba(17, 26, 46, .94), rgba(10, 14, 26, .92));
+  border: 1px solid var(--ol-line); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.ol-card h3 { margin: 0; font: 900 clamp(22px, 2.4vw, 30px)/1 Unbounded, sans-serif; font-style: italic; text-transform: uppercase; letter-spacing: -.01em; }
+.ol-card p { margin: 0 0 6px; font: 500 14px/1.45 Inter, sans-serif; color: rgba(244, 239, 230, .62); }
+.ol-card .btn { align-self: flex-start; min-width: 160px; }
+.ol-join { display: flex; gap: 10px; }
+.ol-join input { flex: 1; min-width: 0; height: 52px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(244, 239, 230, .18); background: rgba(5, 7, 13, .7);
+  color: var(--ol-ivory); font: 400 32px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: .32em; text-transform: uppercase; outline: none; }
+.ol-join input::placeholder { color: rgba(244, 239, 230, .25); }
+.ol-join input:focus { border-color: var(--ol-gold); box-shadow: 0 0 0 3px rgba(232, 182, 76, .18); }
+.ol-err { padding: 12px 16px; border-radius: 12px; background: rgba(229, 72, 77, .14); border: 1px solid rgba(229, 72, 77, .45); font: 600 14px/1.4 Inter, sans-serif; color: #FFD9DA; }
+.ol-err .link { color: var(--ol-gold); margin-left: 6px; }
+.ol-foot { margin: 0; font: 500 13px/1.5 Inter, sans-serif; color: rgba(244, 239, 230, .5); }
+.ol-foot b { color: var(--ol-ivory); }
+.ol-foot .link { color: var(--ol-gold); }
+
+/* waiting for the guest: the code, big */
+.ol-wait { align-items: center; text-align: center; padding-top: 10vh; }
+.ol-code { font: 400 clamp(84px, 12vw, 150px)/.9 'Bebas Neue', Impact, sans-serif; letter-spacing: .14em; padding-left: .14em; color: var(--ol-gold);
+  text-shadow: 0 10px 40px rgba(232, 182, 76, .25); user-select: all; }
+.ol-wait-row { display: flex; gap: 10px; justify-content: center; }
+.ol-status { margin: 0; display: inline-flex; align-items: center; gap: 10px; font: 600 14px/1.3 Inter, sans-serif; color: rgba(244, 239, 230, .7); }
+.ol-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ol-gold); animation: olPulse 1.1s ease-in-out infinite; }
+@keyframes olPulse { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }
+
+/* connected lobby */
+.ol-lobby { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
+.ol-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ol-bar .ol-k { flex: 1; }
+.ol-codesm { font: 400 22px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: .14em; color: var(--ol-ivory); vertical-align: -2px; }
+.ol-leave { padding: 10px 16px; width: auto; flex: none; margin: 0; }
+.ol-vs { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch; }
+.ol-vs-x { align-self: center; font: 900 26px/1 Unbounded, sans-serif; font-style: italic; color: var(--ol-gold); }
+.ol-side { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border-radius: 14px; background: rgba(10, 14, 26, .86); border: 1px solid var(--ol-line); }
+.ol-side::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--c1); }
+.ol-side.you { border-color: rgba(232, 182, 76, .5); }
+.ol-side-k { font: 800 10.5px/1.2 Inter, sans-serif; letter-spacing: .2em; text-transform: uppercase; color: rgba(244, 239, 230, .55); }
+.ol-side.you .ol-side-k { color: var(--ol-gold); }
+.ol-side-n { font: 900 clamp(20px, 2.2vw, 28px)/1.05 Unbounded, sans-serif; font-style: italic; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-side-t { display: flex; align-items: center; gap: 10px; min-height: 36px; font: 700 15px/1.2 Inter, sans-serif; }
+.ol-side-t svg, .ol-side-t img { width: 34px; height: 34px; flex: none; }
+.ol-side-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-side-t em { margin-left: auto; font: 400 24px/1 'Bebas Neue', Impact, sans-serif; font-style: normal; color: var(--ol-gold); }
+.ol-side-t i { font-style: normal; color: rgba(244, 239, 230, .45); font-weight: 500; }
+.ol-panel { padding: 16px 18px 18px; border-radius: 14px; background: rgba(10, 14, 26, .86); border: 1px solid var(--ol-line); }
+.ol-panel h3 { margin: 0 0 12px; font: 800 13px/1.2 Unbounded, sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+.ol-panel h3 small { font: 600 11px Inter, sans-serif; color: rgba(244, 239, 230, .5); text-transform: none; letter-spacing: 0; }
+.ol-tabs { margin: 0 0 12px; }
+.ol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; max-height: 330px; overflow-y: auto; padding-right: 4px; }
+.ol-team { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(17, 26, 46, .9);
+  border: 1px solid transparent; color: var(--ol-ivory); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.ol-team svg, .ol-team img { width: 30px; height: 30px; }
+.ol-team span { font: 700 13px/1.1 Inter, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ol-team em { font: 400 18px/1 'Bebas Neue', Impact, sans-serif; font-style: normal; color: rgba(244, 239, 230, .55); }
+.ol-team:hover { border-color: rgba(244, 239, 230, .3); }
+.ol-team.on { border-color: var(--ol-gold); background: linear-gradient(90deg, rgba(232, 182, 76, .2), rgba(17, 26, 46, .9)); }
+.ol-team.on em { color: var(--ol-gold); }
+.ol-set { display: flex; flex-direction: column; gap: 12px; }
+.ol-opt { display: flex; flex-direction: column; gap: 6px; }
+.ol-opt > span { font: 700 11px Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: rgba(244, 239, 230, .55); }
+.ol-seg { display: inline-flex; flex-wrap: wrap; }
+.ol-seg button:disabled { cursor: default; opacity: .55; }
+.ol-seg button.on:disabled { opacity: 1; }
+.ol-note { margin: 4px 0 0; font: 500 12.5px/1.45 Inter, sans-serif; color: rgba(244, 239, 230, .5); }
+.ol-go { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 6px; }
+.ol-go .btn { min-width: 280px; font-size: 17px; }
+.ol-go .btn:disabled { opacity: .4; cursor: default; }
+.ol-wide { grid-column: 1 / -1; }
+
+@media (max-width: 900px) {
+  .ol-cards, .ol-lobby { grid-template-columns: 1fr; }
+  .ol-vs { grid-template-columns: 1fr; }
+  .ol-vs-x { justify-self: center; }
+}

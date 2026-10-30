@@ -19,6 +19,10 @@
   // broadcast moments beyond tries: a big hit, dive-tackle spill, intercept, 50:22, mark or breakdown
   // steal is flagged as it happens, then cut in once at the next break in play
   let pending = null, possMark = null, possReplayed = false, momentReplays = 0, replayN = 0;
+  // online 1v1 (src/online.js): { role: 'host'|'guest', sess, names: [team 0, team 1] } and its sync link
+  // (host: R.Online.MatchHost feeds the guest's input to team 1 and streams snapshots; guest: R.Online.MatchGuest mirrors them)
+  let online = null, net = null;
+  const ME = () => (online && online.role === 'guest' ? 1 : 0);   // the side this screen plays
 
   // ---------- input ----------
   const down = new Set(), pressed = new Set();
@@ -144,23 +148,28 @@
   // ---------- match lifecycle ----------
   function startMatch(teamA, teamB, s, autopilot = false) {
     audio.init();
-    lastMatch = { teamA, teamB, s, autopilot, onEnd: s.onEnd };
+    if (net) { net.close(); net = null; }
+    online = s.online || null;
+    lastMatch = { teamA, teamB, s, autopilot, onEnd: online ? null : s.onEnd };
     practice = s.practice != null; endInfo = null;
-    game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot, knockout: !!s.knockout, advantage: !practice, weather: autopilot ? 'clear' : s.weather || Save.data.weather || 'auto' });
+    game = new Game({ teams: [teamA, awayKit(teamA, teamB)], difficulty: s.difficulty, halfLength: s.halfLength, timeScale: s.timeScale, autopilot, knockout: !!s.knockout, advantage: !practice,
+      weather: autopilot ? 'clear' : s.weather || Save.data.weather || 'auto', rainIntensity: s.rainIntensity, humans: online ? [0, 1] : undefined });
+    if (online) net = online.role === 'host' ? new R.Online.MatchHost(online.sess, game) : new R.Online.MatchGuest(online.sess, game);
     mode = 'game'; paused = false; endShown = false; prevState = '';
     UI.hideAll();
     for (const id of ['pause', 'end']) $(id).classList.add('hidden');
     $('touch').classList.toggle('hidden', autopilot);
     renderer.touchUI = !autopilot && getComputedStyle($('touch')).display !== 'none';
     renderer.popups = []; renderer.particles = [];
-    renderer.hudNick = autopilot || practice ? null : Save.nickname; renderer.hudMe = 0;
+    renderer.hudNick = autopilot || practice ? null : online ? online.names[ME()] : Save.nickname; renderer.hudMe = ME();
     renderer.cam.x = 60; renderer.cam.y = 35;
-    renderer.popup(`${teamA.short} v ${teamB.short}`, null);
+    renderer.popup(online ? `${online.names[0]} v ${online.names[1]}` : `${teamA.short} v ${teamB.short}`, null);
     music('match');
     if (audio.stinger) audio.stinger('kickoff');
     replay.reset(); replaying = null; renderer.replayCam = null; comm.next = 0;
     pending = null; possMark = null; possReplayed = false; momentReplays = 0;
     if (practice) R.Practice.attach(game, s.practice, { exit: (screen) => toMenu(screen), cheer: () => audio.play('coin'), coin: () => audio.play('coin') });
+    else if (online) { /* online: straight to the kick-off on both screens (no walk-out, line-up card or replays) */ }
     else if (!autopilot) startWalkout();
   }
 
@@ -205,7 +214,7 @@
   // the moments a broadcast cuts back to: big hits, dive-tackle spills, intercepts, 50:22s, marks and
   // breakdown steals. Flagged as they happen, shown once at the next break in play.
   function markMoment(e) {
-    if (pending || possReplayed || game.autopilot || practice || Save.data.replays === false) return;
+    if (pending || possReplayed || game.autopilot || practice || online || Save.data.replays === false) return;
     if (momentReplays >= 2 && !tightLate()) return;
     const dip = (e.type === 'tackle' && e.big) || (e.type === 'spill' && e.kind === 'dive');
     if (!dip && e.type !== 'intercept' && e.type !== 'fifty22' && e.type !== 'mark' && e.type !== 'steal' && e.type !== 'jackal' && e.type !== 'scrumsteal') return;
@@ -241,6 +250,9 @@
 
   function toMenu(screen = 'hub') {
     if (pint) { pint.destroy(); pint = null; $('pintStage').classList.add('hidden'); }
+    if (net) { net.close(); net = null; }
+    if (online || (R.Online && R.Online.playing)) { online = null; if (R.Online) R.Online.ended(false); }
+    renderer.hudMe = 0;
     mode = 'menu'; paused = false; practice = false; if (R.Practice) R.Practice.stop();
     $('touch').classList.add('hidden');
     renderer.touchUI = false;
@@ -257,6 +269,14 @@
 
   function togglePause() {
     if (!game || game.state === 'fulltime' || intro || walkout) return;
+    // online: the menu opens but the match runs on (no pause for one side only)
+    if (online) {
+      const open = $('pause').classList.contains('hidden');
+      if (open) renderPause();
+      $('pause').classList.toggle('hidden', !open);
+      if (open) setTimeout(() => { const b = $('resume'); if (b) b.focus({ preventScroll: true }); }, 30);
+      return;
+    }
     paused = !paused;
     if (paused) renderPause();
     $('pause').classList.toggle('hidden', !paused);
@@ -305,13 +325,13 @@
   function renderPause() {
     const g = game; if (!g) return;
     const A = g.teamDefs[0], B = g.teamDefs[1];
-    const comp = lastMatch && lastMatch.s && lastMatch.s.onEnd ? (R.Season && R.Season.load() && R.Season.nextMatch(R.Season.load()) && g.teamDefs.some((t) => t.id === R.Season.nextMatch(R.Season.load()).a) ? tr('Saison Top 14', 'Top 14 Season') : tr('Coupe Sevens', 'Sevens Cup')) : practice ? tr('Entraînement', 'Training') : tr('Match rapide', 'Quick match');
+    const comp = online ? tr('En ligne · 1 contre 1', 'Online · 1 v 1') : lastMatch && lastMatch.s && lastMatch.s.onEnd ? (R.Season && R.Season.load() && R.Season.nextMatch(R.Season.load()) && g.teamDefs.some((t) => t.id === R.Season.nextMatch(R.Season.load()).a) ? tr('Saison Top 14', 'Top 14 Season') : tr('Coupe Sevens', 'Sevens Cup')) : practice ? tr('Entraînement', 'Training') : tr('Match rapide', 'Quick match');
     $('pauseScore').innerHTML = `<div class="pz-comp">${comp} · ${escH(DN(g.diffName))}${clock(g) ? ` · ${clock(g)}` : ''}</div>
       <div class="pz-sb"><span class="pz-t" style="--c:${ink(A)}">${crestOf(A)}<b>${escH(A.short || A.name)}</b></span><span class="pz-n">${g.teams[0].score}<i>–</i>${g.teams[1].score}</span><span class="pz-t r" style="--c:${ink(B)}"><b>${escH(B.short || B.name)}</b>${crestOf(B)}</span></div>
       ${practice ? '' : statLine(g)}`;
-    $('pauseNote').textContent = practice ? tr('Quitter te ramène à la liste des ateliers.', 'Quitting returns you to the drill list.') : lastMatch && lastMatch.s && lastMatch.s.onEnd ? tr('Si tu quittes, ce match reste à jouer : tu pourras le disputer plus tard.', 'If you quit, this fixture stays unplayed: you can play it later.') : tr('Quitter met fin au match sans résultat.', 'Quitting ends the match without a result.');
+    $('pauseNote').textContent = online ? tr('Match en ligne : le jeu continue pendant ce menu. Quitter ramène les deux joueurs au salon.', 'Online match: play goes on behind this menu. Quitting takes both players back to the lobby.') : practice ? tr('Quitter te ramène à la liste des ateliers.', 'Quitting returns you to the drill list.') : lastMatch && lastMatch.s && lastMatch.s.onEnd ? tr('Si tu quittes, ce match reste à jouer : tu pourras le disputer plus tard.', 'If you quit, this fixture stays unplayed: you can play it later.') : tr('Quitter met fin au match sans résultat.', 'Quitting ends the match without a result.');
     const side = $('pauseSide');
-    side.innerHTML = objectivesHTML(g) + (practice ? '' : `<div class="pz-keys"><h3>${tr('Commandes', 'Controls')}</h3><p>${tr('<kbd>Espace</kbd> passe / changer · <kbd>E</kbd> crochet · <kbd>F</kbd> raffut · maintenir <kbd>L</kbd> jeu au pied · <kbd>L</kbd> plaquage plongé · maintenir <kbd>H</kbd> drop · <kbd>Maj</kbd> sprint · touche <kbd>J</kbd>/<kbd>Espace</kbd>/<kbd>K</kbd> devant / milieu / fond', '<kbd>Space</kbd> pass / switch · <kbd>E</kbd> sidestep · <kbd>F</kbd> hand-off · hold <kbd>L</kbd> kick · <kbd>L</kbd> dive tackle · hold <kbd>H</kbd> drop goal · <kbd>Shift</kbd> sprint · lineout <kbd>J</kbd>/<kbd>Space</kbd>/<kbd>K</kbd> front / middle / back')}</p></div>`);
+    side.innerHTML = (online ? '' : objectivesHTML(g)) + (practice ? '' : `<div class="pz-keys"><h3>${tr('Commandes', 'Controls')}</h3><p>${tr('<kbd>Espace</kbd> passe / changer · <kbd>E</kbd> crochet · <kbd>F</kbd> raffut · maintenir <kbd>L</kbd> jeu au pied · <kbd>L</kbd> plaquage plongé · maintenir <kbd>H</kbd> drop · <kbd>Maj</kbd> sprint · touche <kbd>J</kbd>/<kbd>Espace</kbd>/<kbd>K</kbd> devant / milieu / fond', '<kbd>Space</kbd> pass / switch · <kbd>E</kbd> sidestep · <kbd>F</kbd> hand-off · hold <kbd>L</kbd> kick · <kbd>L</kbd> dive tackle · hold <kbd>H</kbd> drop goal · <kbd>Shift</kbd> sprint · lineout <kbd>J</kbd>/<kbd>Space</kbd>/<kbd>K</kbd> front / middle / back')}</p></div>`);
     side.classList.toggle('hidden', !side.innerHTML.trim());
   }
 
@@ -363,19 +383,24 @@
     const g = game;
     const [a, b] = [g.teams[0].score, g.teams[1].score];
     const A = g.teamDefs[0], B = g.teamDefs[1];
-    const result = a > b ? 'win' : a < b ? 'loss' : 'draw';
+    const M = ME(), mine = g.teams[M].score, theirs = g.teams[1 - M].score;
+    const result = mine > theirs ? 'win' : mine < theirs ? 'loss' : 'draw';
     const title = g.autopilot ? tr('FIN DU MATCH', 'FULL TIME') : result === 'win' ? tr('VICTOIRE', 'VICTORY') : result === 'loss' ? tr('DÉFAITE', 'DEFEAT') : tr('MATCH NUL', 'DRAW');
     $('ft').className = 'ft ' + (g.autopilot ? 'r-exh' : 'r-' + result);
-    $('endKicker').textContent = `${tr('Fin du match', 'Full time')} · ${practice ? tr('Entraînement', 'Training') : g.autopilot ? tr('Exhibition', 'Exhibition') : tr('Match rapide', 'Quick match')} · ${DN(g.diffName)}`;
+    $('endKicker').textContent = online ? `${tr('Fin du match', 'Full time')} · ${tr('En ligne · amical', 'Online · friendly')}` : `${tr('Fin du match', 'Full time')} · ${practice ? tr('Entraînement', 'Training') : g.autopilot ? tr('Exhibition', 'Exhibition') : tr('Match rapide', 'Quick match')} · ${DN(g.diffName)}`;
     $('endTitle').textContent = title;
-    $('endScore').innerHTML = `<div class="fts-t" style="--c:${ink(A)}">${crestOf(A)}<div><b>${escH(A.name)}</b><small>${g.autopilot ? '' : escH(Save.nickname || tr('Toi', 'You'))}</small></div></div>
+    $('endScore').innerHTML = `<div class="fts-t" style="--c:${ink(A)}">${crestOf(A)}<div><b>${escH(A.name)}</b><small>${g.autopilot ? '' : online ? escH(online.names[0]) : escH(Save.nickname || tr('Toi', 'You'))}</small></div></div>
       <div class="fts-n"><b class="${a >= b ? 'w' : ''}">${a}</b><i>–</i><b class="${b >= a ? 'w' : ''}">${b}</b><small>${[0, 1].map((k) => { const n = g.teams[k].tries; return n === 1 ? tr('1 essai', '1 try') : tr('{n} essais', '{n} tries', { n }); }).join(' · ')}</small></div>
-      <div class="fts-t r" style="--c:${ink(B)}">${crestOf(B)}<div><b>${escH(B.name)}</b><small>${g.autopilot ? '' : tr('Adversaire', 'Opponent')}</small></div></div>`;
+      <div class="fts-t r" style="--c:${ink(B)}">${crestOf(B)}<div><b>${escH(B.name)}</b><small>${g.autopilot ? '' : online ? escH(online.names[1]) : tr('Adversaire', 'Opponent')}</small></div></div>`;
     if (audio.stinger) audio.stinger(g.autopilot ? 'win' : result);
     // rewards
     const rw = $('reward');
     rw.innerHTML = '';
-    if (!g.autopilot) {
+    if (online) {
+      // online friendlies pay nothing and leave the record alone (no farming two tabs against each other)
+      rw.classList.remove('hidden');
+      rw.innerHTML = `<div class="rw-head"><span>${tr('Match amical en ligne', 'Online friendly')}</span></div><ul class="rw-list"><li><span>${tr('Pas de crédits ni de bilan pour les matchs en ligne', 'No credits or record for online matches')}</span></li></ul>`;
+    } else if (!g.autopilot) {
       const r = R.matchReward({ won: a > b, draw: a === b, tries: g.teams[0].tries, difficulty: g.diffName });
       Save.record(result);
       Save.addCredits(r.total);
@@ -397,7 +422,7 @@
     } else rw.classList.add('hidden');
     // My Club: training XP for the seven who played (upgrade.js)
     const trn = $('endTrain'); trn.innerHTML = '';
-    if (!g.autopilot && R.Upgrade && A.id === 'myclub') {
+    if (!g.autopilot && !online && R.Upgrade && A.id === 'myclub') {
       const got = R.Upgrade.awardMatch(g);
       if (got.length) {
         const ready = got.filter((x) => x.ready).length;
@@ -408,12 +433,12 @@
     }
     // optional per-match hook (tournament / season): may override the title, add a note and turn "Play again" into "Continue"
     endInfo = null;
-    if (!g.autopilot && lastMatch && lastMatch.onEnd) {
+    if (!g.autopilot && !online && lastMatch && lastMatch.onEnd) {
       try { endInfo = lastMatch.onEnd({ scores: [a, b], tries: [g.teams[0].tries, g.teams[1].tries], teams: g.teamDefs, game: g }) || null; } catch (err) { console.error(err); }
     }
     if (endInfo && endInfo.title) $('endTitle').textContent = endInfo.title;
     if (endInfo && endInfo.note) { const m = /<div class="en-stage">([^<]*)<\/div>/.exec(endInfo.note); if (m) $('endKicker').innerHTML = tr('Fin du match', 'Full time') + ' · ' + m[1]; }
-    $('again').textContent = endInfo && endInfo.button || tr('REJOUER', 'PLAY AGAIN');
+    $('again').textContent = online ? tr('RETOUR AU SALON', 'BACK TO LOBBY') : endInfo && endInfo.button || tr('REJOUER', 'PLAY AGAIN');
     const note = $('endNote');
     const noteBody = endInfo && endInfo.note ? endInfo.note.replace(/<div class="en-stage">[^<]*<\/div>/, '') : '';
     note.classList.toggle('hidden', !noteBody);
@@ -427,9 +452,9 @@
   }
 
   $('resume').onclick = () => togglePause();
-  $('quit').onclick = () => toMenu(practice ? 'training' : 'hub');
-  $('again').onclick = () => { if (endInfo && endInfo.onContinue) endInfo.onContinue(); else if (lastMatch) startMatch(lastMatch.teamA, lastMatch.teamB, lastMatch.s, lastMatch.autopilot); };
-  $('menuBtn').onclick = () => toMenu();
+  $('quit').onclick = () => { if (online) { if (R.Online) R.Online.ended(true); toMenu('online'); return; } toMenu(practice ? 'training' : 'hub'); };
+  $('again').onclick = () => { if (online) { toMenu('online'); return; } if (endInfo && endInfo.onContinue) endInfo.onContinue(); else if (lastMatch) startMatch(lastMatch.teamA, lastMatch.teamB, lastMatch.s, lastMatch.autopilot); };
+  $('menuBtn').onclick = () => { if (online && R.Online && R.Online.session) R.Online.session.close('closed'); toMenu(); };
   $('demo').onclick = () => { const t = R.ALL_TEAMS; startMatch(t[0], t[t.length - 1], { difficulty: 'normal', halfLength: 120, timeScale: 0.75 }, true); };
   $('howto').onclick = () => $('help').classList.remove('hidden');
   $('pauseHelp').onclick = () => $('help').classList.remove('hidden');
@@ -452,10 +477,11 @@
     stage.classList.remove('hidden');
     music('pint');
     const reg = pmode === 'cpu' && R.PINT ? R.PINT.regular(o.opponent || '') : null;
+    const on = o.online || null;   // online duel: { role, sess, names } (src/online.js)
     pint = new R.PintGame(stage, {
-      mode: pmode, difficulty: pdiff || 'normal', audio, external: !!o.opponent || pmode === 'duo' && !!o.format,
+      mode: on ? 'duo' : pmode, difficulty: pdiff || 'normal', audio, external: !!on || !!o.opponent || pmode === 'duo' && !!o.format,
       opponent: o.opponent, format: o.format,
-      names: pmode === 'cpu' ? [Save.nickname || tr('Toi', 'You'), reg ? reg.name : 'Jean-Mi'] : [tr('Joueur 1', 'Player 1'), tr('Joueur 2', 'Player 2')],
+      names: on ? on.names : pmode === 'cpu' ? [Save.nickname || tr('Toi', 'You'), reg ? reg.name : 'Jean-Mi'] : [tr('Joueur 1', 'Player 1'), tr('Joueur 2', 'Player 2')],
       colors: ['#3B6CFF', '#E5484D'],
       onFinish(res) {
         if (pmode !== 'cpu') return;
@@ -464,14 +490,19 @@
         Save.addCredits(gain);
         audio.play('coin');
       },
-      onQuit() { toMenu('pint'); },
+      onQuit() { if (on) { if (R.Online) R.Online.ended(true); toMenu('online'); } else toMenu('pint'); },
     });
+    if (on && !(R.Online && R.Online.pubAttach(pint, on.role, on.sess, on.names))) {
+      UI.toast(tr('Le bar en ligne demande WebGL', 'The online bar needs WebGL'));
+      if (R.Online) R.Online.ended(true);
+      toMenu('online');
+    }
   }
 
   UI.init({ audio, startMatch, startPint, renderer, toMenu });
   // set-piece / drop-goal HUD (lineout call and read, drop-goal power bar): its buttons press keys like the touch pad
   if (R.SetHUD) R.SetHUD.init({ press: (code) => { audio.init(); if (mode === 'game') { pressed.add(code); if (code === 'Space') markConv(); } } });
-  const setHud = () => { if (R.SetHUD) R.SetHUD.update(game, { hidden: mode !== 'game' || paused || !!replaying || intro, pad: renderer.padMode, touch: renderer.touchUI, rotated: !!renderer.rotated }); };
+  const setHud = () => { if (R.SetHUD) R.SetHUD.update(game, { me: ME(), hidden: mode !== 'game' || paused || !!replaying || intro, pad: renderer.padMode, touch: renderer.touchUI, rotated: !!renderer.rotated }); };
 
   // gamepad rumble, where the browser supports it
   function rumble(strength, ms) {
@@ -482,28 +513,31 @@
   }
 
   // ---------- events → sound/popups ----------
-  function handleEvents() {
-    for (const e of game.drainEvents()) {
+  function handleEvents(list) {
+    if (!list) list = game.drainEvents();
+    if (net && online && online.role === 'host') net.queue(list);
+    const M = ME();
+    for (const e of list) {
       if (mode !== 'game') continue;
       markMoment(e);
       if (e.type === 'popup') renderer.popup(e.text, e.team, e.big);
-      if (e.type === 'tackle' && e.big && !game.autopilot) { slowmo = 0.32; rumble(0.8, 220); }
+      if (e.type === 'tackle' && e.big && !game.autopilot) { if (!online) slowmo = 0.32; rumble(0.8, 220); }
       if (e.type === 'tackle' && !e.big && !game.autopilot) rumble(0.35, 90);
-      if (e.type === 'try' && !game.autopilot) rumble(e.team === 0 ? 0.6 : 0.3, 400);
+      if (e.type === 'try' && !game.autopilot) rumble(e.team === M ? 0.6 : 0.3, 400);
       if (e.type === 'tackle') { renderer.shake = e.big ? 0.8 : 0.4; renderer.burst(e.x, e.y, 10, '#c9b48a'); }
       if (e.type === 'try') { renderer.shake = 1; renderer.burst(e.x, e.y, 40, game.teamDefs[e.team].colors.primary); if (renderer.celebrate) { const c = game.teamDefs[e.team].colors; renderer.celebrate(e.x, [c.primary, c.secondary || '#ffffff', '#ffffff']); } }
       if (e.type === 'break') renderer.burst(e.x, e.y, 6, '#ffffff');
       if (e.type === 'dropgoal') {
         renderer.shake = 0.7; renderer.burst(e.x, e.y, 30, game.teamDefs[e.team].colors.primary);
-        if (!game.autopilot) rumble(e.team === 0 ? 0.6 : 0.3, 350);
-        if (renderer.celebrate && e.team === 0 && !game.autopilot) { const c = game.teamDefs[e.team].colors; renderer.celebrate(e.x, [c.primary, c.secondary || '#ffffff', '#ffffff']); }
+        if (!game.autopilot) rumble(e.team === M ? 0.6 : 0.3, 350);
+        if (renderer.celebrate && e.team === M && !game.autopilot) { const c = game.teamDefs[e.team].colors; renderer.celebrate(e.x, [c.primary, c.secondary || '#ffffff', '#ffffff']); }
       }
       if (e.type === 'chargedown' && !game.autopilot) { renderer.shake = 0.5; rumble(0.5, 160); }
       if (e.type === 'directtouch' && !game.autopilot) renderer.banner(tr('DIRECT EN TOUCHE — touche au point du coup de pied', 'OUT ON THE FULL — lineout back where it was kicked'), '#E5484D');
-      if (e.type === 'fifty22' && !game.autopilot) renderer.banner(e.team === 0 ? '50:22 — YOUR THROW!' : '50:22 — THEIR THROW', e.team === 0 ? game.teamDefs[0].colors.primary : '#E5484D');
+      if (e.type === 'fifty22' && !game.autopilot) renderer.banner(e.team === M ? '50:22 — YOUR THROW!' : '50:22 — THEIR THROW', e.team === M ? game.teamDefs[M].colors.primary : '#E5484D');
       if (e.type === 'sidestep') renderer.burst(e.x, e.y, 5, '#d9f0c0');
-      if (e.type === 'possession' && !game.autopilot) renderer.banner(e.team === 0 ? 'YOUR BALL — ATTACK!' : 'DEFEND!', e.team === 0 ? game.teamDefs[0].colors.primary : '#ff5a5f');
-      if (e.type === 'nopass' && !game.autopilot) renderer.popup('NOBODY BEHIND YOU TO PASS TO', null);
+      if (e.type === 'possession' && !game.autopilot) renderer.banner(e.team === M ? 'YOUR BALL — ATTACK!' : 'DEFEND!', e.team === M ? game.teamDefs[M].colors.primary : '#ff5a5f');
+      if (e.type === 'nopass' && !game.autopilot && (e.team == null || e.team === M)) renderer.popup('NOBODY BEHIND YOU TO PASS TO', null);
       if (renderer.commentary && !game.autopilot && !practice && Save.data.commentary !== false) {
         const line = comm.line(e, game, game.time);
         if (line) renderer.commentary(line, e.team != null ? game.teamDefs[e.team].colors.primary : null);
@@ -522,17 +556,17 @@
   }
 
   function hint() {
-    const g = game;
+    const g = game, M = ME();
     if (mode !== 'game' || g.autopilot || practice) return '';
-    if (g.state === 'kickoff') return g.kickoffTeam === 0 ? tr('Coup d’envoi — suis le ballon !', 'Kick-off — chase the ball!') : tr('Coup d’envoi — place-toi sous le ballon et attrape-le', 'Kick-off — get under the ball and catch it');
-    if (g.state === 'ruck') return g.ruck.team === 0 ? tr('Ruck — ton demi de mêlée va ramasser le ballon', 'Ruck — your scrum-half will pick the ball up') : tr('Ruck — reste derrière la ligne de hors-jeu en pointillés', 'Ruck — stay behind the dashed offside line');
-    if (g.state === 'restart' && g.restart && g.restart.kind === 'LINEOUT') return g.restart.lo && g.restart.lo.phase !== 'form' ? '' : g.restart.team === 0 ? tr('Touche — annonce un sauteur : J devant · ESPACE milieu · K fond', 'Lineout — call a jumper: J front · SPACE middle · K back') : tr('Leur touche — devine le sauteur : J devant · ESPACE milieu · K fond', 'Their lineout — guess the jumper: J front · SPACE middle · K back');
+    if (g.state === 'kickoff') return g.kickoffTeam === M ? tr('Coup d’envoi — suis le ballon !', 'Kick-off — chase the ball!') : tr('Coup d’envoi — place-toi sous le ballon et attrape-le', 'Kick-off — get under the ball and catch it');
+    if (g.state === 'ruck') return g.ruck.team === M ? tr('Ruck — ton demi de mêlée va ramasser le ballon', 'Ruck — your scrum-half will pick the ball up') : tr('Ruck — reste derrière la ligne de hors-jeu en pointillés', 'Ruck — stay behind the dashed offside line');
+    if (g.state === 'restart' && g.restart && g.restart.kind === 'LINEOUT') return g.restart.lo && g.restart.lo.phase !== 'form' ? '' : g.restart.team === M ? tr('Touche — annonce un sauteur : J devant · ESPACE milieu · K fond', 'Lineout — call a jumper: J front · SPACE middle · K back') : tr('Leur touche — devine le sauteur : J devant · ESPACE milieu · K fond', 'Their lineout — guess the jumper: J front · SPACE middle · K back');
     if (g.state === 'dropgoal') return '';
     if (g.state !== 'play') return '';
     const c = g.controlled;
     if (g.ball.carrier && c === g.ball.carrier) return tr('Fonce vers l’en-but ▶ · ESPACE passe · E crochet · F raffut · maintenir L pied · maintenir H drop · MAJ sprint', 'Run to the try line ▶ · SPACE pass · E sidestep · F hand-off · hold L kick · hold H drop goal · SHIFT sprint');
     if (g.ball.state === 'air' && g.ball.kicked) return tr('Place-toi sous le ballon (cercle blanc) pour l’attraper', 'Get under the ball (white circle) to catch it');
-    if (g.possessionTeam() === 1) return tr('Fonce sur le porteur pour plaquer · L plongeon · ESPACE changer de joueur', 'Run into the ball carrier to tackle · L dive · SPACE switch player');
+    if (g.possessionTeam() !== M) return tr('Fonce sur le porteur pour plaquer · L plongeon · ESPACE changer de joueur', 'Run into the ball carrier to tackle · L dive · SPACE switch player');
     return tr('Soutiens l’attaque · ESPACE changer de joueur', 'Support the attack · SPACE switch player');
   }
 
@@ -580,6 +614,16 @@
     if (covered) { last = now; requestAnimationFrame(frame); return; }
     if (mode !== 'pint') {
       const inp = mode === 'game' ? readInput() : {};
+      if (mode === 'game' && online && online.role === 'guest' && net) {
+        // online guest: nothing is simulated here — send the input, mirror the host's snapshots, play their events
+        net.push(inp); pressed.clear(); convAt = null;
+        handleEvents(net.pull());
+        renderer.menuMode = false;
+        renderer.draw(game, dt, { hint: net.ready ? hint() : tr('Connexion au match…', 'Joining the match…'), lead: 0 });
+        setHud();
+        if (game.state === 'fulltime' && !endShown && game.stateT > 1.5) showEnd();
+        requestAnimationFrame(frame); return;
+      }
       if (!paused) {
         // big hits play out in a short slow-motion beat
         acc += slowmo > 0 ? dt * 0.3 : dt;
@@ -587,7 +631,7 @@
         let first = true;
         while (acc >= STEP) {
           // one-shot actions apply to the first sub-step only
-          game.update(STEP, first ? inp : Object.assign({}, inp, ONE_SHOT_OFF));
+          game.update(STEP, first ? inp : Object.assign({}, inp, ONE_SHOT_OFF), net ? net.input(first) : undefined);
           first = false;
           if (practice) R.Practice.tick(game, STEP);
           acc -= STEP;
@@ -595,7 +639,8 @@
         // one-shot presses survive frames that ran no sub-step (high refresh rates)
         if (!first) { pressed.clear(); convAt = null; }
         handleEvents();
-        if (mode === 'game' && !game.autopilot) {
+        if (net && online && online.role === 'host') net.tick();
+        if (mode === 'game' && !game.autopilot && !online) {
           // the rolling replay buffer samples at ~60 Hz whatever the refresh rate (the proxy interpolates between)
           if (game.time - recAt >= 1 / 61 || game.time < recAt) { recAt = game.time; replay.record(game); }
           if (game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed && !practice && Save.data.replays !== false) { game.tryReplayed = true; startReplay(replay.clip(game.time)); }

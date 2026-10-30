@@ -556,7 +556,9 @@
 
   // ---------- loop ----------
   const STEP = 1 / 120;
-  let last = performance.now(), acc = 0;
+  const COVERED = new Set(['pint', 'achievements', 'challenges']);
+  const pauseEl = $('pause'), endEl = $('end');
+  let last = performance.now(), acc = 0, recAt = -1;
   toMenu();
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -567,6 +569,13 @@
       if (replaying.t >= replaying.clip.t1) stopReplay();
       else { renderer.replayCam.left = (replaying.clip.t1 - replaying.t) / replayRate(replaying); renderer.draw(replay.proxy(game, replaying.clip, replaying.t), dt, {}); requestAnimationFrame(frame); return; }
     }
+    // menu screens that cover the whole window (pub ladder, trophy and challenge rooms run their own 3D) hide the
+    // exhibition match completely: don't simulate or draw it. Blurred, darkened screens get a cheap backdrop.
+    const scr = mode === 'menu' && UI.current, scrEl = scr && COVERED.has(scr) && $(scr), covered = !!scrEl && !scrEl.classList.contains('hidden');
+    // (the pause menu and full-time screen are blurred overlays over a frozen match too)
+    const dim = mode === 'menu' ? !!scr && scr !== 'hub' : mode === 'game' && (!pauseEl.classList.contains('hidden') || !endEl.classList.contains('hidden'));
+    if (renderer.dimmed !== dim) { renderer.dimmed = dim; if (renderer.refit) renderer.refit(); }
+    if (covered) { last = now; requestAnimationFrame(frame); return; }
     if (mode !== 'pint') {
       const inp = mode === 'game' ? readInput() : {};
       if (!paused) {
@@ -585,7 +594,8 @@
         if (!first) { pressed.clear(); convAt = null; }
         handleEvents();
         if (mode === 'game' && !game.autopilot) {
-          replay.record(game);
+          // the rolling replay buffer samples at ~60 Hz whatever the refresh rate (the proxy interpolates between)
+          if (game.time - recAt >= 1 / 61 || game.time < recAt) { recAt = game.time; replay.record(game); }
           if (game.state === 'try' && game.stateT > 1.3 && !game.tryReplayed && !practice && Save.data.replays !== false) { game.tryReplayed = true; startReplay(replay.clip(game.time)); }
           if (game.state !== 'try') game.tryReplayed = false;
           firePending();

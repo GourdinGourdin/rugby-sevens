@@ -4567,7 +4567,7 @@
       const showOff = !!off && !this.menuMode && !this.replayCam && !this.cine;
       this.offStrip.visible = this.offCurtain.visible = this.offLabel.visible = showOff;
       if (showOff) {
-        const y0 = Math.max(0, off.y - 22), y1 = Math.min(F.W, off.y + 22);
+        const y0 = 0, y1 = F.W;   // touchline to touchline
         this.setStrip(this.offStrip, off.x, y0, off.x, y1, 1.1, 0);
         this.offCurtain.position.set(off.x, 0, (y0 + y1) / 2);
         this.offCurtain.scale.x = y1 - y0;

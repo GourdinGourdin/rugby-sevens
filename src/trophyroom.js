@@ -235,6 +235,7 @@
   }
 
   R.TrophyRoom = {
+    SHAPES, // shared with the pub's back bar (pint3d.js)
     available: () => R.ClubRoom.available(),
     create(container) { return new Room(container); },
   };

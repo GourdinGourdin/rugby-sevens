@@ -465,7 +465,10 @@
         this.mesh(new THREE.BoxGeometry(5.2, 0.008, 0.02), led, 0, y - 0.024, -3.2, false);
       }
       for (const s of [-1, 1]) for (const y of shelfY) { const br = this.mesh(new THREE.BoxGeometry(0.03, 0.08, 0.2), this.brass, s * 2.62, y - 0.05, -3.27); br.castShadow = false; }
+      // trophies among the bottles: [shape, metal, x, y, z, scale, rotY]; the bottles leave their spots free
+      this.trophySpots = [['shield', 'silver', 1.72, 1.92, -3.29, 0.95, -0.08], ['cup', 'gold', -0.95, 1.92, -3.27, 0.95, 0.1], ['ball', 'gold', 2.2, 1.44, -3.25, 1.1, 0.3]];
       this.buildBottles(shelfY.concat([0.995]));
+      this.buildShelfTrophies();
       // little LED warm lights
       for (const x of [-1.8, 0, 1.8]) { const l = new THREE.PointLight(0xffb070, 0.5, 2.2, 2); l.position.set(x, 1.36, -3.1); this.scene.add(l); }
       // joinery around the mirror: fluted pilasters with plinths and capitals, a moulded cornice, brass picture lamps
@@ -826,6 +829,8 @@
         let x = -x1;
         while (x < x1) {
           if (y < 1 && Math.abs(x) < 0.55) { x += 0.55; continue; } // gap behind the central tap
+          const tsp = (this.trophySpots || []).find((s) => Math.abs(s[3] - y - 0.02) < 0.05 && x > s[2] - 0.22 && x < s[2] + 0.16);
+          if (tsp) { x = tsp[2] + 0.17; continue; } // a trophy stands here
           if (rnd() < 0.07) { x += 0.06 + rnd() * 0.12; continue; } // a bottle is out on the bar
           const fk = wpick(STOCK[lvl]), F = FAM[fk];
           let kind = pick(F.kinds);
@@ -838,6 +843,7 @@
             const d = K[kind], w = d.r * 2 * s * (d.sq ? 1.12 : 1) + (d.bulge || 0) * 2 * s;
             if (y < 1 && x + w > -1.45 && x < -1.05) { x = -1.05 + 0.01; continue; } // leave room for the rugby ball on the back bar
             if (x + w > x1) break;
+            if ((this.trophySpots || []).some((s) => Math.abs(s[3] - y - 0.02) < 0.05 && x + w > s[2] - 0.17 && x < s[2] + 0.17)) break;
             const open = rnd() > (lvl === 'top' ? Math.max(F.sealed, 0.85) : lvl === 'mid' ? F.sealed : F.sealed * 0.6);
             const turned = rnd() < 0.12 ? (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 0.9) : 0;
             const rotY = turned || (rnd() - 0.5) * (d.sq ? 0.24 : 0.4);
@@ -885,19 +891,17 @@
       this.neon = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.675), new THREE.MeshBasicMaterial({ map: this.neonTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
       this.neon.position.set(0, 2.7, -3.38); this.scene.add(this.neon);
       this.neonLight = new THREE.PointLight(0xffa850, 1.6, 4.5, 2); this.neonLight.position.set(0, 2.8, -3.0); this.scene.add(this.neonLight);
-      // TV on a bracket, showing a match
-      const tvg = new THREE.Group(); tvg.position.set(3.05, 2.5, -3.2); tvg.rotation.y = -0.35; this.scene.add(tvg);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.62, 0.06), new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 0.35, metalness: 0.3 })); body.castShadow = true; tvg.add(body);
-      this.tvCanvas = canvas(512, 288); this.tvTex = tex(this.tvCanvas); this.drawTV(0);
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.56), new THREE.MeshBasicMaterial({ map: this.tvTex, toneMapped: false })); scr.position.z = 0.032; tvg.add(scr);
-      const tvl = new THREE.PointLight(0x7fd8a0, 0.5, 3, 2); tvl.position.set(2.8, 2.4, -2.7); this.scene.add(tvl);
-      this.tvLight = tvl;
-      // framed jerseys + photos on the back wall (left), a chalkboard on the right
-      this.frame(-3.2, 2.55, 0.62, 0.72, (x, w, h) => this.drawFramedJersey(x, w, h, c0, '#14285a', '10'));
-      this.frame(-2.35, 2.75, 0.5, 0.36, (x, w, h) => this.drawPhoto(x, w, h, 1));
-      this.frame(-2.35, 2.28, 0.5, 0.36, (x, w, h) => this.drawPhoto(x, w, h, 2));
-      this.frame(-3.95, 2.3, 0.62, 0.72, (x, w, h) => this.drawFramedJersey(x, w, h, c1, '#111111', '9'));
-      this.frame(3.85, 1.65, 0.7, 0.95, (x, w, h) => this.drawChalk(x, w, h), 0x3a2414, -0.2);
+      // TV in the left bay of the back wall, clear of the back-bar cornice (live sevens)
+      this.buildTV();
+      // signed jerseys in glass box frames (club colours from the game's teams, fictional signatures), photos by the mirror
+      const TJ = (Rugby.ALL_TEAMS || []).filter((t) => t.colors && t.colors.primary);
+      const teamAt = (i, fb) => TJ.length ? TJ[(i * 7 + 3) % TJ.length] : { colors: { primary: fb[0], secondary: fb[1] } };
+      this.boxJersey(-3.66, 2.0, teamAt(1, [c0, '#14285a']), '10', 6, 'FINALE 2019 · J. LABARTHE');
+      this.boxJersey(-4.6, 2.0, teamAt(4, [c1, '#111111']), '9', 5, 'TOURNOI 2021 · M. ETCHEBERRY');
+      this.frame(-4.15, 2.75, 0.5, 0.36, (x, w, h) => this.drawPhoto(x, w, h, 1));
+      // the draught menu, in the right bay under the scoreboard: right of where the side tap tower and its handles
+      // fall from the game cameras
+      this.frame(4.42, 1.95, 0.62, 0.84, (x, w, h) => this.drawChalk(x, w, h), 0x3a2414);
       this.frame(2.0, 2.98, 0.5, 0.36, (x, w, h) => this.drawPhoto(x, w, h, 3));
       // a rugby ball on the back bar
       const ball = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), new THREE.MeshStandardMaterial({ map: tex(this.ballCanvas()), roughness: 0.6 }));
@@ -999,8 +1003,215 @@
       x.font = `400 34px ${DISPLAY}`; x.fillText('À LA PRESSION', w / 2, 44);
       x.font = `500 18px ${BODY}`; x.textAlign = 'left';
       const lines = [['Demi', '3,50 €'], ['Pinte', '6,50 €'], ['Formidable', '9 €'], ['Monaco', '4 €'], ['Picon bière', '5 €']];
-      lines.forEach(([a, b], i) => { x.fillStyle = i % 2 ? '#f7d58a' : '#f2efe6'; x.fillText(a, 22, 92 + i * 34); x.textAlign = 'right'; x.fillText(b, w - 22, 92 + i * 34); x.textAlign = 'left'; });
-      x.fillStyle = '#ff9a9a'; x.font = `400 26px ${DISPLAY}`; x.textAlign = 'center'; x.fillText('HAPPY HOUR 18H-20H', w / 2, h - 26);
+      lines.forEach(([a, b], i) => { x.fillStyle = i % 2 ? '#f7d58a' : '#f2efe6'; x.fillText(a, 22, 118 + i * 34); x.textAlign = 'right'; x.fillText(b, w - 22, 118 + i * 34); x.textAlign = 'left'; });
+      x.fillStyle = '#ff9a9a'; x.font = `400 24px ${DISPLAY}`; x.textAlign = 'center'; x.fillText('HAPPY HOUR 18H-20H', w / 2, 76);
+      x.strokeStyle = 'rgba(242,239,230,0.5)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(40, 92); x.lineTo(w - 40, 92); x.stroke();
+    }
+    // ---- TV on the back wall (left bay, clear of the back-bar cornice): bezel, wall arm, a soft glare, and live sevens
+    // from a headless autopilot Rugby.Game drawn as a broadcast (gantry view, score bug) at ~15 fps into a small canvas
+    buildTV() {
+      const tvg = new THREE.Group(); tvg.position.set(-2.95, 2.79, -3.45); this.scene.add(tvg);
+      const W = 0.86, H = 0.49;
+      const plastic = new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.32, metalness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.2, envMap: this.bottleEnv || null, envMapIntensity: 0.6 });
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.02), new THREE.MeshStandardMaterial({ color: 0x1a1a1c, metalness: 0.7, roughness: 0.4 })); plate.position.z = 0.01; tvg.add(plate);
+      for (const s of [-1, 1]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.07), plate.material); arm.position.set(s * 0.09, 0, 0.055); tvg.add(arm); }
+      const body = new THREE.Mesh(new THREE.BoxGeometry(W + 0.03, H + 0.03, 0.04), plastic); body.position.z = 0.11; body.castShadow = true; tvg.add(body);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(W * 0.7, H * 0.6, 0.03), plastic); back.position.z = 0.08; tvg.add(back);
+      this.tvCanvas = canvas(384, 216); this.tvTex = tex(this.tvCanvas); this.tvTex.anisotropy = 4;
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: this.tvTex, toneMapped: false, color: 0xd8d8d8 }));
+      scr.position.z = 0.1305; tvg.add(scr);
+      // glare: a diagonal sheen and the reflection-only glass pass
+      const gc = canvas(256, 128), gx = gc.getContext('2d'), gg = gx.createLinearGradient(0, 0, 256, 128);
+      gg.addColorStop(0, 'rgba(255,240,220,0)'); gg.addColorStop(0.38, 'rgba(255,240,220,0)'); gg.addColorStop(0.46, 'rgba(255,240,220,0.5)'); gg.addColorStop(0.6, 'rgba(255,240,220,0.08)'); gg.addColorStop(1, 'rgba(255,240,220,0)');
+      gx.fillStyle = gg; gx.fillRect(0, 0, 256, 128);
+      const glare = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex(gc), transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      glare.position.z = 0.132; tvg.add(glare);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.06, clearcoat: 1, envMap: this.bottleEnv || null, envMapIntensity: 0.35, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      glass.position.z = 0.1325; tvg.add(glass);
+      const led = new THREE.Mesh(new THREE.PlaneGeometry(0.008, 0.004), new THREE.MeshBasicMaterial({ color: 0xff3020, toneMapped: false })); led.position.set(W / 2 - 0.03, -H / 2 - 0.008, 0.1305); tvg.add(led);
+      const tvl = new THREE.PointLight(0x9fd8b0, 0.35, 2.6, 2); tvl.position.set(-2.95, 2.6, -2.8); this.scene.add(tvl);
+      this.tvLight = tvl;
+      this.newTVMatch();
+      this.drawTV(0);
+    }
+    newTVMatch() {
+      const colDist = (p, q) => { const A = new THREE.Color(p), B = new THREE.Color(q); return Math.abs(A.r - B.r) + Math.abs(A.g - B.g) + Math.abs(A.b - B.b); };
+      this.tvMatch = null;
+      try {
+        const T = (Rugby.ALL_TEAMS || []).filter((t) => t.players && t.players.length >= 7 && t.colors && t.colors.primary);
+        if (!Rugby.Game || T.length < 2) return;
+        const a = T[(Math.random() * T.length) | 0];
+        let b = a; for (let k = 0; k < 40 && (b === a || colDist(a.colors.primary, b.colors.primary) < 0.6); k++) b = T[(Math.random() * T.length) | 0];
+        const g = new Rugby.Game({ autopilot: true, weather: 'clear', halfLength: 9999, timeScale: 1, teams: [a, b] });
+        this.tvKits = [a, b].map((t) => ({ main: t.colors.primary, trim: t.colors.secondary || '#fff', shorts: t.colors.shorts || '#1c1c22', name: String(t.short || t.name).slice(0, 3).toUpperCase() }));
+        this.tvCam = 60;
+        for (let i = 0; i < 240; i++) g.update(1 / 30); // past the kick-off
+        if (g.drainEvents) g.drainEvents();
+        this.tvMatch = g;
+      } catch (e) { this.tvMatch = null; }
+    }
+    tvTick(dt) {
+      this._tvT = (this._tvT || 0) + dt;
+      if (this._tvT < 1 / 15) return;
+      const step = Math.min(this._tvT, 0.25); this._tvT = 0;
+      const g = this.tvMatch;
+      if (g) {
+        try {
+          for (let k = 0; k < 2; k++) g.update(step / 2);
+          if (g.drainEvents) g.drainEvents();
+          if (g.state === 'fulltime' || g.teams[0].score + g.teams[1].score > 70) this.newTVMatch();
+        } catch (e) { this.tvMatch = null; }
+      }
+      this.drawTV(this.t);
+      this.tvLight.intensity = 0.3 + Math.random() * 0.08;
+    }
+    drawTV(t) {
+      const c = this.tvCanvas, x = c.getContext('2d'), W = c.width, H = c.height, g = this.tvMatch;
+      if (!g) { // no engine: a still test card
+        x.fillStyle = '#0a1a10'; x.fillRect(0, 0, W, H);
+        x.fillStyle = '#E8B64C'; x.font = `400 40px ${DISPLAY}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('SEVENS LIVE', W / 2, H / 2);
+        this.tvTex.needsUpdate = true; return;
+      }
+      // gantry camera on the near touchline side, following the ball
+      const b = g.ball;
+      this.tvCam = this.tvCam + (clamp(b.x, 22, 98) - this.tvCam) * 0.12;
+      const cx = this.tvCam, CY = -50, CZ = 26, F = 640, HOR = -122;
+      const P = (px, py, pz) => { const d = py - CY; return [W / 2 + (px - cx) * F / d, HOR + (CZ - (pz || 0)) * F / d, F / d]; };
+      // stand + crowd at the top
+      const far = P(cx, 70)[1];
+      const sg = x.createLinearGradient(0, 0, 0, far); sg.addColorStop(0, '#1a1b22'); sg.addColorStop(1, '#2a2630'); x.fillStyle = sg; x.fillRect(0, 0, W, far + 1);
+      if (!this._crowd) { this._crowd = []; for (let i = 0; i < 260; i++) this._crowd.push([Math.random(), Math.random(), ['#c8102e', '#f4efe6', '#2f6fe0', '#E8B64C', '#3a3a44'][(Math.random() * 5) | 0]]); }
+      for (const [u, v, col] of this._crowd) { x.fillStyle = col; x.fillRect(((u * W * 2 - cx * 3) % W + W) % W, v * (far - 10), 2, 2); }
+      // ad boards
+      for (let i = -2; i < 8; i++) { const a = P(i * 20 + 0, 72), bb = P(i * 20 + 20, 72); x.fillStyle = i % 2 ? '#0A0E1A' : '#E8B64C'; x.fillRect(a[0], a[1] - 6, bb[0] - a[0], 6); }
+      // mown stripes, 10 m bands
+      for (let i = 0; i < 12; i++) {
+        const q = [P(i * 10, 0), P(i * 10 + 10, 0), P(i * 10 + 10, 70), P(i * 10, 70)];
+        x.fillStyle = i < 1 || i > 10 ? '#2f7a36' : i % 2 ? '#3a8f3f' : '#34863a';
+        x.beginPath(); x.moveTo(q[0][0], q[0][1]); for (const p of q.slice(1)) x.lineTo(p[0], p[1]); x.closePath(); x.fill();
+      }
+      const line = (x0, y0, x1, y1, dash) => { const a = P(x0, y0), bb = P(x1, y1); x.setLineDash(dash || []); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(bb[0], bb[1]); x.stroke(); };
+      x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 1.2;
+      for (const lx of [0, 10, 60, 110, 120]) line(lx, 0, lx, 70);
+      line(0, 0, 120, 0); line(0, 70, 120, 70);
+      x.strokeStyle = 'rgba(255,255,255,0.6)';
+      for (const lx of [32, 88]) line(lx, 0, lx, 70);
+      for (const lx of [50, 70]) line(lx, 0, lx, 70, [4, 5]);
+      x.setLineDash([]);
+      // posts
+      x.strokeStyle = '#f2f2f2'; x.lineWidth = 1.5;
+      for (const px of [10, 110]) { for (const s of [-2.8, 2.8]) line(px, 35 + s, px, 35 + s); const l = P(px, 32.2, 0), r = P(px, 37.8, 0), lt = P(px, 32.2, 11), rt = P(px, 37.8, 11), lc = P(px, 32.2, 3), rc = P(px, 37.8, 3);
+        x.beginPath(); x.moveTo(l[0], l[1]); x.lineTo(lt[0], lt[1]); x.moveTo(r[0], r[1]); x.lineTo(rt[0], rt[1]); x.moveTo(lc[0], lc[1]); x.lineTo(rc[0], rc[1]); x.stroke(); }
+      // players, far side first
+      const ps = g.players.filter((p) => !(p.off > 0)).slice().sort((a, bb) => bb.y - a.y);
+      for (const p of ps) {
+        const [sx, sy, s] = P(p.x, p.y), k = this.tvKits[p.team] || this.tvKits[0];
+        x.fillStyle = 'rgba(0,0,0,0.3)'; x.beginPath(); x.ellipse(sx, sy, 0.45 * s, 0.16 * s, 0, 0, 7); x.fill();
+        if (p.down) { x.fillStyle = k.main; x.fillRect(sx - 0.9 * s, sy - 0.45 * s, 1.4 * s, 0.4 * s); x.fillStyle = '#c99a78'; x.fillRect(sx + 0.5 * s, sy - 0.45 * s, 0.3 * s, 0.3 * s); continue; }
+        const run = Math.hypot(p.vx || 0, p.vy || 0) > 1 ? Math.sin(t * 14 + p.id) * 0.18 * s : 0;
+        x.fillStyle = '#1a1410'; x.fillRect(sx - 0.2 * s + run, sy - 0.85 * s, 0.14 * s, 0.85 * s); x.fillRect(sx + 0.06 * s - run, sy - 0.85 * s, 0.14 * s, 0.85 * s);
+        x.fillStyle = k.shorts; x.fillRect(sx - 0.24 * s, sy - 1.05 * s, 0.48 * s, 0.32 * s);
+        x.fillStyle = k.main; x.fillRect(sx - 0.27 * s, sy - 1.62 * s, 0.54 * s, 0.6 * s);
+        x.fillStyle = k.trim; x.fillRect(sx - 0.27 * s, sy - 1.38 * s, 0.54 * s, 0.1 * s);
+        x.fillStyle = '#c99a78'; x.beginPath(); x.arc(sx, sy - 1.78 * s, 0.14 * s, 0, 7); x.fill();
+      }
+      // ball
+      { const [sx, sy, s] = P(b.x, b.y, 0), top = P(b.x, b.y, (b.z || 0) + (b.state === 'carried' ? 1.1 : 0.15));
+        x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.ellipse(sx, sy, 0.25 * s, 0.1 * s, 0, 0, 7); x.fill();
+        x.fillStyle = '#f2ead6'; x.beginPath(); x.ellipse(top[0], top[1], Math.max(1.3, 0.16 * s), Math.max(0.9, 0.1 * s), 0.4, 0, 7); x.fill(); }
+      // score bug + channel tag
+      const T0 = g.teams[0], T1 = g.teams[1], K = this.tvKits;
+      x.fillStyle = 'rgba(8,12,24,0.88)'; x.fillRect(10, 10, 150, 22);
+      x.fillStyle = K[0].main; x.fillRect(10, 10, 5, 22); x.fillStyle = K[1].main; x.fillRect(155, 10, 5, 22);
+      x.font = `400 17px ${DISPLAY}`; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+      x.textAlign = 'left'; x.fillText(K[0].name, 20, 22); x.textAlign = 'right'; x.fillText(K[1].name, 150, 22);
+      x.textAlign = 'center'; x.fillStyle = '#E8B64C'; x.fillText(`${T0.score} - ${T1.score}`, 85, 22);
+      const ck = Math.floor((g.clock || 0) % 840), mm = Math.floor(ck / 60), ss = String(ck % 60).padStart(2, '0');
+      x.fillStyle = 'rgba(8,12,24,0.88)'; x.fillRect(160, 10, 40, 22); x.fillStyle = '#fff'; x.font = `500 11px ${BODY}`; x.fillText(`${mm}:${ss}`, 180, 22);
+      x.fillStyle = 'rgba(8,12,24,0.7)'; x.fillRect(W - 74, 10, 64, 18); x.fillStyle = '#E5484D'; x.beginPath(); x.arc(W - 64, 19, 3.5, 0, 7); x.fill();
+      x.fillStyle = '#fff'; x.font = `400 13px ${DISPLAY}`; x.textAlign = 'left'; x.fillText('LIVE  7s', W - 56, 20);
+      // a soft vignette and fine scanlines
+      const vg = x.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, W * 0.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.35)'); x.fillStyle = vg; x.fillRect(0, 0, W, H);
+      x.fillStyle = 'rgba(0,0,0,0.08)'; for (let y = 0; y < H; y += 2) x.fillRect(0, y, W, 1);
+      this.tvTex.needsUpdate = true;
+    }
+    // ---- glass-fronted box frame with a signed jersey, a brass plaque and a picture light (emissive, no extra light)
+    boxJersey(x, y, team, num, sig, caption) {
+      const w = 0.6, h = 0.74, depth = 0.08;
+      const g = new THREE.Group(); g.position.set(x, y, -3.45); this.scene.add(g);
+      const env = this.bottleEnv || null;
+      const fm = new THREE.MeshPhysicalMaterial({ color: 0x15100c, roughness: 0.35, clearcoat: 0.5, envMap: env, envMapIntensity: 0.5 });
+      const d = 0.035;
+      for (const [fw, fh, fx, fy] of [[w + 2 * d, d, 0, h / 2 + d / 2], [w + 2 * d, d, 0, -h / 2 - d / 2], [d, h, -w / 2 - d / 2, 0], [d, h, w / 2 + d / 2, 0]]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, depth), fm); m.position.set(fx, fy, depth / 2); m.castShadow = true; g.add(m);
+      }
+      const c = canvas(384, Math.round(384 * h / w)); this.drawSignedJersey(c, team, num, sig, caption);
+      const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.85, envMapIntensity: 0.2 }));
+      pic.position.z = 0.006; g.add(pic);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.05, clearcoat: 1, envMap: env, envMapIntensity: 1.0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      glass.position.z = depth - 0.004; g.add(glass);
+      // picture light: brass arm and bar lamp, a warm wash fading down the frame
+      const brass = this.brass;
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 8), brass); arm.rotation.x = Math.PI / 2.4; arm.position.set(0, h / 2 + d + 0.03, 0.06); g.add(arm);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 16, 1, false, 0, Math.PI), brass); bar.rotation.z = Math.PI / 2; bar.rotation.y = Math.PI; bar.position.set(0, h / 2 + d + 0.055, 0.13); g.add(bar);
+      const bulb = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.01), new THREE.MeshBasicMaterial({ color: 0xffe0b0, toneMapped: false })); bulb.rotation.x = Math.PI / 2; bulb.position.set(0, h / 2 + d + 0.04, 0.13); g.add(bulb);
+      const wc = canvas(64, 128), wx = wc.getContext('2d'), wg = wx.createLinearGradient(0, 0, 0, 128);
+      wg.addColorStop(0, 'rgba(255,214,160,0.9)'); wg.addColorStop(0.5, 'rgba(255,200,140,0.25)'); wg.addColorStop(1, 'rgba(255,200,140,0)'); wx.fillStyle = wg; wx.fillRect(0, 0, 64, 128);
+      const hx = wx.createLinearGradient(0, 0, 64, 0); hx.addColorStop(0, 'rgba(0,0,0,1)'); hx.addColorStop(0.2, 'rgba(0,0,0,0)'); hx.addColorStop(0.8, 'rgba(0,0,0,0)'); hx.addColorStop(1, 'rgba(0,0,0,1)');
+      wx.globalCompositeOperation = 'destination-out'; wx.fillStyle = hx; wx.fillRect(0, 0, 64, 128);
+      const wash = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.12, h + 0.1), new THREE.MeshBasicMaterial({ map: tex(wc), transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      wash.position.set(0, 0.02, 0.01); g.add(wash);
+      return g;
+    }
+    drawSignedJersey(c, team, num, sig, caption) {
+      const x = c.getContext('2d'), w = c.width, h = c.height;
+      const main = (team && team.colors && team.colors.primary) || '#c8102e', trim = (team && team.colors && team.colors.secondary) || '#ffffff';
+      // mount board: dark felt with a soft light falloff
+      x.fillStyle = '#16120f'; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1500; i++) { x.fillStyle = `rgba(255,255,255,${Math.random() * 0.03})`; x.fillRect(Math.random() * w, Math.random() * h, 1, 1); }
+      const lg = x.createRadialGradient(w / 2, h * 0.15, 10, w / 2, h * 0.4, h * 0.75); lg.addColorStop(0, 'rgba(255,220,170,0.18)'); lg.addColorStop(1, 'rgba(0,0,0,0.25)'); x.fillStyle = lg; x.fillRect(0, 0, w, h);
+      // the shirt, pinned flat with the sleeves spread
+      x.save(); x.translate(w / 2, h * 0.46); const s = w / 64 * 0.86; x.scale(s, s); x.translate(-32, -34);
+      const shirt = () => { x.beginPath(); x.moveTo(21, 5); x.lineTo(8, 10); x.lineTo(1, 26); x.lineTo(11, 30); x.lineTo(14, 24); x.lineTo(13.5, 63); x.quadraticCurveTo(32, 65.5, 50.5, 63); x.lineTo(50, 24); x.lineTo(53, 30); x.lineTo(63, 26); x.lineTo(56, 10); x.lineTo(43, 5); x.quadraticCurveTo(38, 11, 32, 11); x.quadraticCurveTo(26, 11, 21, 5); x.closePath(); };
+      x.shadowColor = 'rgba(0,0,0,0.6)'; x.shadowBlur = 6; x.shadowOffsetY = 1.5; shirt(); x.fillStyle = main; x.fill(); x.shadowColor = 'transparent';
+      x.save(); shirt(); x.clip();
+      x.fillStyle = trim; for (const yy of [20, 34, 48]) x.fillRect(0, yy, 64, 5);
+      // folds and fabric shading
+      const fg = x.createLinearGradient(0, 0, 64, 0); fg.addColorStop(0, 'rgba(0,0,0,0.3)'); fg.addColorStop(0.25, 'rgba(255,255,255,0.06)'); fg.addColorStop(0.5, 'rgba(0,0,0,0.06)'); fg.addColorStop(0.75, 'rgba(255,255,255,0.05)'); fg.addColorStop(1, 'rgba(0,0,0,0.3)');
+      x.fillStyle = fg; x.fillRect(0, 0, 64, 70);
+      x.strokeStyle = 'rgba(0,0,0,0.18)'; x.lineWidth = 0.6; for (const [a, b2, c2, d2] of [[18, 30, 22, 50], [44, 28, 41, 52], [30, 40, 33, 60]]) { x.beginPath(); x.moveTo(a, b2); x.quadraticCurveTo(a + 3, (b2 + d2) / 2, c2, d2); x.stroke(); }
+      x.restore();
+      // collar
+      x.fillStyle = trim; x.beginPath(); x.moveTo(21, 5); x.quadraticCurveTo(26, 11, 32, 11); x.quadraticCurveTo(38, 11, 43, 5); x.lineTo(41, 4.4); x.quadraticCurveTo(37, 9, 32, 9); x.quadraticCurveTo(27, 9, 23, 4.4); x.closePath(); x.fill();
+      x.fillStyle = '#fff'; x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = 0.6; x.font = `400 17px ${DISPLAY}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.strokeText(num, 32, 40); x.fillText(num, 32, 40);
+      // marker signature across the chest
+      x.strokeStyle = 'rgba(12,12,16,0.92)'; x.lineWidth = 0.9; x.lineCap = 'round'; x.beginPath();
+      let px = 16, py = 28; x.moveTo(px, py);
+      for (let i = 0; i < sig; i++) { const nx = px + 2 + Math.random() * 3.2, ny = 26 + Math.random() * 6; x.quadraticCurveTo(px + Math.random() * 4 - 1, py - 5 + Math.random() * 10, nx, ny); px = nx; py = ny; }
+      x.moveTo(17, 33); x.quadraticCurveTo(30, 35.5, px + 2, 31); x.stroke();
+      x.restore();
+      // brass plaque
+      const pw = w * 0.5, ph = h * 0.06, py0 = h * 0.9;
+      const pg = x.createLinearGradient(0, py0 - ph / 2, 0, py0 + ph / 2); pg.addColorStop(0, '#f0cf7a'); pg.addColorStop(0.5, '#b8862e'); pg.addColorStop(1, '#e2b45a');
+      x.fillStyle = pg; x.fillRect(w / 2 - pw / 2, py0 - ph / 2, pw, ph);
+      x.fillStyle = '#2a1a08'; x.font = `600 ${Math.round(ph * 0.42)}px ${BODY}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(caption, w / 2, py0 + 1);
+    }
+    // trophies among the bottles (shapes shared with the Trophées room)
+    buildShelfTrophies() {
+      const S = Rugby.TrophyRoom && Rugby.TrophyRoom.SHAPES;
+      if (!S) return;
+      const env = this.bottleEnv || null;
+      const gold = new THREE.MeshPhysicalMaterial({ color: 0xe0b45a, metalness: 1, roughness: 0.2, clearcoat: 0.4, envMap: env, envMapIntensity: 1.4 });
+      const silver = new THREE.MeshPhysicalMaterial({ color: 0xdfe3e8, metalness: 1, roughness: 0.16, clearcoat: 0.4, envMap: env, envMapIntensity: 1.4 });
+      const wood = new THREE.MeshStandardMaterial({ color: 0x3a1f10, roughness: 0.45, envMap: env, envMapIntensity: 0.4 });
+      const stone = new THREE.MeshPhysicalMaterial({ color: 0x15151a, roughness: 0.25, clearcoat: 0.7, envMap: env, envMapIntensity: 0.6 });
+      for (const [k, mat, x, y, z, s, ry] of (this.trophySpots || [])) {
+        const o = S[k](k === 'shield' ? silver : mat === 'silver' ? silver : gold, wood, null, stone);
+        o.position.set(x, y, z); o.scale.setScalar(s); o.rotation.y = ry || 0;
+        o.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } });
+        this.scene.add(o);
+      }
     }
     ballCanvas() {
       const c = canvas(256, 128), x = c.getContext('2d');
@@ -1027,23 +1238,6 @@
       x.lineWidth = 2; x.strokeStyle = `rgba(255,236,232,${a})`; x.beginPath(); x.ellipse(W / 2, H - 26, 34, 18, 0, 0, 7); x.stroke();
       x.shadowBlur = 0;
       if (this.neonTex) this.neonTex.needsUpdate = true;
-    }
-    drawTV(t) {
-      const c = this.tvCanvas, x = c.getContext('2d'), W = c.width, H = c.height;
-      for (let i = 0; i < 10; i++) { x.fillStyle = i % 2 ? '#2f8a3a' : '#2a7d34'; x.fillRect(i * W / 10, 0, W / 10 + 1, H); }
-      x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 2;
-      for (const u of [0.08, 0.5, 0.92]) { x.beginPath(); x.moveTo(W * u, 0); x.lineTo(W * u, H); x.stroke(); }
-      x.setLineDash([8, 8]); for (const u of [0.3, 0.7]) { x.beginPath(); x.moveTo(W * u, 0); x.lineTo(W * u, H); x.stroke(); } x.setLineDash([]);
-      for (let i = 0; i < 14; i++) {
-        const px = W * (0.3 + 0.4 * (0.5 + 0.5 * Math.sin(t * 0.4 + i * 1.7))) + Math.sin(t * 1.3 + i) * 30, py = H * (0.15 + (i % 7) * 0.12) + Math.cos(t * 0.9 + i) * 10;
-        x.fillStyle = i < 7 ? '#1e5bff' : '#e8e8e8'; x.beginPath(); x.arc(px, py, 6, 0, 7); x.fill();
-      }
-      x.fillStyle = '#c69a4a'; x.beginPath(); x.ellipse(W * (0.5 + 0.2 * Math.sin(t * 0.5)), H * 0.5, 5, 3.5, 0.4, 0, 7); x.fill();
-      x.fillStyle = 'rgba(8,12,24,0.85)'; x.fillRect(12, 12, 170, 30);
-      x.fillStyle = '#f5c542'; x.fillRect(12, 12, 6, 30);
-      x.fillStyle = '#fff'; x.font = `400 24px ${DISPLAY}`; x.textBaseline = 'middle'; x.fillText('TOU 21 - 17 SFP', 26, 28);
-      x.fillStyle = 'rgba(0,0,0,0.15)'; for (let y = 0; y < H; y += 3) x.fillRect(0, y, W, 1);
-      this.tvTex && (this.tvTex.needsUpdate = true);
     }
     buildLights() {
       const s = this.scene;
@@ -1189,8 +1383,8 @@
       this.scoreC = canvas(512, 320);
       this.score = { names: ['', ''], sc: [0, 0], round: 0, drink: '', note: '' };
       this.drawScore();
-      const g = new THREE.Group(); g.position.set(4.42, 2.56, -3.36); g.rotation.y = -0.16; this.scene.add(g);
-      const w = 1.06, h = 0.64, d = 0.03;
+      const g = new THREE.Group(); g.position.set(4.42, 2.72, -3.36); g.rotation.y = -0.16; this.scene.add(g);
+      const w = 0.92, h = 0.555, d = 0.03;
       const fm = new THREE.MeshStandardMaterial({ map: tex(woodCanvas(256, 64, { base: '#2c1a0e', plank: 64 })), roughness: 0.6 });
       for (const [fw, fh, fx, fy] of [[w + 2 * d, d, 0, h / 2 + d / 2], [w + 2 * d, d, 0, -h / 2 - d / 2], [d, h, -w / 2 - d / 2, 0], [d, h, w / 2 + d / 2, 0]]) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.04), fm); m.position.set(fx, fy, 0.02); m.castShadow = true; g.add(m);
@@ -1270,8 +1464,7 @@
         this.neonGlow.material.opacity = off ? 0.12 : 0.25;
         this._nf = off ? 0.04 + Math.random() * 0.06 : 3.5 + Math.random() * 5.5;
       }
-      this._tvT = (this._tvT || 0) + dt;
-      if (this._tvT > 0.12) { this._tvT = 0; this.drawTV(t); this.tvLight.intensity = 0.4 + Math.random() * 0.2; }
+      this.tvTick(dt);
       for (const p of this.patrons) {
         p.cheer = Math.max(excite, damp(p.cheer, 0, 1.5, dt));
         const hop = chant ? Math.max(0, Math.sin(t * Math.PI * 4 + p.ph * 0.3)) * 0.06 : 0;

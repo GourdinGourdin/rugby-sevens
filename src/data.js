@@ -33,13 +33,13 @@
   // ---------- packs ----------
   R.PACKS = [
     { id: 'bronze', price: 40, cards: 3, odds: { bronze: 0.8, silver: 0.18, gold: 0.02 }, guarantee: null,
-      get name() { return tr('Pack Bronze', 'Bronze Pack'); }, get blurb() { return tr('3 joueurs · surtout du bronze', '3 players · mostly bronze'); } },
+      get name() { return 'Bronze Pack'; }, get blurb() { return tr('3 joueurs · surtout du bronze', '3 players · mostly bronze'); } },
     { id: 'silver', price: 90, cards: 4, odds: { bronze: 0.45, silver: 0.45, gold: 0.1 }, guarantee: 'silver',
-      get name() { return tr('Pack Argent', 'Silver Pack'); }, get blurb() { return tr('4 joueurs · 1 argent ou mieux', '4 players · 1 silver or better'); } },
+      get name() { return 'Silver Pack'; }, get blurb() { return tr('4 joueurs · 1 argent ou mieux', '4 players · 1 silver or better'); } },
     { id: 'gold', price: 180, cards: 5, odds: { bronze: 0.15, silver: 0.5, gold: 0.33, icon: 0.02 }, guarantee: 'gold',
-      get name() { return tr('Pack Or', 'Gold Pack'); }, get blurb() { return tr('5 joueurs · 1 or garanti · chance de légende', '5 players · 1 gold guaranteed · icon chance'); } },
+      get name() { return 'Gold Pack'; }, get blurb() { return tr('5 joueurs · 1 or garanti · chance de légende', '5 players · 1 gold guaranteed · icon chance'); } },
     { id: 'icon', price: 450, cards: 3, odds: { silver: 0.2, gold: 0.8 }, guarantee: 'icon',
-      get name() { return tr('Pack Légende', 'Icon Pack'); }, get blurb() { return tr('3 joueurs · 1 légende garantie', '3 players · 1 icon legend guaranteed'); } },
+      get name() { return 'Icon Pack'; }, get blurb() { return tr('3 joueurs · 1 légende garantie', '3 players · 1 icon legend guaranteed'); } },
   ];
   R.DUPE_REFUND = { bronze: 12, silver: 30, gold: 70, icon: 180 };
 

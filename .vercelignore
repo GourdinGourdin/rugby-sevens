@@ -1,0 +1,8 @@
+.claude
+.git
+node_modules
+docs
+tests
+tools
+!tools/lab
+*.md

@@ -85,7 +85,7 @@
         <path d="M118 300L200 196V300Z" fill="#000" opacity=".1"/><path d="M0 0H70L0 60Z" fill="#fff" opacity=".18"/>
         <g filter="${u('e')}" fill="none" stroke="${u('tx')}" stroke-width="2"><path d="M26 32H174L186 44V256L174 268H26L14 256V44Z"/></g>
         <path d="M14 44L1 22M186 44L199 22M14 256L1 278M186 256L199 278" stroke="#fff" stroke-opacity=".55" stroke-width="1"/>
-        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="${g ? 150 : 146}" font-size="${g ? 70 : 60}" letter-spacing="2">${g ? tr('OR', 'GOLD') : tr('ARGENT', 'SILVER')}</text><text x="100" y="${g ? 204 : 198}" font-size="${g ? 54 : 50}" letter-spacing="4">PACK</text></g>
+        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="${g ? 150 : 146}" font-size="${g ? 70 : 60}" letter-spacing="2">${g ? 'GOLD' : 'SILVER'}</text><text x="100" y="${g ? 204 : 198}" font-size="${g ? 54 : 50}" letter-spacing="4">PACK</text></g>
         ${g ? `<g style="mix-blend-mode:screen" fill="none" stroke-linecap="round"><path d="M-6 236C40 214 70 238 112 196S168 120 214 108" stroke="#fff6c8" stroke-width="5" opacity=".55" filter="${u('bl')}"/><path d="M-6 236C40 214 70 238 112 196S168 120 214 108" stroke="#fff" stroke-width="1.1"/>
           <path d="M-8 96C30 78 54 104 92 70S150 30 210 40" stroke="#fff6c8" stroke-width="4" opacity=".45" filter="${u('bl')}"/><path d="M-8 96C30 78 54 104 92 70S150 30 210 40" stroke="#fff" stroke-width=".8" opacity=".9"/></g>` : ''}`;
     } else {
@@ -105,8 +105,8 @@
         <g fill="${u('tx')}" filter="${u('e')}"><path d="M100 176c-8 0-16-3-22-8l2-2c6 5 13 7 20 7s14-2 20-7l2 2c-6 5-14 8-22 8z"/>${leaves.join('')}</g>
         <g fill="${u('tx')}" filter="${u('e')}"><path d="${STAR(80, 72, 5)}"/><path d="${STAR(100, 66, 6.5)}"/><path d="${STAR(120, 72, 5)}"/></g>
         <g filter="${u('e2')}"><path d="${shield}" fill="#f6f3ec" stroke="${u('tx')}" stroke-width="2.4"/></g>
-        <text x="100" y="138" ${FONT} font-size="22" letter-spacing="1.5" text-anchor="middle" fill="#14110b">${tr('LÉGENDE', 'ICON')}</text>
-        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="232" font-size="36" letter-spacing="2.5">${tr('PACK LÉGENDE', 'ICON PACK')}</text></g>`;
+        <text x="100" y="138" ${FONT} font-size="22" letter-spacing="1.5" text-anchor="middle" fill="#14110b">ICON</text>
+        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="232" font-size="36" letter-spacing="2.5">ICON PACK</text></g>`;
     }
     const engr = t === 'icon' ? '#e8c45a' : M.dark;
     return `<svg class="pk-svg" viewBox="0 0 200 300" preserveAspectRatio="none" aria-hidden="true"><defs>

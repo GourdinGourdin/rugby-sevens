@@ -150,7 +150,7 @@
 .pq-chant { position:absolute; left:50%; top:clamp(118px, 18vh, 170px); transform: translateX(-50%); font:400 clamp(28px, 4.2vw, 54px)/1 var(--disp); letter-spacing:4px; color: var(--gold2); white-space:nowrap; opacity:0;
   text-shadow: 0 0 26px rgba(232,182,76,.55), 0 4px 16px rgba(0,0,0,.9); }
 .pq-chant span { display:inline-block; }
-.pq-bubble { position:absolute; left:0; top:0; font:400 30px/1 var(--disp); letter-spacing:1px; padding:7px 14px 4px; border-radius:14px; background: var(--ivory); color: var(--ink); box-shadow: 0 10px 24px rgba(0,0,0,.45); opacity:0; white-space:nowrap; max-width: 46vw; }
+.pq-bubble { position:absolute; left:0; top:0; font:400 30px/1 var(--disp); letter-spacing:1px; padding:7px 14px 4px; border-radius:14px; background: var(--ivory); color: var(--ink); box-shadow: 0 10px 24px rgba(0,0,0,.45); opacity:0; white-space:nowrap; max-width: 46vw; will-change: transform; backface-visibility: hidden; }
 .pq-bubble.talk { font: 600 15px/1.3 var(--body); letter-spacing:0; white-space:normal; width:max-content; max-width:min(320px, 44vw); padding:10px 14px; }
 .pq-bubble::after { content:''; position:absolute; left:50%; bottom:-9px; margin-left:-8px; border:8px solid transparent; border-top-color: var(--ivory); border-bottom:0; }
 .pq-bubble.docked::after { bottom:auto; top:-9px; border-top-color:transparent; border-bottom:8px solid var(--ivory); border-top:0; }
@@ -568,7 +568,10 @@
         const bh = be.offsetHeight || 40, bw = be.offsetWidth || 120, W = this.root.clientWidth || 800;
         const topY = this.root.classList.contains('calm') ? 12 : this.topEl.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top + 12; // never over the plates / scoreboard
         const y = docked ? pos[1] + bh : Math.max(pos[1] - rise, bh + topY), x = clamp(pos[0], bw / 2 + 10, W - bw / 2 - 10);
-        be.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${(0.6 + 0.4 * smooth(b.t * 8)).toFixed(3)})`;
+        // ease the anchor toward the head instead of pinning it every frame: the camera push-in and the head bob made it jitter
+        const sp = b.sp || (b.sp = [x, y]), kf = 1 - Math.exp(-dt * 7);
+        sp[0] += (x - sp[0]) * kf; sp[1] += (y - sp[1]) * kf;
+        be.style.transform = `translate3d(${Math.round(sp[0])}px,${Math.round(sp[1])}px,0) translate(-50%,-100%) scale(${(0.6 + 0.4 * smooth(b.t * 8)).toFixed(3)})`;
       }
       // achievement toasts, one at a time
       if (this.toastCur) {

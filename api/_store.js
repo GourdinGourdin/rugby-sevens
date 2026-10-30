@@ -9,7 +9,7 @@ async function sb(path, opt = {}) {
   const r = await fetch(`${SB_URL}/rest/v1/${path}`, Object.assign({}, opt, {
     headers: Object.assign({ apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' }, opt.headers || {}),
   }));
-  if (!r.ok) throw new Error(`supabase ${r.status}`);
+  if (!r.ok) { let m = ''; try { const j = await r.json(); m = j.code || j.message || ''; } catch (e) { /* ignore */ } throw new Error(`supabase ${r.status} ${m}`.trim()); }
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }

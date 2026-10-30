@@ -212,7 +212,7 @@
     const prize = f.stage === 'league' ? tr('Victoire +{p}', 'Win +{p}', { p: S.PRIZE.win }) : f.stage === 'sf' ? tr('Victoire +{p}', 'Win +{p}', { p: S.PRIZE.semiWin }) : tr('Remporte le Bouclier', 'Win the Shield');
     const side = (t, r, you, flip) => `<div class="sn-side${flip ? ' r' : ''}" style="--c1:${t.colors.primary}">
         ${heroImg(t, flip)}
-        <div class="sn-side-in" style="text-shadow:0 2px 14px rgba(0,0,0,.75)">${R.Cards.crest(t)}<div class="sn-side-n"><small>${you ? tr('Toi', 'You') : tr('Adversaire', 'Opponent')} · ${r ? ord(r.pos) : ''}</small><b>${esc(t.name)}</b><span class="sn-ovr">${t.rating}<i>${tr('GÉN', 'OVR')}</i></span>${formHTML(r ? r.form : [])}</div></div></div>`;
+        <div class="sn-side-in" style="text-shadow:0 2px 14px rgba(0,0,0,.75)">${R.Cards.crest(t)}<div class="sn-side-n"><small>${you ? esc(R.Save.nickname || tr('Toi', 'You')) : tr('Adversaire', 'Opponent')} · ${r ? ord(r.pos) : ''}</small><b>${esc(t.name)}</b><span class="sn-ovr">${t.rating}<i>${tr('GÉN', 'OVR')}</i></span>${formHTML(r ? r.form : [])}</div></div></div>`;
     return `<div class="sn-hero">
       <div class="sn-hero-k"><span class="cp-kicker">${esc(S.stageLabel(st, f))} · ${tr('prochain match', 'next match')}</span><span class="sn-venue">${home ? tr('DOMICILE', 'HOME') : tr('EXTÉRIEUR', 'AWAY')}</span></div>
       <div class="sn-vs">${side(me, rowOf(st.team), true, false)}<div class="sn-vsx">VS</div>${side(op, rowOf(oppId), false, true)}</div>

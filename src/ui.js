@@ -23,17 +23,20 @@
   }
 
   // ---------- routing ----------
-  const SCREENS = ['hub', 'teams', 'packs', 'club', 'challenges', 'pint', 'cup', 'season', 'training', 'settings'];
-  const MUSIC = { hub: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint', cup: 'menu', season: 'menu', training: 'menu', settings: 'menu' };
+  const SCREENS = ['hub', 'register', 'teams', 'packs', 'club', 'challenges', 'pint', 'cup', 'season', 'training', 'settings'];
+  const MUSIC = { hub: 'menu', register: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint', cup: 'menu', season: 'menu', training: 'menu', settings: 'menu' };
   const renderers = {}, refreshers = [], inits = [], syncers = [];   // extra screens register themselves (cupui.js, trainingui.js, settings.js)
   let ctx = null, current = 'hub';
   function show(name) {
+    // first launch: no nickname yet, the registration screen stands in for the hub
+    if (name === 'hub' && !R.Save.nickname) name = 'register';
     if (name === 'teams') { pick.mode = pick.cupNext ? 'cup' : 'match'; pick.cupNext = false; }
     current = name;
     for (const s of SCREENS) $(s).classList.toggle('hidden', s !== name);
     if (name === 'teams') { renderTeams(); sidesHeroPump(); }
     if (name === 'packs') renderPacks();
     if (name === 'hub' && R.Daily) R.Daily.check();
+    if (name === 'register') regSync(true);
     if (name === 'hub' && document.querySelector('img[data-hero]:not(.ready)')) hubHeroes();   // re-arm the hero pump if a render never landed
     if (name === 'club') { slotSel = -1; renderClub(); }
     if (renderers[name]) renderers[name]();
@@ -50,6 +53,7 @@
     const ups = R.Upgrade ? R.Upgrade.ready().length : 0;
     for (const el of document.querySelectorAll("[data-club-count]")) el.textContent = tr('{n} / {all} joueurs collectionnés', '{n} / {all} players collected', { n, all: R.CARD_POOL.length }) + (ups ? ' · ' + (ups > 1 ? tr('{u} montées de niveau prêtes', '{u} level-ups ready', { u: ups }) : tr('1 montée de niveau prête', '1 level-up ready')) : '');
     for (const el of document.querySelectorAll('[data-trophies]')) el.textContent = d.trophies || 0;
+    for (const el of document.querySelectorAll('[data-nick]')) el.textContent = R.Save.nickname || '';
     for (const f of refreshers) f(d);
     for (const el of document.querySelectorAll('[data-record]')) el.textContent = d.played ? tr('Bilan : {w}V {d}N {l}D', 'Record: {w}W {d}D {l}L', { w: d.won, d: d.drawn, l: d.played - d.won - d.drawn }) : '';
   }
@@ -345,8 +349,7 @@
     pump();
   }
   function dressHub() {
-    const b = document.querySelector('[data-brand]');
-    if (b && R.Brand) b.innerHTML = R.Brand.lockup();
+    for (const b of document.querySelectorAll('[data-brand]')) if (R.Brand) b.innerHTML = R.Brand.lockup();
     dressFan();
     finishBoot();
   }
@@ -380,6 +383,21 @@
       R.Athlete.ready().then(() => { requestAnimationFrame(() => { hubHeroes(); setTimeout(finish, 120); }); }, finish);
       setTimeout(finish, 6000);
     } else { hubHeroes(); finish(); }
+  }
+
+  // ---------- registration (first launch): pick a nickname, then the hub ----------
+  function regSync(focus) {
+    const inp = $('regNick'); if (!inp) return;
+    const ok = !!R.Save.cleanNick(inp.value);
+    $('regGo').disabled = !ok;
+    $('regRule').classList.toggle('bad', !!inp.value.trim() && !ok);
+    if (focus) setTimeout(() => { if (current === 'register') inp.focus({ preventScroll: true }); }, 60);
+  }
+  function regSubmit(e) {
+    if (e) e.preventDefault();
+    if (!R.Save.setNickname($('regNick').value)) { ctx.audio.play('error'); regSync(); return; }
+    ctx.audio.init(); ctx.audio.play('menu');
+    show('hub');
   }
 
   // ---------- wiring ----------
@@ -458,6 +476,8 @@
       $('cardGrid').addEventListener('click', placeCard, true);
       $('cardGrid').addEventListener('click', cardClick);
       $('playClub').onclick = () => { pick.mode = 'match'; pick.A = 'myclub'; pick.side = 'B'; show('teams'); };
+      $('regForm').addEventListener('submit', regSubmit);
+      $('regNick').addEventListener('input', () => regSync());
       // the pub screen (#pint) is src/pintui.js
       for (const f of inits) f(ctx);
       R.Save.onChange(refresh);
@@ -476,7 +496,7 @@
       dressHub();
       // Escape steps back out of a sub-screen (matches handle Escape themselves)
       addEventListener('keydown', (e) => {
-        if (e.code !== 'Escape' || e.repeat || current === 'hub' || $(current).classList.contains('hidden') || !$('opening').classList.contains('hidden') || document.querySelector('.walkout')) return;
+        if (e.code !== 'Escape' || e.repeat || current === 'hub' || current === 'register' || $(current).classList.contains('hidden') || !$('opening').classList.contains('hidden') || document.querySelector('.walkout')) return;
         show(current === 'teams' && pick.mode === 'cup' ? 'cup' : 'hub');
       });
       refresh();

@@ -34,6 +34,9 @@
   function build() {
     $('settingsBody').innerHTML = `
       <div class="st-grid">
+        <section class="cp-panel"><h3>${tr('PROFIL', 'PROFILE')}</h3>
+          ${rowHTML(tr('Pseudo', 'Nickname'), tr('3 à 16 caractères : lettres, chiffres, espace, _ ou -', '3 to 16 characters: letters, digits, space, _ or -'), `<form class="st-nick" id="stNickForm" autocomplete="off"><input id="stNick" type="text" maxlength="16" spellcheck="false" aria-label="${tr('Pseudo', 'Nickname')}"><button class="btn-s" type="submit">${tr('Enregistrer', 'Save')}</button></form>`)}
+        </section>
         <section class="cp-panel"><h3>${tr('LANGUE', 'LANGUAGE')}</h3>
           ${rowHTML(tr('Langue', 'Language'), tr('Français ou anglais. Le changement est immédiat.', 'French or English. Switches instantly.'), R.I18n.switchHTML())}
         </section>
@@ -79,6 +82,7 @@
     const set = (k, v) => { const e = body.querySelector(`[data-sw="${k}"]`); if (e) e.setAttribute('aria-checked', v); };
     set('sound', !d.sfxMuted); set('replays', d.replays !== false); set('commentary', d.commentary !== false);
     const vol = $('stVol'); if (vol && document.activeElement !== vol) vol.value = d.musicVol;
+    const nk = $('stNick'); if (nk && document.activeElement !== nk) nk.value = Save.nickname || '';
     UI.syncMatchSettings();
   }
 
@@ -120,6 +124,13 @@
           if (R.Season) R.Season.abandon();
           sync(); UI.toast(tr('Progression réinitialisée', 'Progress reset'));
         } else if (b.id === 'stTrain') UI.show('training');
+      });
+      body.addEventListener('submit', (e) => {
+        if (e.target.id !== 'stNickForm') return;
+        e.preventDefault();
+        const inp = $('stNick');
+        if (Save.setNickname(inp.value)) { inp.value = Save.nickname; inp.blur(); ctx.audio.play('menu'); UI.toast(tr('Pseudo enregistré : {n}', 'Nickname saved: {n}', { n: Save.nickname })); }
+        else { ctx.audio.play('error'); UI.toast(tr('Pseudo invalide : 3 à 16 caractères (lettres, chiffres, espace, _ ou -)', 'Invalid nickname: 3 to 16 characters (letters, digits, space, _ or -)')); }
       });
       body.addEventListener('input', (e) => {
         if (e.target.id !== 'stVol') return;

@@ -716,11 +716,13 @@
       ctx.fillText(`${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')} · ${TX(g.half === 1 ? '1ST HALF' : '2ND HALF')}${g.timeUp ? TX(' · TIME UP') : ''}`, X + W / 2, Y + H - 8);
       // attack direction
       if (!g.autopilot) {
-        const d = g.dir(0), txt = d > 0 ? `${g.teams[0].name} ATTACK ▶` : `◀ ${g.teams[0].name} ATTACK`;
+        const me = this.hudMe || 0, who = (this.hudNick ? String(this.hudNick).toUpperCase() + ' · ' : '') + g.teams[me].name;
+        const d = g.dir(me), txt = d > 0 ? `${who} ATTACK ▶` : `◀ ${who} ATTACK`;
         ctx.font = `400 22px ${DISPLAY}`;
         const tw = ctx.measureText(txt).width + 22, bx = d > 0 ? this.w - tw - 14 : 14;
-        ctx.fillStyle = k0.main; this.round(bx, Y + H + 10, tw, 30, 8); ctx.fill();
-        ctx.fillStyle = k0.text; ctx.textAlign = 'center'; ctx.fillText(txt, bx + tw / 2, Y + H + 26);
+        const km = me ? k1 : k0;
+        ctx.fillStyle = km.main; this.round(bx, Y + H + 10, tw, 30, 8); ctx.fill();
+        ctx.fillStyle = km.text; ctx.textAlign = 'center'; ctx.fillText(txt, bx + tw / 2, Y + H + 26);
       }
       if (ui && ui.hint && !this.touchUI) {
         ctx.textAlign = 'center';

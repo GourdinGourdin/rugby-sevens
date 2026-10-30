@@ -196,7 +196,7 @@
     const shadow = '0 2px 14px rgba(0,0,0,.75)';
     // the render sits behind the crest and name: absolutely positioned, so the text needs position to paint above it
     const side = (t, you) => `<div class="cp-side-t" style="--c1:${t.colors.primary};position:relative;min-height:110px">
-      ${heroImg(t, you)}<span style="position:relative">${R.Cards.crest(t)}</span><b style="position:relative;text-shadow:${shadow}">${esc(t.name)}</b><small style="position:relative;text-shadow:${shadow}">${you ? 'You' : 'Opponent'} · ${t.rating}</small></div>`;
+      ${heroImg(t, you)}<span style="position:relative">${R.Cards.crest(t)}</span><b style="position:relative;text-shadow:${shadow}">${esc(t.name)}</b><small style="position:relative;text-shadow:${shadow}">${you ? esc(R.Save.nickname || R.I18n.tr('Toi', 'You')) : R.I18n.tr('Adversaire', 'Opponent')} · ${t.rating}</small></div>`;
     return `<div class="cp-hero"><div class="cp-kicker">${esc(C.stageLabel(st, f))} · next match</div>
       <div class="cp-vs">${side(me, false)}<div class="cp-vsx">VS</div>${side(op, true)}</div>
       <div class="cp-hero-foot"><span class="cp-pz"><i class="coin"></i>${prize}</span><span class="dim">${st.settings.difficulty.charAt(0).toUpperCase() + st.settings.difficulty.slice(1)} · ${st.settings.halfLength / 60} min halves</span><button class="btn" id="cupPlay">PLAY MATCH</button></div></div>`;

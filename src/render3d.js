@@ -26,6 +26,8 @@
   const BS = 1.1; // ball scale (the lathe profile is real Size-5 proportions; slight oversize for readability)
   // post-processing scripts (vendor/three-post.js) are optional: without them the match renders directly
   const POST = !!(THREE.EffectComposer && THREE.RenderPass && THREE.ShaderPass && THREE.UnrealBloomPass);
+  // drawing-buffer budget at high quality, in device pixels (resize)
+  const HIGH_PX = 3.4e6;
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -537,7 +539,7 @@
     }
     applyQuality(q) {
       if (q === this.quality && this.qualityApplied) return;
-      this.quality = q; this.qualityApplied = true;
+      this.quality = q; this.qualityApplied = true; this.resK = 1;
       const low = q === 'low';
       this.gl.shadowMap.type = low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
       const ms = low ? 1024 : 2048;
@@ -555,13 +557,29 @@
     }
     usePost() { return !!this.post && this.quality !== 'low'; }
 
-    resize() {
+    // re-size only when the 3D pixel ratio actually changes (adaptive resolution, menu dimming)
+    refit() { if (Math.abs(this.pickDpr() - (this.dpr || 0)) > 1e-3) this.resize(); }
+    pickDpr() {
       const low = this.quality === 'low';
-      // high renders at native pixel ratio on retina; low caps near 0.9 MP (a phone at dpr 3 would otherwise shade 3-4 MP)
-      let dpr = Math.min(low ? 1.5 : 2, root.devicePixelRatio || 1);
+      const native = root.devicePixelRatio || 1, px = Math.max(1, root.innerWidth * root.innerHeight);
+      let dpr = Math.min(low ? 1.5 : 2, native);
       // low: cap the drawing buffer near 0.9 MP (a phone at dpr 3 would otherwise shade 3-4 MP per frame)
-      if (low) dpr = Math.max(0.75, Math.min(dpr, Math.sqrt(900000 / Math.max(1, root.innerWidth * root.innerHeight))));
+      if (low) dpr = Math.max(0.75, Math.min(dpr, Math.sqrt(900000 / px)));
+      // high: a pixel budget instead of native retina. A 1440x900 window at dpr 2 is 5.2 MP of HDR, MSAA, bloom and
+      // FXAA per frame (~40 fps on an M5); ~3.4 MP (dpr ~1.6 there) is indistinguishable after FXAA and holds 60+.
+      // A 1080p screen at dpr 1 is under budget and stays native.
+      else dpr = Math.max(Math.min(1, dpr), Math.min(dpr, Math.sqrt(HIGH_PX / px)));
+      // adaptive resolution (see govern): scales the 3D buffer down when frames miss the display's refresh
+      dpr = Math.max(Math.min(1, dpr), dpr * (this.resK || 1));
+      // backdrop behind a blurred, darkened menu screen: nobody can see the detail, shade a quarter of it
+      if (this.dimmed) dpr = Math.min(dpr, 1);
+      return dpr;
+    }
+    resize() {
+      const dpr = this.pickDpr(), native = root.devicePixelRatio || 1;
       this.dpr = dpr;
+      // the 2D broadcast HUD stays at the screen's own pixel ratio so text is crisp
+      this.hudDpr = Math.min(2, native);
       this.w = root.innerWidth; this.h = root.innerHeight;
       this.gl.setPixelRatio(dpr);
       this.gl.setSize(this.w, this.h, true);
@@ -574,7 +592,7 @@
         this.fxaa.enabled = this.quality !== 'low';
         this.fxaa.uniforms.resolution.value.set(1 / (this.w * dpr), 1 / (this.h * dpr));
       }
-      this.hud.width = Math.floor(this.w * dpr); this.hud.height = Math.floor(this.h * dpr);
+      this.hud.width = Math.floor(this.w * this.hudDpr); this.hud.height = Math.floor(this.h * this.hudDpr);
       this.hud.style.width = this.w + 'px'; this.hud.style.height = this.h + 'px';
       this.camera.aspect = this.w / this.h;
       // keep a constant horizontal field of view (~41°), derive the vertical one
@@ -594,10 +612,19 @@
         let rt;
         if (gl2 && THREE.WebGLMultisampleRenderTarget) {
           rt = new THREE.WebGLMultisampleRenderTarget(16, 16, opts);
-          try { const ctx = gl.getContext(); rt.samples = Math.min(8, ctx.getParameter(ctx.MAX_SAMPLES) || 4); } catch (e) { rt.samples = 4; }
+          // 4x: with FXAA on top and a ~1.6 dpr buffer, 8x looked the same and cost a third of the frame
+          try { const ctx = gl.getContext(); rt.samples = Math.min(4, ctx.getParameter(ctx.MAX_SAMPLES) || 4); } catch (e) { rt.samples = 4; }
         }
         else rt = new THREE.WebGLRenderTarget(16, 16, opts);
         const comp = new THREE.EffectComposer(gl, rt);
+        // only the scene needs multisampling: the composer's second buffer (which only ever takes full-screen
+        // post passes) is a plain target, and draw() points the scene at the multisampled one every frame
+        if (rt.samples) {
+          comp.renderTarget1.dispose();
+          comp.renderTarget1 = new THREE.WebGLRenderTarget(16, 16, Object.assign({}, opts, { depthBuffer: false }));
+          comp.renderTarget1.texture.name = 'EffectComposer.rt1';
+          this.sceneRT = comp.renderTarget2;
+        }
         comp.addPass(new THREE.RenderPass(this.scene, this.camera));
         const dof = new THREE.ShaderPass(DOF);
         dof.enabled = false;
@@ -3255,7 +3282,34 @@
     banner(text, color) { this.bannerState = { text: TX(text), color, t: 0 }; }
 
 
+    // adaptive resolution: the rAF interval tells the display's refresh (its fast decile) and whether frames keep up.
+    // When over a quarter of ~1.5 s of frames miss it, the 3D buffer steps down 10 % (never under 70 % of the budget
+    // or dpr 1); after a long calm stretch it steps back up, waiting longer each time a step up had to be undone.
+    govern() {
+      const now = performance.now(), d = this.govT ? now - this.govT : 0;
+      this.govT = now;
+      if (!(d > 0) || d > 250 || this.quality === 'low' || this.dimmed) return;
+      const G = this.gov || (this.gov = { dts: new Float32Array(96), sort: new Float32Array(96), i: 0, calm: 0, need: 4, raised: false });
+      G.dts[G.i++] = d;
+      if (G.i < G.dts.length) return;
+      G.i = 0;
+      G.sort.set(G.dts); G.sort.sort();
+      const vs = Math.min(G.sort[9], 1000 / 58), slow = vs * 1.45;
+      let miss = 0;
+      for (let k = 0; k < G.dts.length; k++) if (G.dts[k] > slow) miss++;
+      const k0 = this.resK || 1;
+      if (miss > G.dts.length * 0.25 && k0 > 0.7 + 1e-6) {
+        this.resK = Math.max(0.7, k0 - 0.1);
+        if (G.raised) G.need = Math.min(40, G.need * 2);
+        G.calm = 0; G.raised = false;
+        this.refit();
+      } else if (miss < G.dts.length * 0.03 && k0 < 1) {
+        if (++G.calm >= G.need) { G.calm = 0; G.raised = true; this.resK = Math.min(1, k0 + 0.1); this.refit(); }
+      } else G.calm = 0;
+    }
+
     draw(g, dt, ui) {
+      this.govern();
       this.lead = ui && ui.lead > 0 && !(g.hitStop > 0) ? Math.min(ui.lead, 1 / 60) : 0;
       this.time += dt;
       const base = g.__base || g;
@@ -3290,6 +3344,8 @@
       if (this.usePost()) {
         this.updateDof(dt);
         this.post.grade.uniforms.uTime.value = this.time;
+        // the RenderPass draws into readBuffer: keep that the multisampled target whatever the pass swaps did last frame
+        if (this.sceneRT) { const c = this.post.comp; c.readBuffer = this.sceneRT; c.writeBuffer = c.renderTarget1 === this.sceneRT ? c.renderTarget2 : c.renderTarget1; }
         this.post.comp.render(dt);
       } else this.gl.render(this.scene, this.camera);
       this.drawOverlay(g, dt, ui);
@@ -4628,7 +4684,7 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, this.hud.width, this.hud.height);
       if (this.menuMode) return;
-      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.setTransform(this.hudDpr, 0, 0, this.hudDpr, 0, 0);
       if (this.walk) { this.drawWalkOverlay(g); return; }
       // soft broadcast vignette
       if (!this.vig || this.vig.w !== this.w || this.vig.h !== this.h) {

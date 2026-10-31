@@ -39,6 +39,7 @@
   ctl.finish = () => { if (ctl.finished) return; ctl.finished = true; if (ctl.waiting) reveal(); else boot.classList.add('holding'); };
   ctl.fail = () => { if (ctl.failed || ctl.revealed) return; ctl.failed = true; ctl.impl = start2d(); if (ctl.skipped && ctl.impl) ctl.impl.skip(); };
   const skip = (e) => {
+    if (e && e.type === 'keydown' && e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     if (e && e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey || /^(Shift|Meta|Control|Alt|AltGraph|CapsLock|OS|Fn|Hyper|Super)$/.test(e.key))) return;
     if (ctl.skipped) return;
     ctl.skipped = true;

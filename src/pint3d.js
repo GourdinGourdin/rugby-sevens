@@ -2694,6 +2694,7 @@
       this.container = container;
       this.mode = opts.mode === 'duo' ? 'duo' : 'cpu';
       this.duo = this.mode === 'duo';
+      this.online = !!opts.online;   // online duel (src/online.js): each player drinks with SPACE on their own computer
       this.level = PINT.DIFF[opts.difficulty] ? opts.difficulty : 'normal';
       this.colors = ['#3B6CFF', '#E5484D'];
       this.names = (opts.names || (this.duo ? [PB('Joueur 1'), PB('Joueur 2')] : [PB('Toi'), 'Jean-Mi'])).map((n) => String(n));
@@ -2727,7 +2728,7 @@
       this._initView(container);
 
       // HUD
-      const keys = (this.duo ? (this.touch ? ['TOUCHE GAUCHE', 'TOUCHE DROITE'] : ['ESPACE', 'ENTRÉE']) : [this.touch ? 'TAPE L\'ÉCRAN' : 'ESPACE', '']).map(PB);
+      const keys = (this.online ? ['ESPACE', 'ESPACE'] : this.duo ? (this.touch ? ['TOUCHE GAUCHE', 'TOUCHE DROITE'] : ['ESPACE', 'ENTRÉE']) : [this.touch ? 'TAPE L\'ÉCRAN' : 'ESPACE', '']).map(PB);
       this.hud = new Rugby.PintHUD(container, { tune: PINT.TUNE, keys, colors: this.colors });
       if (this.touch) { this.hud.root.classList.add('pq-touch'); this.hud.el.x.textContent = PB('✕ QUITTER'); }
       this.hud.el.x.addEventListener('click', (e) => { e.stopPropagation(); this._back(); });
@@ -3150,7 +3151,7 @@
         <div class="pq-h gold">${esc(d.name.toUpperCase())} <span style="font-size:.5em;color:var(--muted);-webkit-text-fill-color:var(--muted)">${esc(d.vol)}</span></div>
         <p class="pq-p">${esc(d.tip)}</p>
         ${d.kind === 'shots' ? shotRules : tut ? rules : ''}
-        <div class="pq-foot"><span>${duo ? `${tr('J1', 'P1')} <kbd>${this.touch ? tr('GAUCHE', 'LEFT') : tr('ESPACE', 'SPACE')}</kbd> · ${tr('J2', 'P2')} <kbd>${this.touch ? tr('DROITE', 'RIGHT') : tr('ENTRÉE', 'ENTER')}</kbd>` : `${tr('Bois avec', 'Drink with')} <kbd>${esc(k0)}</kbd>`}</span><span class="pq-go">${this.touch ? tr('TAPE', 'TAP') : tr('ESPACE', 'SPACE')} : ${tr('TRINQUER', 'CHEERS')}</span></div>`;
+        <div class="pq-foot"><span>${this.online ? `${tr('Bois avec', 'Drink with')} <kbd>${tr('ESPACE', 'SPACE')}</kbd>` : duo ? `${tr('J1', 'P1')} <kbd>${this.touch ? tr('GAUCHE', 'LEFT') : tr('ESPACE', 'SPACE')}</kbd> · ${tr('J2', 'P2')} <kbd>${this.touch ? tr('DROITE', 'RIGHT') : tr('ENTRÉE', 'ENTER')}</kbd>` : `${tr('Bois avec', 'Drink with')} <kbd>${esc(k0)}</kbd>`}</span><span class="pq-go">${this.touch ? tr('TAPE', 'TAP') : tr('ESPACE', 'SPACE')} : ${tr('TRINQUER', 'CHEERS')}</span></div>`;
       this.hud.panel(html, tut && d.kind !== 'shots' ? '' : 'low');
     }
     // the regular's personality between rounds: a line in a speech bubble (delayed a little)
@@ -3218,7 +3219,7 @@
         ${res.record ? `<div class="pq-unlock" style="color:var(--gold2)">${tr('Record perso', 'Personal best')} : ${esc(res.record)}</div>` : ''}
         <div class="pq-actions">
           <button class="pq-act pri" data-act="${next && res.first ? 'next' : 'again'}">${next && res.first ? tr('DÉFIER ', 'CHALLENGE ') + esc(next.name.toUpperCase()) : tr('REVANCHE', 'REMATCH')}<kbd>${tr('ESPACE', 'SPACE')}</kbd></button>
-          <button class="pq-act" data-act="lobby">${duo ? 'FORMATS' : tr('LES HABITUÉS', 'THE REGULARS')}<kbd>${tr('ENTRÉE', 'ENTER')}</kbd></button>
+          ${this.online ? '' : `<button class="pq-act" data-act="lobby">${duo ? 'FORMATS' : tr('LES HABITUÉS', 'THE REGULARS')}<kbd>${tr('ENTRÉE', 'ENTER')}</kbd></button>`}
           <button class="pq-act" data-act="quit">${tr('QUITTER', 'QUIT')}<kbd>${tr('ÉCHAP', 'ESC')}</kbd></button></div>`;
       this.hud.panel(html, mw === 0 ? 'right' : 'side end');
       this.hud.root.classList.add('ended');
@@ -3584,7 +3585,8 @@
       let hint = '';
       if (ph === 'drinking') {
         const p = sim.p[0];
-        if (this.duo) hint = this.touch ? 'J1 : touche à gauche · J2 : à droite' : 'J1 : ESPACE · J2 : ENTRÉE';
+        if (this.online) hint = 'ESPACE : bois en rythme';
+        else if (this.duo) hint = this.touch ? 'J1 : touche à gauche · J2 : à droite' : 'J1 : ESPACE · J2 : ENTRÉE';
         else if (shots) hint = p.lock > 0 ? '' : 'Appuie quand le curseur passe dans la zone';
         else if (p.choke > 0) hint = 'Tu t\'étouffes ! Respire entre les gorgées.';
         else if (p.lock > 0 && p.lockKind === 'false') hint = 'Faux départ : attends « BOIS ! » la prochaine fois.';

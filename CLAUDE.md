@@ -102,14 +102,18 @@ Some files are generated and far too large to read into a session (they blow the
   (controlled, input buffer, idle/switch timers, prompts); `game.controlled` & co. are accessors onto `hc[game.hT]` (hT = 0 outside the engine's
   per-side loops `forHumans`). `cpu(t)` = side with the difficulty handicaps (team 1 unless versus). Single player is bit-identical to before
   (seeded compare). `node tests/versus.js` = two scripted humans.
-- `src/net.js` (`Rugby.Net`): lobby codes (5 chars, no I/L/O/0/1) = the host's PeerJS id (`sevens7-rugby-v1-` prefix), PeerJS 1.5.4 loaded lazily
-  from jsdelivr/unpkg, free PeerJS cloud broker, JSON reliable data channel, hello/welcome handshake with `PROTO`, 1 s ping, 8 s timeout.
-  `?net=local` (or the "test locally" link after a broker error) = BroadcastChannel between tabs of one browser, same interface.
-- `src/online.js` + `src/online.css`: the `#online` lobby screen (hub PLAY row "D", pub menu "En ligne" tab), host-authoritative match sync
-  (`MatchHost`: guest input → team 1, 30 Hz snapshots + events; `MatchGuest`: a never-simulated Game set to the snapshot ~100 ms behind,
-  `game.hT = 1`), pub sync (`pubAttach`: guest presses timestamped and replayed on the host with a 60 ms jitter buffer, PintSim state + phase
-  changes streamed). main.js: `online`/`net`, `ME()` = the side this screen plays (`renderer.hudMe`, SetHUD `me`). Online: no walk-out,
-  replays, slow-mo or pause (the menu opens, play goes on), no credits/record.
+- `src/net.js` (`Rugby.Net`): lobby codes (5 chars from `ALPHABET` = digits + letters minus I/L/O; parsing maps O→0, I/L→1) = the host's PeerJS id
+  (`sevens7-rugby-v1-` prefix), PeerJS 1.5.4 loaded lazily, free PeerJS cloud broker, explicit ICE (Google + Cloudflare STUN, PeerJS TURN).
+  Two lanes: `send(obj)` reliable ordered JSON (PeerJS refuses ≥ 16300 B: guarded at 16000) and `sendFast(ArrayBuffer)` on a negotiated
+  unordered `maxRetransmits: 0` data channel (id 101). `PROTO` handshake, 1 s ping, 8 s timeout, `connect` when the ICE path fails.
+  `?net=local` = BroadcastChannel between tabs (JSON round trip like PeerJS). `?netsim=LAT,JIT,LOSS` conditions what a side sends (debug).
+- `src/online.js` + `src/online.css`: `#online` lobby (hub PLAY row "D" = match; the pub list's last row = pub; no mode switch), 5-box code
+  entry. Match (`MatchHost`/`MatchGuest`): guest held input 6-byte packets at 30 Hz on the fast lane + reliable one-shots with a sequence;
+  host binary snapshots (numeric player/ball fields Int16 ×100, ~0.9 KB, 30 Hz, skipped when `bufferedAmount` > 48 KB) + reliable `ds`
+  deltas of everything else (full every 5 s) + events. Guest: Game set to the host state `delay` behind (adaptive: p95 jitter + 1.25 frames),
+  extrapolates up to 0.2 s, predicts its own player from its stick. `#olNet` ping badge. Pub (`pubAttach`): PintSim state on the fast lane,
+  events/phases reliable, guest asks `preq` for the current phase, step/render errors caught. main.js: `online`/`net`, `ME()`.
+  Online: no walk-out, replays, slow-mo or pause, no credits/record.
 
 ## Modes added on top of the match (meta-game)
 - `src/cup.js` — SEVENS CUP logic (no DOM, `node`-loadable): 8 teams, 2 pools of 4, top 2 to semis, Final. Other matches simulated from ratings with a seeded RNG; knockout draws go to tries then a coin flip. State saved in `Save.data.cup`; trophies in `Save.data.trophies`. `src/cupui.js` has the screens (hero, pool tables, fixtures, bracket, trophy cabinet).

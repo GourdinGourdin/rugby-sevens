@@ -479,7 +479,7 @@
     const reg = pmode === 'cpu' && R.PINT ? R.PINT.regular(o.opponent || '') : null;
     const on = o.online || null;   // online duel: { role, sess, names } (src/online.js)
     pint = new R.PintGame(stage, {
-      mode: on ? 'duo' : pmode, difficulty: pdiff || 'normal', audio, external: !!on || !!o.opponent || pmode === 'duo' && !!o.format,
+      mode: on ? 'duo' : pmode, online: !!on, difficulty: pdiff || 'normal', audio, external: !!on || !!o.opponent || pmode === 'duo' && !!o.format,
       opponent: o.opponent, format: o.format,
       names: on ? on.names : pmode === 'cpu' ? [Save.nickname || tr('Toi', 'You'), reg ? reg.name : 'Jean-Mi'] : [tr('Joueur 1', 'Player 1'), tr('Joueur 2', 'Player 2')],
       colors: ['#3B6CFF', '#E5484D'],
@@ -616,8 +616,9 @@
       const inp = mode === 'game' ? readInput() : {};
       if (mode === 'game' && online && online.role === 'guest' && net) {
         // online guest: nothing is simulated here — send the input, mirror the host's snapshots, play their events
+        const evs = net.pull(dt, inp);   // the host's state (our own player predicted from this input)
         net.push(inp); pressed.clear(); convAt = null;
-        handleEvents(net.pull());
+        handleEvents(evs);
         renderer.menuMode = false;
         renderer.draw(game, dt, { hint: net.ready ? hint() : tr('Connexion au match…', 'Joining the match…'), lead: 0 });
         setHud();

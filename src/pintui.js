@@ -96,7 +96,6 @@
         <div class="pub-tabs" role="tablist">
           <button class="${st.mode === 'ladder' ? 'on' : ''}" data-pub-mode="ladder" role="tab">${tr('1 joueur', '1 player')}</button>
           <button class="${st.mode === 'duo' ? 'on' : ''}" data-pub-mode="duo" role="tab">${tr('2 joueurs', '2 players')}</button>
-          <button data-pub-online="1" role="tab">${tr('En ligne', 'Online')}</button>
         </div>
       </div>
       ${st.mode === 'duo' ? duoHTML() : ladderHTML(pr)}`;
@@ -122,7 +121,15 @@
         <span class="pl-end">${status}<span class="pl-rew"><i class="coin"></i>${P.rewardFor(r, st.level, !beat)}</span></span>
       </button></li>`;
     }).join('');
-    return `<div class="pl-wrap"><ol class="pl-list">${rows}</ol>${panelHTML(pr)}</div>`;
+    // last line of the list: a friend instead of a regular (opens the online lobby in pub mode)
+    const online = `<li><button class="pl-row pl-online" data-pub-online="1" style="--rc:#3B6CFF">
+        <span class="pl-num">⇄</span>
+        <span class="pl-thumb pl-thumb-ol"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2.5 19c.9-3.3 3-5 5.5-5s4.6 1.7 5.5 5M13.5 15.2c.9-.8 1.9-1.2 3-1.2 2.1 0 3.8 1.4 4.6 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <span class="pl-txt"><b>${tr('En ligne 1v1', 'Online 1v1')}</b><em>${tr('Défie un ami avec un code', 'Take on a friend with a code')}</em></span>
+        <span class="pl-stars"></span>
+        <span class="pl-end"><span class="pl-st next">${tr('Salon', 'Lobby')}</span></span>
+      </button></li>`;
+    return `<div class="pl-wrap"><ol class="pl-list">${rows}${online}</ol>${panelHTML(pr)}</div>`;
   }
 
   function panelHTML(pr) {

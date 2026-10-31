@@ -17,11 +17,6 @@
 .ol-card h3 { margin: 0; font: 900 clamp(22px, 2.4vw, 30px)/1 Unbounded, sans-serif; font-style: italic; text-transform: uppercase; letter-spacing: -.01em; }
 .ol-card p { margin: 0 0 6px; font: 500 14px/1.45 Inter, sans-serif; color: rgba(244, 239, 230, .62); }
 .ol-card .btn { align-self: flex-start; min-width: 160px; }
-.ol-join { display: flex; gap: 10px; }
-.ol-join input { flex: 1; min-width: 0; height: 52px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(244, 239, 230, .18); background: rgba(5, 7, 13, .7);
-  color: var(--ol-ivory); font: 400 32px/1 'Bebas Neue', Impact, sans-serif; letter-spacing: .32em; text-transform: uppercase; outline: none; }
-.ol-join input::placeholder { color: rgba(244, 239, 230, .25); }
-.ol-join input:focus { border-color: var(--ol-gold); box-shadow: 0 0 0 3px rgba(232, 182, 76, .18); }
 .ol-err { padding: 12px 16px; border-radius: 12px; background: rgba(229, 72, 77, .14); border: 1px solid rgba(229, 72, 77, .45); font: 600 14px/1.4 Inter, sans-serif; color: #FFD9DA; }
 .ol-err .link { color: var(--ol-gold); margin-left: 6px; }
 .ol-foot { margin: 0; font: 500 13px/1.5 Inter, sans-serif; color: rgba(244, 239, 230, .5); }
@@ -30,9 +25,33 @@
 
 /* waiting for the guest: the code, big */
 .ol-wait { align-items: center; text-align: center; padding-top: 10vh; }
-.ol-code { font: 400 clamp(84px, 12vw, 150px)/.9 'Bebas Neue', Impact, sans-serif; letter-spacing: .14em; padding-left: .14em; color: var(--ol-gold);
-  text-shadow: 0 10px 40px rgba(232, 182, 76, .25); user-select: all; }
+/* the code: five boxes, the same on both sides; the guest's real <input> sits invisibly on top (typing, paste, Enter) */
+.ol-cbs, .ol-codeshow { display: flex; gap: 10px; }
+.ol-cb { flex: 1; min-width: 0; height: 74px; display: grid; place-items: center; border-radius: 12px; background: rgba(5, 7, 13, .72);
+  border: 1.5px solid rgba(244, 239, 230, .18); color: var(--ol-ivory); font: 700 40px/1 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; transition: border-color .15s, box-shadow .15s; }
+.ol-codein { position: relative; display: block; cursor: text; }
+.ol-codein input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; font-size: 16px; color: transparent; caret-color: transparent; background: transparent; z-index: 1; }
+.ol-codein:focus-within .ol-cb.cur { border-color: var(--ol-gold); box-shadow: 0 0 0 3px rgba(232, 182, 76, .2); }
+.ol-codein:focus-within .ol-cb.cur:empty::after { content: ''; width: 3px; height: 38px; background: var(--ol-gold); animation: olBlink 1s steps(2) infinite; }
+@keyframes olBlink { 50% { opacity: 0; } }
+.ol-card .ol-codein + .btn { align-self: stretch; margin-top: 4px; }
+.ol-codeshow { justify-content: center; user-select: all; }
+.ol-codeshow .ol-cb { flex: none; width: clamp(64px, 9vw, 104px); height: clamp(84px, 12vw, 132px); font-size: clamp(48px, 7vw, 82px); color: var(--ol-gold); border-color: rgba(232, 182, 76, .45); }
+.ol-wait .ol-codeshow { margin: 6px 0; }
+
+/* connection quality in online matches (top right) */
+.ol-net { position: fixed; top: 14px; right: 16px; z-index: 7; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px;
+  background: rgba(10, 14, 26, .82); border: 1px solid rgba(244, 239, 230, .14); color: #F4EFE6; font: 700 12px/1 Inter, sans-serif; pointer-events: auto; }
+.ol-net i { width: 8px; height: 8px; border-radius: 50%; background: #F4EFE6; }
+.ol-net.fair i { background: #E8B64C; } .ol-net.bad i { background: #E5484D; animation: olPulse .9s ease-in-out infinite; }
+.ol-net span { font-weight: 600; color: rgba(244, 239, 230, .7); }
+
+/* the pub's opponent list: the online line under the regulars */
+.pl-thumb-ol { display: grid; place-items: center; color: #F4EFE6; }
+.pl-thumb-ol svg { width: 36px; height: 36px; }
+
 .ol-wait-row { display: flex; gap: 10px; justify-content: center; }
+.ol-wait-row .btn { white-space: nowrap; }
 .ol-status { margin: 0; display: inline-flex; align-items: center; gap: 10px; font: 600 14px/1.3 Inter, sans-serif; color: rgba(244, 239, 230, .7); }
 .ol-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ol-gold); animation: olPulse 1.1s ease-in-out infinite; }
 @keyframes olPulse { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.1); } }

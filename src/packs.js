@@ -237,6 +237,37 @@
   const hexRGB = (h) => { h = String(h || '#ffffff').replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&'); const n = parseInt(h.slice(0, 6), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   // additive light from a near-black colour is invisible: lift dark colours toward ivory (NZ black → silver)
   const lightOf = (hex) => { const c = hexRGB(hex), l = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255; if (l >= 0.32) return c; const k = 0.62 - l; return c.map((v, i) => Math.round(v + ([244, 239, 230][i] - v) * k)); };
+  // A stadium floodlight head: lattice mast + brackets, a dark steel frame holding three banks (rows) of
+  // metal-halide lamps (reflector cup, glass lens, hot core). CSS lights the banks one at a time (.on).
+  let floodCache = '';
+  function floodSVG() {
+    if (floodCache) return floodCache;
+    const COLS = 4, ROWS = 3, X0 = 30, Y0 = 18, DX = 33.3, DY = 27;
+    let lamps = '';
+    for (let r = 0; r < ROWS; r++) {
+      lamps += `<g class="bk bk${r}">`;
+      for (let c = 0; c < COLS; c++) {
+        const x = X0 + c * DX, y = Y0 + r * DY;
+        lamps += `<circle cx="${x}" cy="${y}" r="12.5" fill="url(#flCup)"/><circle cx="${x}" cy="${y}" r="9" fill="url(#flLens)"/><circle class="core" cx="${x}" cy="${y}" r="10" fill="url(#flHot)"/>`;
+      }
+      lamps += '</g>';
+    }
+    let lat = ''; // lattice mast: two legs, cross bracing fading down
+    for (let y = 104; y < 176; y += 12) lat += `M66 ${y}L94 ${y + 12}M94 ${y}L66 ${y + 12}M66 ${y}H94`;
+    floodCache = `<svg class="fl" viewBox="0 0 160 180" aria-hidden="true"><defs>
+      <radialGradient id="flCup" cx=".5" cy=".42" r=".55"><stop offset="0" stop-color="#05070d"/><stop offset=".62" stop-color="#1b2335"/><stop offset=".86" stop-color="#5d6474"/><stop offset="1" stop-color="#0A0E1A"/></radialGradient>
+      <radialGradient id="flLens" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#3a4258"/><stop offset=".5" stop-color="#151c2c"/><stop offset="1" stop-color="#0A0E1A"/></radialGradient>
+      <radialGradient id="flHot"><stop offset="0" stop-color="#fff"/><stop offset=".38" stop-color="#fffaf0"/><stop offset=".62" stop-color="#F4EFE6" stop-opacity=".85"/><stop offset=".85" stop-color="#E8B64C" stop-opacity=".35"/><stop offset="1" stop-color="#E8B64C" stop-opacity="0"/></radialGradient>
+      <linearGradient id="flMast" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5266"/><stop offset="1" stop-color="#4a5266" stop-opacity="0"/></linearGradient>
+      <linearGradient id="flSteel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3246"/><stop offset=".5" stop-color="#111A2E"/><stop offset="1" stop-color="#0A0E1A"/></linearGradient></defs>
+      <g stroke="url(#flMast)" fill="none"><path d="M66 100V180M94 100V180" stroke-width="3"/><path d="${lat}" stroke-width="1.3"/></g>
+      <path d="M60 98L80 88L100 98" stroke="#3b4357" stroke-width="3" fill="none"/><path d="M40 92V100H120V92" stroke="#3b4357" stroke-width="2.5" fill="none"/>
+      <rect x="6" y="0" width="148" height="92" rx="5" fill="url(#flSteel)" stroke="#4a5266" stroke-width="1.5"/>
+      <path d="M6 31.5H154M6 58.5H154" stroke="#05070d" stroke-width="2"/><path d="M8 2H152" stroke="#8a90a0" stroke-width="1" opacity=".5"/>
+      ${lamps}<rect x="2" y="88" width="10" height="8" fill="#2a3246"/><rect x="148" y="88" width="10" height="8" fill="#2a3246"/></svg>`;
+    return floodCache;
+  }
+
   function lightShow(host) {
     const cv = document.createElement('canvas'); cv.className = 'po-fx'; cv.setAttribute('aria-hidden', 'true');
     host.insertBefore(cv, host.querySelector('.po-stage'));
@@ -249,7 +280,7 @@
     // state eases toward goal
     const cur = { cols: [[232, 182, 76], [244, 239, 230], [59, 108, 255]], energy: 0, focus: 0, wash: 0, rays: 0, speed: 0.4, beams: 0 };
     let goal = Object.assign({}, cur, { cols: cur.cols.map((c) => c.slice()) });
-    let origins = [], pylons = [], flare = 0, sweepT = -1, t = 0, last = performance.now(), alive = true, raf = 0;
+    let origins = [], pylons = [], onAt = [], flare = 0, sweepT = -1, t = 0, last = performance.now(), alive = true, raf = 0;
     // dust: a fixed pool, drifting up through the light
     const dust = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), v: 0.012 + Math.random() * 0.03, s: 0.6 + Math.random() * 1.6, p: Math.random() * 6.28, c: Math.random() * 3 | 0 }));
     let dustN = 40;
@@ -260,7 +291,8 @@
     let sprites = goal.cols.map((c) => sprite(c.join(',')));
     const readPylons = () => {
       pylons = [...host.querySelectorAll('.wo-lights i')];
-      origins = pylons.map((el) => { const r = el.getBoundingClientRect(); return [(r.left + r.width / 2) * RES, (r.top + r.height * 0.8) * RES]; });
+      origins = pylons.map((el) => { const r = el.getBoundingClientRect(); return [(r.left + r.width / 2) * RES, (r.top + r.height * 0.3) * RES]; });
+      onAt = pylons.map(() => -1);
     };
     function set(m) {
       if (m.cols) { goal.cols = [0, 1, 2].map((i) => lightOf(m.cols[i % m.cols.length])); sprites = goal.cols.map((c) => sprite(c.join(','))); }
@@ -310,16 +342,20 @@
       const nb = Math.min(origins.length, Math.ceil(cur.beams - 0.01));
       for (let i = 0; i < nb; i++) {
         if (pylons[i] && !pylons[i].classList.contains('on')) continue;
+        if (onAt[i] < 0) onAt[i] = t;
+        // power-up: the three banks strike one after another (matches the CSS lamp delays), with a metal-halide flicker
+        const up = t - onAt[i], pw = up > 0.75 ? 1 : Math.min(1, (Math.floor(up / 0.18) + 1) / 3) * (up < 0.6 ? 0.55 + 0.45 * Math.abs(Math.sin(up * 47 + i)) : 1);
         const [ox, oy] = origins[i], side = ox < W / 2 ? 1 : -1;
         const aim = Math.atan2(H * 0.52 - oy, W / 2 - ox);
         const wander = Math.PI / 2 - side * (0.32 + 0.14 * Math.sin(i * 1.9)) + Math.sin(t * cur.speed * (0.8 + i * 0.13) + i * 1.7) * 0.32;
         const a = wander + (aim - wander) * cur.focus, L = Math.hypot(W, H) * 1.05;
         const spread = (0.11 - 0.05 * cur.focus) * (i >= 4 ? 0.8 : 1), col = cur.cols[i % 3];
-        const A = Math.min(1.2, E) * (0.2 + 0.08 * cur.focus) * Math.min(1, cur.beams - i);
+        const A = Math.min(1.2, E) * (0.2 + 0.08 * cur.focus) * Math.min(1, cur.beams - i) * pw;
         for (const [ws, as] of [[1, 0.45], [0.55, 0.7], [0.22, 1]]) { // soft outer cone → bright core
           const ex = ox + Math.cos(a) * L, ey = oy + Math.sin(a) * L, px = -Math.sin(a), py = Math.cos(a), hw = L * spread * ws;
-          const g = ctx.createLinearGradient(ox, oy, ex, ey); g.addColorStop(0, rgba(col, A * as)); g.addColorStop(0.45, rgba(col, A * as * 0.35)); g.addColorStop(1, rgba(col, 0));
-          ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(ox - px * 2, oy - py * 2); ctx.lineTo(ox + px * 2, oy + py * 2); ctx.lineTo(ex + px * hw, ey + py * hw); ctx.lineTo(ex - px * hw, ey - py * hw); ctx.closePath(); ctx.fill();
+          const g = ctx.createLinearGradient(ox, oy, ex, ey); g.addColorStop(0, rgba(col, A * as)); g.addColorStop(0.18, rgba(col, A * as * 0.6)); g.addColorStop(0.5, rgba(col, A * as * 0.2)); g.addColorStop(1, rgba(col, 0));
+          const fw = H * 0.035 * ws; // the cone starts as wide as the lamp bank, not a point
+          ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(ox - px * fw, oy - py * fw); ctx.lineTo(ox + px * fw, oy + py * fw); ctx.lineTo(ex + px * hw, ey + py * hw); ctx.lineTo(ex - px * hw, ey - py * hw); ctx.closePath(); ctx.fill();
         }
         // lens bloom at the lamp
         const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, H * 0.12); g.addColorStop(0, rgba([255, 255, 255], A * 1.2)); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(ox - H * 0.12, oy - H * 0.12, H * 0.24, H * 0.24);
@@ -539,7 +575,7 @@
         const num = ({ PR: 1, HK: 2, LK: 4, FL: 6, N8: 8, SH: 9, FH: 10, CE: 12, WG: 11, FB: 15 })[c.pos] || 7;
         const nc = NAT_COL[c.nat] || ['#0d1a3e', '#1d3fbb'];
         // the stadium: floodlight pylons, goal posts and a try line (gold+), lit up wave by wave
-        const lights = it >= 1 ? `<div class="wo-lights">${'<i></i>'.repeat(it >= 3 ? 6 : it >= 2 ? 4 : 2)}</div>` : '';
+        const lights = it >= 1 ? `<div class="wo-lights">${`<i>${floodSVG()}<b class="fl-halo"></b><b class="fl-streak"></b></i>`.repeat(it >= 3 ? 6 : it >= 2 ? 4 : 2)}</div>` : '';
         const posts = it >= 2 ? '<div class="wo-posts"><i></i><i></i><b></b></div><div class="wo-tryline"></div>' : '';
         stage.innerHTML = `<div class="wo-layer wo-herolayer"></div><div class="wo-world">${lights}${posts}${it >= 2 ? '<div class="wo-ring"></div>'.repeat(it >= 3 ? 8 : 6) : ''}<div class="wo-beat"></div></div>
           <div class="wo-layer"><div class="wo-wave wv-nat"><div class="wo-kicker">Nation</div><div class="wo-unfurl" style="--f1:${nc[0]};--f2:${nc[1]}"><div class="wo-sheen"></div>${R.Cards.flag(c.nat)}</div><div class="wo-big">${esc(nat)}</div></div></div>

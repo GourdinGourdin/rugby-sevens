@@ -46,6 +46,7 @@
   .btn svg { width: 15px; height: 15px; }
   .btn.gold { background: linear-gradient(180deg, var(--gold2), var(--gold)); color: var(--navy); border: 0; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
   .btn.gold:hover { filter: brightness(1.06); }
+  a.btn { text-decoration: none; }
   .btn.wide { width: 100%; padding: 14px; }
   .btn[disabled] { opacity: .6; cursor: progress; }
 
@@ -160,6 +161,7 @@
     <svg class="mark"><use href="#mark"/></svg>
     <div><h1 class="h">SEVENS <span>· Joueurs</span></h1><div class="sub" id="upd"></div></div>
     <div class="acts">
+      <a class="btn gold" id="game" href="/" title="Retour au jeu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5"/></svg><span class="t">Jeu</span></a>
       <button class="btn" id="refresh" title="Actualiser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg><span class="t">Actualiser</span></button>
       <button class="btn" id="csv" title="Exporter CSV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span class="t">CSV</span></button>
       <button class="btn" id="out" title="Déconnexion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg><span class="t">Déconnexion</span></button>

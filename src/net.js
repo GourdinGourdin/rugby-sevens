@@ -103,6 +103,9 @@
       this.stats = { outB: 0, outN: 0, inB: 0, inN: 0, fastOutB: 0, fastOutN: 0, fastInB: 0, fastInN: 0, maxMsg: 0, tooBig: 0, bad: 0, t0: performance.now() };
       this.on('ping', (m) => this.send({ t: 'pong', ts: m.ts }));
       this.on('pong', (m) => { const r = performance.now() - m.ts; this.rtt = this.rtt ? this.rtt * 0.8 + r * 0.2 : r; });
+      // the other side is about to build a scene (its page may freeze for seconds on a slow GPU): wait for it
+      this.grace = 0;
+      this.on('busy', (m) => { this.grace = Date.now() + Math.min(60000, Math.max(0, +m.ms || 0)); });
       this.on('bye', () => this._end('left'));
     }
     on(type, fn) { (this.handlers[type] || (this.handlers[type] = [])).push(fn); return () => this.off(type, fn); }
@@ -155,10 +158,14 @@
     }
     _start() {
       // heartbeat both ways; silence for TIMEOUT ms = gone
-      this.last = Date.now();
+      this.last = this.tick = Date.now();
       this.hb = setInterval(() => {
+        const t = Date.now();
+        // our own page froze (scene build, shader compile): their messages are still queued, it is not their silence
+        if (t - this.tick > 3000) this.last = Math.max(this.last, t);
+        this.tick = t;
         this.send({ t: 'ping', ts: performance.now() });
-        if (Date.now() - this.last > TIMEOUT) this._end('timeout');
+        if (t - this.last > TIMEOUT && t > this.grace) this._end('timeout');
       }, 1000);
     }
     close(why) { if (this.closed) return; this.send({ t: 'bye' }); setTimeout(() => this._end(why || 'closed'), 60); }

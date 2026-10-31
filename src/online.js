@@ -704,6 +704,7 @@
 
   function startGame(m) {
     if (!ctx || !st.sess) return;
+    st.sess.send({ t: 'busy', ms: 45000 });   // building the scene can freeze this page for seconds
     const host = isHost();
     if (m.kind === 'pint') {
       const format = R.PINT && R.PINT.FORMATS[m.format] ? m.format : 'classique';

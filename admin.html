@@ -355,6 +355,7 @@
     try {
       players = await load(pw); loadedAt = Date.now();
       try { sessionStorage.setItem(KEY, pw); } catch (e) { /* ignore */ }
+      fetch('/api/admin/check', { headers: { Authorization: 'Bearer ' + pw }, cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((j) => { if (j && j.token) try { localStorage.setItem('rugby7.admin', j.token); } catch (e) { /* ignore */ } }).catch(() => {});
       $('login').hidden = true; $('dash').hidden = false; renderAll();
     } catch (e) {
       if (!fromForm) { try { sessionStorage.removeItem(KEY); } catch (er) { /* ignore */ } }

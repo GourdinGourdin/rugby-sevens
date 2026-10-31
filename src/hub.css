@@ -178,3 +178,8 @@
 .st-nick { display: flex; gap: 8px; align-items: center; }
 .st-nick input { width: 190px; height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(244, 239, 230, .18); background: rgba(5, 7, 13, .6); color: #F4EFE6; font: 600 14px/1 Inter, sans-serif; outline: none; }
 .st-nick input:focus { border-color: #E8B64C; }
+#hub .hs-top .admin-chip, #hub .hs-top .admin-credits { height: 40px; padding: 0 12px; gap: 6px; display: inline-flex; align-items: center; color: #E8B64C; font: 800 12px/1 Inter, sans-serif; letter-spacing: .08em; text-decoration: none; border-color: rgba(232, 182, 76, .45); cursor: pointer; }
+#hub .hs-top .admin-chip svg { width: 15px; height: 15px; }
+#hub .hs-top .admin-credits .coin { transform: scale(.8); }
+#hub .hs-top .admin-credits.pop { animation: adminPop .45s ease; }
+@keyframes adminPop { 40% { transform: scale(1.12); border-color: #E8B64C; } }

@@ -19,8 +19,8 @@
   try { const raw = localStorage.getItem(KEY); if (raw) data = Object.assign(fresh(), JSON.parse(raw)); } catch (e) { /* private mode: play without saving */ }
   // 2026-10-30 launch: sound on by default and everyone starts with at least 500 credits (applied once to existing saves)
   if (!data.mig1030) { data.mig1030 = true; data.sfxMuted = false; if (data.credits < 500) data.credits = 500; try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ } }
-  // dev: ?credits=N adds N credits once (the param is then stripped from the URL)
-  try { const q = new URLSearchParams(location.search), n = parseInt(q.get("credits"), 10); if (n > 0) { data.credits += n; localStorage.setItem(KEY, JSON.stringify(data)); q.delete("credits"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } } catch (e) { /* no location in node */ }
+  // dev: ?credits=N adds N credits once (the param is then stripped from the URL); local dev hosts or an admin browser only
+  try { const q = new URLSearchParams(location.search), n = parseInt(q.get("credits"), 10); if (n > 0 && (/^(localhost|127\.|192\.168\.|\[::1\])/.test(location.hostname) || localStorage.getItem("rugby7.admin"))) { data.credits += n; localStorage.setItem(KEY, JSON.stringify(data)); q.delete("credits"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } } catch (e) { /* no location in node */ }
 
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* ignore */ } };
   const listeners = new Set();

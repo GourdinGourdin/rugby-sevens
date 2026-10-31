@@ -4,9 +4,7 @@
   'use strict';
   const R = root.Rugby = root.Rugby || {};
   const KEY = 'rugby7.admin', GRANT = 20000;
-  let tok = '';
-  try { tok = localStorage.getItem(KEY) || ''; } catch (e) { /* ignore */ }
-  if (!tok || !/^https?:/.test(location.protocol)) return;
+  if (!/^https?:/.test(location.protocol)) return;
 
   function mount() {
     const bar = document.querySelector('#hub .top-chips');
@@ -26,11 +24,17 @@
     if (credits) credits.after(plus); else bar.appendChild(plus);
   }
 
-  fetch('/api/admin/check', { headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store' })
-    .then((r) => {
-      if (r.status === 401) { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } return; }
-      if (!r.ok) return;
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-    })
-    .catch(() => {});
+  function verify(tok) {
+    if (!tok) return;
+    fetch('/api/admin/check', { headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store' })
+      .then((r) => {
+        if (r.status === 401) { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } return; }
+        if (!r.ok) return;
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+      })
+      .catch(() => {});
+  }
+  try { verify(localStorage.getItem(KEY) || ''); } catch (e) { /* ignore */ }
+  // signing in to admin.html in another tab shows the chips here at once
+  addEventListener('storage', (e) => { if (e.key === KEY) verify(e.newValue || ''); });
 })(typeof window !== 'undefined' ? window : globalThis);

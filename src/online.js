@@ -29,7 +29,7 @@
   // ======================================================================= match: encoding
   const P_SKIP = new Set(['id', 'team', 'slot', 'num', 'name', 'pos', 'nat', 'ovr', 'spd', 'str', 'tac', 'han', 'kic', 'end', 'st', 'decT', '_open', '_lane', 'hdx', 'hdy', 'offloadT']);
   const G_SKIP = new Set(['diffName', 'diff', 'halfLength', 'rand', 'autopilot', 'humanOn', 'versus', 'hT', 'hc', 'inp', 'knockout', 'weather', 'wet', 'wetK', 'advOk', 'assist',
-    'timeScale', 'teamDefs', 'teams', 'stats', 'players', 'ball', 'events', 'firstKicker', 'tryReplayed', '_loose', 'time', 'stateT', 'clock']);
+    'timeScale', 'teamDefs', 'teams', 'stats', 'players', 'ball', 'events', 'firstKicker', 'tryReplayed', '_loose', '_sepBudget', 'time', 'stateT', 'clock']);
   const B_SKIP = new Set(['rolled']);
   const ONE_SHOT = ['passSmart', 'switch', 'passUp', 'passDown', 'dive', 'sidestep', 'fend', 'grubber', 'confirm'];
   const ONE_SHOT_OFF = { passSmart: false, switch: false, passUp: false, passDown: false, dive: false, sidestep: false, confirm: false, grubber: false, fend: false };

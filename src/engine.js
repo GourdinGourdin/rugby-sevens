@@ -12,7 +12,7 @@
   // strike error, x the kicker's own spread)
   const DIFF = {
     easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55, jackal: 0.05, blitz: 0.08, lineSpeed: 0.6, offload: 0.12, kickIQ: 0.4, loRead: 0.2, loCrooked: 0.07, dropErr: 1.3 },
-    normal: { spd: 1.0, tackle: 0.76, intercept: 0.13, turnover: 0.035, react: 0.40, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 0.9, offload: 0.15, kickIQ: 1, loRead: 0.3, loCrooked: 0.045, dropErr: 1 },
+    normal: { spd: 1.0, tackle: 0.68, intercept: 0.13, turnover: 0.035, react: 0.40, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 0.9, offload: 0.15, kickIQ: 1, loRead: 0.3, loCrooked: 0.045, dropErr: 1 },
     hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82, jackal: 0.26, blitz: 0.5, lineSpeed: 1.45, offload: 0.32, kickIQ: 1.5, loRead: 0.42, loCrooked: 0.03, dropErr: 0.85 },
   };
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
@@ -34,8 +34,10 @@
     // speed; half time takes some of it back. Endurance p.end comes from position, pace and size (ratingsFor).
     sprintDrain: 0.10,  // tank per second of flat-out running at endurance 1
     carrierDrain: 1.12, // a ball carrier sprinting burns this much more
-    humanDrain: 1.1,    // the human's sprint is held at will (the AI eases off): keeps normal difficulty even
-    recover: 0.15,      // tank refill per second standing / walking (jogging about half)
+    humanDrain: 1.0,    // the human's sprint is held at will (the AI eases off): keeps normal difficulty even
+    recover: 0.22,      // tank refill per second standing / walking; running (not sprinting) refills at recoverRun of it
+    recoverRun: 0.6,
+    recoverEarly: 1.0,  // fresh legs: the refill is (1 + recoverEarly) times faster at kick-off, fading to x1 by full time
     fatClock: 0.12,     // match fatigue per half from the clock alone, at endurance 1
     fatWork: 0.0016,    // match fatigue per second of sprinting, at endurance 1 (normalised to a 3-minute half at 0.75)
     fatCap: 0.5,        // the tank's ceiling at full fatigue: 1 - fatCap
@@ -1241,12 +1243,13 @@
         // stamina (see TUNE.sprintDrain): the tank drains flat out (carriers most) and refills easing off; match
         // fatigue builds with the clock and the sprints, lowers the ceiling and slows the refill
         const halfK = 135 / (this.halfLength * this.timeScale);
+        const fresh = 1 + TUNE.recoverEarly * (1 - clamp(this.gameMinutes() / 14, 0, 1));
         p.fat = Math.min(0.9, p.fat + dt * halfK * (TUNE.fatClock / 135 + (sprinting ? TUNE.fatWork : 0)) / p.end);
         p.maxSt = 1 - TUNE.fatCap * p.fat;
         if (sprinting) p.stamina = Math.max(0, p.stamina - dt * TUNE.sprintDrain / p.end * (this.ball.carrier === p ? TUNE.carrierDrain : 1) * (human ? TUNE.humanDrain : 1) * (1 + 0.35 * p.fat));
         else {
           const v = Math.hypot(p.vx, p.vy);
-          p.stamina = Math.min(p.maxSt, p.stamina + dt * TUNE.recover * (v < 3.5 ? 1 : 0.5) * (0.75 + 0.25 * p.end) * (1 - 0.45 * p.fat));
+          p.stamina = Math.min(p.maxSt, p.stamina + dt * TUNE.recover * (v < 3.5 ? 1 : TUNE.recoverRun) * fresh * (0.75 + 0.25 * p.end) * (1 - 0.45 * p.fat));
         }
         if (p.stamina > p.maxSt) p.stamina = p.maxSt;
         p.isSprinting = sprinting;
@@ -1268,7 +1271,9 @@
         p.y = clamp(p.y, -4, F.W + 4);
       }
       // separation
-      const ps = this.players;
+      // each body has one push budget per step, so a pile-up of three can't add the pushes up into a jump
+      const ps = this.players, budget = this._sepBudget || (this._sepBudget = new Array(ps.length));
+      budget.fill(dt * 14);
       for (let i = 0; i < ps.length; i++) {
         for (let j = i + 1; j < ps.length; j++) {
           const a = ps[i], c = ps[j];
@@ -1276,7 +1281,9 @@
           const dx = c.x - a.x, dy = c.y - a.y, d2 = dx * dx + dy * dy;
           if (d2 < 0.81 && d2 > 1e-6) {
             // eased apart (capped per step) rather than kicked half a metre in a single frame
-            const d = Math.sqrt(d2), push = Math.min((0.9 - d) / 2, dt * 14);
+            const d = Math.sqrt(d2), push = Math.min((0.9 - d) / 2, budget[a.id], budget[c.id]);
+            if (push <= 0) continue;
+            budget[a.id] -= push; budget[c.id] -= push;
             a.x -= (dx / d) * push; a.y -= (dy / d) * push;
             c.x += (dx / d) * push; c.y += (dy / d) * push;
           }

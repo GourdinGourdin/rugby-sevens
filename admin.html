@@ -6,97 +6,383 @@
 <meta name="robots" content="noindex, nofollow">
 <title>SEVENS · Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Unbounded:wght@700;900&display=swap" rel="stylesheet">
 <style>
-  :root { --navy: #0A0E1A; --navy2: #111A2E; --gold: #E8B64C; --red: #E5484D; --ivory: #F4EFE6; --muted: rgba(244, 239, 230, .55); }
+  :root {
+    --navy: #0A0E1A; --navy2: #111A2E; --navy3: #17223B; --gold: #E8B64C; --gold2: #F3CF7A; --red: #E5484D; --ivory: #F4EFE6; --cobalt: #3B6CFF;
+    --muted: rgba(244, 239, 230, .58); --faint: rgba(244, 239, 230, .32); --line: rgba(244, 239, 230, .08); --line2: rgba(244, 239, 230, .14);
+    color-scheme: dark;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: var(--navy); color: var(--ivory); font: 14px/1.45 Inter, system-ui, sans-serif; }
-  main { max-width: 1000px; margin: 0 auto; padding: 40px 24px; }
-  h1 { font: 800 26px/1 Unbounded, sans-serif; letter-spacing: .02em; margin: 0 0 24px; }
-  h1 span { color: var(--gold); }
-  form { display: flex; gap: 10px; max-width: 420px; }
-  input { flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(244, 239, 230, .15); background: var(--navy2); color: var(--ivory); font: inherit; }
-  button { padding: 12px 18px; border: 0; border-radius: 10px; background: var(--gold); color: var(--navy); font: 800 13px Inter, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
-  button.ghost { background: transparent; color: var(--muted); border: 1px solid rgba(244, 239, 230, .15); }
-  .msg { margin-top: 12px; color: var(--red); min-height: 1.4em; }
-  .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-  .bar input { max-width: 280px; }
-  .count { color: var(--muted); margin-left: auto; }
-  table { width: 100%; border-collapse: collapse; background: var(--navy2); border-radius: 12px; overflow: hidden; }
-  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid rgba(244, 239, 230, .06); }
-  th { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); cursor: pointer; user-select: none; }
-  td.nick { font-weight: 800; }
-  td.dim, .dim { color: var(--muted); font-size: 12px; }
+  html, body { margin: 0; min-height: 100vh; }
+  body {
+    background: radial-gradient(1200px 600px at 85% -10%, rgba(59, 108, 255, .13), transparent 60%),
+                radial-gradient(900px 500px at -10% 110%, rgba(232, 182, 76, .08), transparent 60%), var(--navy);
+    background-attachment: fixed; color: var(--ivory); font: 14px/1.45 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+  }
   [hidden] { display: none !important; }
+  button, input { font: inherit; color: inherit; }
+  .h { font-family: Unbounded, sans-serif; font-weight: 900; letter-spacing: .01em; }
+
+  /* login */
+  #login { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+  .card { width: 100%; max-width: 400px; padding: 40px 32px 32px; border-radius: 22px; text-align: center;
+    background: linear-gradient(180deg, rgba(23, 34, 59, .92), rgba(17, 26, 46, .92)); border: 1px solid var(--line2);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .05); }
+  .card .mark { width: 76px; height: 76px; margin: 0 auto 18px; filter: drop-shadow(0 8px 24px rgba(232, 182, 76, .35)); }
+  .card h1 { margin: 0; font-size: 26px; }
+  .card h1 span { color: var(--gold); }
+  .card p { margin: 8px 0 26px; color: var(--muted); font-size: 13px; }
+  .field { position: relative; text-align: left; }
+  .field input { width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line2); background: rgba(10, 14, 26, .7); outline: none; transition: border-color .15s, box-shadow .15s; }
+  .field input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(232, 182, 76, .18); }
+  .field.err input { border-color: var(--red); box-shadow: 0 0 0 3px rgba(229, 72, 77, .18); animation: shake .35s; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  .msg { min-height: 20px; margin: 10px 0 4px; color: var(--red); font-size: 13px; text-align: left; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 16px; border-radius: 11px; border: 1px solid var(--line2);
+    background: rgba(244, 239, 230, .04); color: var(--ivory); font-weight: 600; font-size: 13px; cursor: pointer; transition: background .15s, border-color .15s, transform .1s; white-space: nowrap; }
+  .btn:hover { background: rgba(244, 239, 230, .09); border-color: rgba(244, 239, 230, .24); }
+  .btn:active { transform: translateY(1px); }
+  .btn svg { width: 15px; height: 15px; }
+  .btn.gold { background: linear-gradient(180deg, var(--gold2), var(--gold)); color: var(--navy); border: 0; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .btn.gold:hover { filter: brightness(1.06); }
+  .btn.wide { width: 100%; padding: 14px; }
+  .btn[disabled] { opacity: .6; cursor: progress; }
+
+  /* dashboard */
+  #dash { max-width: 1240px; margin: 0 auto; padding: 28px 28px 60px; }
+  header.top { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; flex-wrap: wrap; }
+  header.top .mark { width: 40px; height: 40px; }
+  header.top h1 { margin: 0; font-size: 20px; }
+  header.top h1 span { color: var(--gold); }
+  header.top .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  header.top .acts { margin-left: auto; display: flex; gap: 8px; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 18px; }
+  .kpi { padding: 18px 18px 16px; border-radius: 16px; background: linear-gradient(180deg, var(--navy3), var(--navy2)); border: 1px solid var(--line); position: relative; overflow: hidden; }
+  .kpi::after { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--accent, var(--gold)); opacity: .8; }
+  .kpi .l { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .kpi .v { font: 900 32px/1.1 Unbounded, sans-serif; margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
+  .kpi .d { font-size: 12px; color: var(--faint); }
+  .kpi .d b { color: var(--gold); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 2.2fr 1fr; gap: 14px; margin-bottom: 18px; }
+  .panel { border-radius: 16px; background: linear-gradient(180deg, var(--navy3), var(--navy2)); border: 1px solid var(--line); padding: 18px 20px; min-width: 0; }
+  .ph { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .ph h2 { margin: 0; font: 700 14px Unbounded, sans-serif; letter-spacing: .02em; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .seg { margin-left: auto; display: inline-flex; padding: 3px; border-radius: 10px; background: rgba(10, 14, 26, .6); border: 1px solid var(--line); }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .seg button.on { background: var(--gold); color: var(--navy); }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart text { fill: var(--faint); font: 11px Inter, sans-serif; }
+  .tip { position: absolute; pointer-events: none; padding: 9px 12px; border-radius: 10px; background: rgba(10, 14, 26, .96); border: 1px solid var(--line2);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .45); font-size: 12px; white-space: nowrap; transform: translate(-50%, -100%); z-index: 3; }
+  .tip b { display: block; margin-bottom: 4px; font-weight: 700; }
+  .tip div { color: var(--muted); } .tip span { color: var(--ivory); font-weight: 600; }
+  .buckets { display: flex; flex-direction: column; gap: 16px; margin-top: 6px; }
+  .bk .row { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 7px; }
+  .bk .row b { font-variant-numeric: tabular-nums; }
+  .bk .row em { color: var(--faint); font-style: normal; margin-left: 6px; font-size: 12px; }
+  .track { height: 10px; border-radius: 6px; background: rgba(244, 239, 230, .06); overflow: hidden; }
+  .track i { display: block; height: 100%; border-radius: 6px; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+  .note { margin-top: 18px; font-size: 11px; color: var(--faint); }
+
+  .tools { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .search { position: relative; flex: 0 1 320px; }
+  .search svg { position: absolute; left: 12px; top: 50%; width: 15px; height: 15px; transform: translateY(-50%); color: var(--faint); }
+  .search input { width: 100%; padding: 10px 12px 10px 36px; border-radius: 11px; border: 1px solid var(--line2); background: rgba(10, 14, 26, .6); outline: none; }
+  .search input:focus { border-color: var(--gold); }
+  .count { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .tablewrap { overflow-x: auto; border-radius: 12px; border: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; min-width: 720px; }
+  th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  thead th { position: sticky; top: 0; background: #0E1628; font-size: 10.5px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
+  thead th:hover { color: var(--ivory); }
+  thead th.on { color: var(--gold); }
+  thead th .ar { display: inline-block; width: 10px; margin-left: 4px; opacity: .9; }
+  tbody tr { transition: background .1s; }
+  tbody tr:hover { background: rgba(244, 239, 230, .035); }
+  tbody tr:last-child td { border-bottom: 0; }
+  .nick { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+  .av { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 800 11px Inter, sans-serif; color: var(--navy); }
+  .rel { font-weight: 500; } .abs { display: block; font-size: 11px; color: var(--faint); }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { padding: 2px 8px; border-radius: 20px; background: rgba(244, 239, 230, .06); border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  .lang { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .id { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); background: rgba(244, 239, 230, .04); border: 1px solid var(--line); padding: 4px 8px; border-radius: 7px; cursor: copy; }
+  .id:hover { color: var(--ivory); border-color: var(--line2); }
+  .empty { padding: 56px 20px; text-align: center; color: var(--muted); }
+  .empty svg { width: 54px; height: 54px; opacity: .5; margin-bottom: 10px; }
+  .empty b { display: block; color: var(--ivory); font: 700 15px Unbounded, sans-serif; margin-bottom: 6px; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); opacity: 0; padding: 10px 16px; border-radius: 10px; background: var(--ivory); color: var(--navy); font-weight: 700; font-size: 13px; transition: .2s; pointer-events: none; z-index: 10; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .spin { animation: spin .8s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 1080px) { .kpis { grid-template-columns: repeat(3, 1fr); } .grid2 { grid-template-columns: 1fr; } }
+  @media (max-width: 640px) {
+    #dash { padding: 18px 16px 40px; }
+    .kpis { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .kpi .v { font-size: 24px; }
+    header.top .acts { margin-left: 0; width: 100%; }
+    header.top .acts .btn { flex: 1; } header.top .acts .btn .t { display: none; }
+    .search { flex: 1 1 100%; } .count { margin-left: 0; }
+    .seg { margin-left: 0; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>SEVENS <span>· Joueurs</span></h1>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="gball" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F7DB92"/><stop offset=".55" stop-color="#E8B64C"/><stop offset="1" stop-color="#A9781F"/></linearGradient>
+    <symbol id="mark" viewBox="0 0 64 64">
+      <ellipse cx="32" cy="32" rx="28" ry="18" transform="rotate(-35 32 32)" fill="url(#gball)"/>
+      <path d="M14 45 L50 19" stroke="#0A0E1A" stroke-opacity=".25" stroke-width="1.5" fill="none"/>
+      <path d="M24 22 H42 L30 46" stroke="#0A0E1A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none" transform="skewX(-8) translate(4 0)"/>
+    </symbol>
+  </defs>
+</svg>
 
-  <section id="login">
-    <form id="f">
-      <input id="pw" type="password" placeholder="Mot de passe admin" autocomplete="current-password" autofocus>
-      <button>Entrer</button>
-    </form>
-    <div class="msg" id="msg"></div>
-  </section>
+<section id="login">
+  <form class="card" id="f" novalidate>
+    <svg class="mark"><use href="#mark"/></svg>
+    <h1 class="h">SEVENS <span>Admin</span></h1>
+    <p>Registre des joueurs — accès propriétaire</p>
+    <div class="field" id="fld"><input id="pw" type="password" placeholder="Mot de passe" autocomplete="current-password" autofocus aria-label="Mot de passe"></div>
+    <div class="msg" id="msg" role="alert"></div>
+    <button class="btn gold wide" id="go">Entrer</button>
+  </form>
+</section>
 
-  <section id="list" hidden>
-    <div class="bar">
-      <input id="q" type="search" placeholder="Rechercher un pseudo">
-      <button class="ghost" id="refresh">Actualiser</button>
-      <button class="ghost" id="csv">CSV</button>
-      <button class="ghost" id="out">Déconnexion</button>
+<section id="dash" hidden>
+  <header class="top">
+    <svg class="mark"><use href="#mark"/></svg>
+    <div><h1 class="h">SEVENS <span>· Joueurs</span></h1><div class="sub" id="upd"></div></div>
+    <div class="acts">
+      <button class="btn" id="refresh" title="Actualiser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg><span class="t">Actualiser</span></button>
+      <button class="btn" id="csv" title="Exporter CSV"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span class="t">CSV</span></button>
+      <button class="btn" id="out" title="Déconnexion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg><span class="t">Déconnexion</span></button>
+    </div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid2">
+    <div class="panel">
+      <div class="ph">
+        <h2>Inscriptions</h2>
+        <div class="legend"><span><i style="background:var(--gold)"></i>Total cumulé</span><span><i style="background:var(--cobalt)"></i>Nouveaux / jour</span></div>
+        <div class="seg" id="range"><button data-r="7">7 j</button><button data-r="30" class="on">30 j</button><button data-r="0">Tout</button></div>
+      </div>
+      <div class="chart" id="chart"></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h2>Dernière visite</h2></div>
+      <div class="buckets" id="buckets"></div>
+      <div class="note">Basé sur la dernière connexion de chaque joueur.</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="tools">
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="q" type="search" placeholder="Rechercher un pseudo, un ancien pseudo, un ID"></div>
       <span class="count" id="count"></span>
     </div>
-    <table>
-      <thead><tr><th data-k="nickname">Pseudo</th><th data-k="created">Inscrit le</th><th data-k="lastSeen">Vu le</th><th data-k="names">Anciens pseudos</th><th data-k="id">ID appareil</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-  </section>
-</main>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th data-k="nickname">Pseudo<span class="ar"></span></th>
+          <th data-k="created">Inscription<span class="ar"></span></th>
+          <th data-k="lastSeen">Dernière visite<span class="ar"></span></th>
+          <th data-k="names">Anciens pseudos<span class="ar"></span></th>
+          <th data-k="lang">Langue<span class="ar"></span></th>
+          <th data-k="id">Appareil<span class="ar"></span></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<div class="toast" id="toast"></div>
+
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
-  const KEY = 'sevens.admin';
-  let players = [], sortK = 'lastSeen', sortDir = -1;
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const when = (t) => t ? new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  const KEY = 'sevens.admin', DAY = 864e5;
+  let players = [], sortK = 'lastSeen', sortDir = -1, range = 30, loadedAt = 0;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (n) => n.toLocaleString('fr-FR');
   const token = () => { try { return sessionStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
+  const ts = (t) => (typeof t === 'number' ? t : Date.parse(t)) || 0;
+  const dayStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const fmtAbs = (t) => t ? new Date(t).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+  const rtf = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
+  function rel(t) {
+    if (!t) return '—';
+    const s = (t - Date.now()) / 1000, a = Math.abs(s);
+    if (a < 45) return 'à l’instant';
+    if (a < 3600) return rtf.format(Math.round(s / 60), 'minute');
+    if (a < 86400) return rtf.format(Math.round(s / 3600), 'hour');
+    if (a < 86400 * 30) return rtf.format(Math.round(s / 86400), 'day');
+    if (a < 86400 * 365) return rtf.format(Math.round(s / 86400 / 30), 'month');
+    return rtf.format(Math.round(s / 86400 / 365), 'year');
+  }
+  function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove('on'), 1600); }
+  const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return [ '#E8B64C', '#3B6CFF', '#E5484D', '#F4EFE6', '#7FA0FF', '#F3CF7A' ][Math.abs(h) % 6]; };
 
   async function load(pw) {
     const r = await fetch('/api/admin/players', { headers: { Authorization: 'Bearer ' + pw }, cache: 'no-store' });
     if (r.status === 401) throw new Error('Mot de passe incorrect.');
     if (r.status === 503) throw new Error('Stockage non configuré sur Vercel.');
     if (!r.ok) throw new Error('Erreur serveur (' + r.status + ').');
-    return (await r.json()).players || [];
+    return ((await r.json()).players || []).map((p) => ({ ...p, created: ts(p.created), lastSeen: ts(p.lastSeen), names: Array.isArray(p.names) ? p.names : [] }));
   }
-  function render() {
-    const q = $('q').value.trim().toLowerCase();
-    const list = players.filter((p) => !q || (p.nickname || '').toLowerCase().includes(q) || (p.names || []).some((n) => n.toLowerCase().includes(q)))
-      .sort((a, b) => { const x = a[sortK], y = b[sortK]; return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
-    $('rows').innerHTML = list.map((p) => `<tr><td class="nick">${esc(p.nickname)}</td><td>${when(p.created)}</td><td>${when(p.lastSeen)}</td><td class="dim">${esc((p.names || []).join(', '))}</td><td class="dim">${esc(p.id)}</td></tr>`).join('');
-    $('count').textContent = `${list.length} / ${players.length} joueurs`;
+
+  // ---- KPIs
+  function renderKpis() {
+    const now = Date.now(), t0 = dayStart(now);
+    const c = (f) => players.filter(f).length;
+    const today = c((p) => p.created >= t0), d7 = c((p) => p.created >= now - 7 * DAY), prev7 = c((p) => p.created >= now - 14 * DAY && p.created < now - 7 * DAY);
+    const a24 = c((p) => p.lastSeen >= now - DAY), a7 = c((p) => p.lastSeen >= now - 7 * DAY);
+    const pct = (a) => players.length ? Math.round(a / players.length * 100) + ' %' : '—';
+    const trend = prev7 ? ((d7 - prev7) / prev7 * 100) : null;
+    const k = [
+      ['Joueurs inscrits', num(players.length), 'au total', 'var(--gold)'],
+      ['Nouveaux aujourd’hui', num(today), 'depuis minuit', 'var(--gold2)'],
+      ['Nouveaux · 7 jours', num(d7), trend == null ? 'semaine précédente : ' + prev7 : `<b>${trend >= 0 ? '+' : ''}${Math.round(trend)} %</b> vs 7 j préc.`, 'var(--cobalt)'],
+      ['Actifs · 24 h', num(a24), pct(a24) + ' des joueurs', 'var(--red)'],
+      ['Actifs · 7 jours', num(a7), pct(a7) + ' des joueurs', 'var(--ivory)'],
+    ];
+    $('kpis').innerHTML = k.map(([l, v, d, a]) => `<div class="kpi" style="--accent:${a}"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
   }
-  async function enter(pw) {
-    $('msg').textContent = '';
+
+  // ---- registrations chart (inline SVG)
+  function series() {
+    const now = Date.now(), end = dayStart(now);
+    const first = players.length ? dayStart(Math.min(...players.map((p) => p.created || now))) : end;
+    const start = range ? end - (range - 1) * DAY : Math.min(first, end - 6 * DAY);
+    const days = [];
+    for (let t = start; t <= end; t = dayStart(t + DAY * 1.5)) days.push({ t, n: 0, total: 0 });
+    const idx = new Map(days.map((d, i) => [d.t, i]));
+    let before = 0;
+    for (const p of players) { const d = dayStart(p.created || now); if (d < start) before++; else if (idx.has(d)) days[idx.get(d)].n++; }
+    let run = before; for (const d of days) { run += d.n; d.total = run; }
+    return days;
+  }
+  function nice(m) { if (m <= 5) return 5; const p = Math.pow(10, Math.floor(Math.log10(m))); for (const s of [1, 2, 2.5, 5, 10]) if (s * p >= m) return s * p; return 10 * p; }
+  function renderChart() {
+    const el = $('chart'), days = series(), W = Math.max(320, el.clientWidth || 700), H = W < 500 ? 230 : 280;
+    const L = 44, R = 44, T = 14, B = 28, iw = W - L - R, ih = H - T - B;
+    const maxT = nice(Math.max(1, ...days.map((d) => d.total))), mn = Math.max(1, ...days.map((d) => d.n)), maxN = mn <= 40 ? Math.ceil(mn / 4) * 4 : nice(mn);
+    const n = days.length, step = iw / n, bw = Math.max(2, Math.min(26, step * .62));
+    const x = (i) => L + step * (i + .5), yT = (v) => T + ih - v / maxT * ih, yN = (v) => T + ih - v / maxN * ih;
+    let g = '';
+    for (let i = 0; i <= 4; i++) {
+      const y = T + ih * i / 4;
+      g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="rgba(244,239,230,${i === 4 ? .16 : .06})"/>`;
+      g += `<text x="${L - 8}" y="${y + 4}" text-anchor="end" style="fill:#E8B64C;opacity:.8">${num(Math.round(maxT * (1 - i / 4)))}</text>`;
+      g += `<text x="${W - R + 8}" y="${y + 4}" style="fill:#7FA0FF;opacity:.85">${num(Math.round(maxN * (1 - i / 4)))}</text>`;
+    }
+    const every = Math.ceil(n / Math.max(2, Math.floor(iw / 64)));
+    days.forEach((d, i) => {
+      if ((n - 1 - i) % every === 0) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${new Date(d.t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</text>`;
+      if (d.n) g += `<rect x="${x(i) - bw / 2}" y="${yN(d.n)}" width="${bw}" height="${T + ih - yN(d.n)}" rx="${Math.min(3, bw / 3)}" fill="#3B6CFF" fill-opacity=".75"/>`;
+    });
+    const pts = days.map((d, i) => `${x(i).toFixed(1)},${yT(d.total).toFixed(1)}`);
+    g += `<path d="M${pts[0]} L${pts.join(' L')} L${x(n - 1)},${T + ih} L${x(0)},${T + ih}Z" fill="url(#garea)"/>`;
+    g += `<path d="M${pts.join(' L')}" fill="none" stroke="#E8B64C" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    g += `<g id="hov" style="display:none"><line id="hl" y1="${T}" y2="${T + ih}" stroke="rgba(244,239,230,.25)" stroke-dasharray="3 3"/><circle id="hc" r="5" fill="#0A0E1A" stroke="#E8B64C" stroke-width="2.5"/></g>`;
+    g += `<rect x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent" id="hit"/>`;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs><linearGradient id="garea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E8B64C" stop-opacity=".22"/><stop offset="1" stop-color="#E8B64C" stop-opacity="0"/></linearGradient></defs>${g}</svg><div class="tip" hidden></div>`;
+    const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), hov = svg.querySelector('#hov');
+    const move = (ev) => {
+      const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+      const i = Math.max(0, Math.min(n - 1, Math.floor((sx - L) / step))), d = days[i];
+      hov.style.display = ''; svg.querySelector('#hl').setAttribute('x1', x(i)); svg.querySelector('#hl').setAttribute('x2', x(i));
+      svg.querySelector('#hc').setAttribute('cx', x(i)); svg.querySelector('#hc').setAttribute('cy', yT(d.total));
+      tip.hidden = false;
+      tip.innerHTML = `<b>${new Date(d.t).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</b><div>Nouveaux : <span>${num(d.n)}</span></div><div>Total : <span>${num(d.total)}</span></div>`;
+      const px = x(i) * r.width / W, py = Math.min(yT(d.total), yN(d.n)) * r.height / H - 12;
+      tip.style.left = Math.max(80, Math.min(r.width - 80, px)) + 'px'; tip.style.top = Math.max(50, py) + 'px';
+    };
+    const hit = svg.querySelector('#hit');
+    hit.addEventListener('mousemove', move);
+    hit.addEventListener('mouseleave', () => { hov.style.display = 'none'; tip.hidden = true; });
+  }
+
+  function renderBuckets() {
+    const now = Date.now(), t0 = dayStart(now), tot = players.length || 1;
+    const today = players.filter((p) => p.lastSeen >= t0).length, week = players.filter((p) => p.lastSeen < t0 && p.lastSeen >= now - 7 * DAY).length;
+    const month = players.filter((p) => p.lastSeen < now - 7 * DAY && p.lastSeen >= now - 30 * DAY).length, older = players.length - today - week - month;
+    const b = [['Aujourd’hui', today, 'var(--gold)'], ['Cette semaine', week, 'var(--cobalt)'], ['Ce mois-ci', month, '#7FA0FF'], ['Plus ancien', older, 'rgba(244,239,230,.3)']];
+    $('buckets').innerHTML = b.map(([l, v, c]) => `<div class="bk"><div class="row"><span>${l}</span><span><b>${num(v)}</b><em>${Math.round(v / tot * 100)} %</em></span></div><div class="track"><i style="width:${v / tot * 100}%;background:${c}"></i></div></div>`).join('');
+  }
+
+  // ---- table
+  function renderTable() {
+    const q = $('q').value.trim().toLowerCase(), now = Date.now();
+    const val = (p, k) => k === 'names' ? p.names.length : k === 'nickname' || k === 'id' || k === 'lang' ? String(p[k] || '').toLowerCase() : p[k] || 0;
+    const list = players.filter((p) => !q || (p.nickname || '').toLowerCase().includes(q) || String(p.id || '').toLowerCase().includes(q) || p.names.some((n) => String(n).toLowerCase().includes(q)))
+      .sort((a, b) => { const x = val(a, sortK), y = val(b, sortK); return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+    document.querySelectorAll('thead th').forEach((th) => { const on = th.dataset.k === sortK; th.classList.toggle('on', on); th.querySelector('.ar').textContent = on ? (sortDir > 0 ? '↑' : '↓') : ''; });
+    $('count').textContent = q ? `${num(list.length)} sur ${num(players.length)} joueurs` : `${num(players.length)} joueurs`;
+    if (!list.length) {
+      $('rows').innerHTML = `<tr><td colspan="6"><div class="empty"><svg viewBox="0 0 64 64"><use href="#mark"/></svg><b>${players.length ? 'Aucun résultat' : 'Aucun joueur pour l’instant'}</b>${players.length ? 'Essayez un autre pseudo ou un autre ID.' : 'Les joueurs apparaîtront ici dès leur premier pseudo enregistré.'}</div></td></tr>`;
+      return;
+    }
+    $('rows').innerHTML = list.map((p) => {
+      const live = now - p.lastSeen < DAY ? 'var(--gold)' : now - p.lastSeen < 7 * DAY ? 'var(--cobalt)' : 'rgba(244,239,230,.25)';
+      const nm = String(p.nickname || '?');
+      return `<tr>
+        <td><div class="nick"><span class="av" style="background:${hue(nm)}">${esc(nm.slice(0, 2).toUpperCase())}</span>${esc(nm)}</div></td>
+        <td title="${esc(fmtAbs(p.created))}"><span class="rel">${rel(p.created)}</span><span class="abs">${esc(fmtAbs(p.created))}</span></td>
+        <td title="${esc(fmtAbs(p.lastSeen))}"><span class="rel"><span class="dot" style="background:${live}"></span>${rel(p.lastSeen)}</span><span class="abs">${esc(fmtAbs(p.lastSeen))}</span></td>
+        <td>${p.names.length ? `<div class="chips">${p.names.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : '<span style="color:var(--faint)">—</span>'}</td>
+        <td><span class="lang">${esc(p.lang || '—')}</span></td>
+        <td><span class="id" data-id="${esc(p.id)}" title="Cliquer pour copier : ${esc(p.id)}">${esc(String(p.id || '').slice(0, 8))}…</span></td>
+      </tr>`;
+    }).join('');
+  }
+
+  function renderAll() { renderKpis(); renderChart(); renderBuckets(); renderTable(); stamp(); }
+  function stamp() { $('upd').textContent = loadedAt ? 'Mis à jour ' + rel(loadedAt) : ''; }
+
+  async function enter(pw, fromForm) {
+    $('msg').textContent = ''; $('fld').classList.remove('err');
+    const go = $('go'), rf = $('refresh'); go.disabled = true; go.textContent = 'Connexion…'; rf.querySelector('svg').classList.add('spin');
     try {
-      players = await load(pw);
+      players = await load(pw); loadedAt = Date.now();
       try { sessionStorage.setItem(KEY, pw); } catch (e) { /* ignore */ }
-      $('login').hidden = true; $('list').hidden = false; render();
-    } catch (e) { $('msg').textContent = e.message; $('login').hidden = false; $('list').hidden = true; }
+      $('login').hidden = true; $('dash').hidden = false; renderAll();
+    } catch (e) {
+      if (!fromForm) { try { sessionStorage.removeItem(KEY); } catch (er) { /* ignore */ } }
+      $('msg').textContent = e.message; $('login').hidden = false; $('dash').hidden = true;
+      void $('fld').offsetWidth; $('fld').classList.add('err'); $('pw').focus();
+    } finally { go.disabled = false; go.textContent = 'Entrer'; rf.querySelector('svg').classList.remove('spin'); }
   }
-  $('f').addEventListener('submit', (e) => { e.preventDefault(); enter($('pw').value); });
-  $('q').addEventListener('input', render);
+
+  $('f').addEventListener('submit', (e) => { e.preventDefault(); const v = $('pw').value; if (!v) { $('msg').textContent = 'Saisissez le mot de passe.'; $('fld').classList.add('err'); return; } enter(v, true); });
+  $('pw').addEventListener('input', () => { $('fld').classList.remove('err'); $('msg').textContent = ''; });
+  $('q').addEventListener('input', renderTable);
   $('refresh').addEventListener('click', () => enter(token()));
-  $('out').addEventListener('click', () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ } players = []; $('pw').value = ''; $('list').hidden = true; $('login').hidden = false; });
-  $('csv').addEventListener('click', () => {
-    const rows = [['pseudo', 'inscrit', 'vu', 'anciens', 'id']].concat(players.map((p) => [p.nickname, new Date(p.created).toISOString(), new Date(p.lastSeen).toISOString(), (p.names || []).join(' | '), p.id]));
-    const csv = rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'sevens-joueurs.csv'; a.click();
+  $('out').addEventListener('click', () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* ignore */ } players = []; $('pw').value = ''; $('dash').hidden = true; $('login').hidden = false; $('pw').focus(); });
+  $('range').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; range = +b.dataset.r; $('range').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); renderChart(); });
+  $('rows').addEventListener('click', async (e) => {
+    const s = e.target.closest('.id'); if (!s) return;
+    try { await navigator.clipboard.writeText(s.dataset.id); toast('ID copié'); } catch (er) { toast(s.dataset.id); }
   });
-  document.querySelectorAll('th').forEach((th) => th.addEventListener('click', () => { const k = th.dataset.k; sortDir = sortK === k ? -sortDir : 1; sortK = k; render(); }));
+  $('csv').addEventListener('click', () => {
+    const iso = (t) => t ? new Date(t).toISOString() : '';
+    const rows = [['pseudo', 'inscrit', 'vu', 'anciens', 'langue', 'id']].concat(players.map((p) => [p.nickname, iso(p.created), iso(p.lastSeen), p.names.join(' | '), p.lang || '', p.id]));
+    const csv = '﻿' + rows.map((r) => r.map((v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'sevens-joueurs-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  document.querySelectorAll('thead th').forEach((th) => th.addEventListener('click', () => { const k = th.dataset.k; sortDir = sortK === k ? -sortDir : (k === 'nickname' || k === 'id' || k === 'lang' ? 1 : -1); sortK = k; renderTable(); }));
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!$('dash').hidden) renderChart(); }, 120); });
+  setInterval(() => { if (!$('dash').hidden) stamp(); }, 30000);
   if (token()) enter(token());
 })();
 </script>

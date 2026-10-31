@@ -12,7 +12,7 @@
   // strike error, x the kicker's own spread)
   const DIFF = {
     easy: { spd: 0.93, tackle: 0.7, intercept: 0.1, turnover: 0.02, react: 0.45, conv: 0.55, jackal: 0.05, blitz: 0.08, lineSpeed: 0.6, offload: 0.12, kickIQ: 0.4, loRead: 0.2, loCrooked: 0.07, dropErr: 1.3 },
-    normal: { spd: 1.0, tackle: 0.68, intercept: 0.13, turnover: 0.035, react: 0.40, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 0.9, offload: 0.15, kickIQ: 1, loRead: 0.3, loCrooked: 0.045, dropErr: 1 },
+    normal: { spd: 1.0, tackle: 0.76, intercept: 0.13, turnover: 0.035, react: 0.40, conv: 0.7, jackal: 0.14, blitz: 0.3, lineSpeed: 0.9, offload: 0.15, kickIQ: 1, loRead: 0.3, loCrooked: 0.045, dropErr: 1 },
     hard: { spd: 1.05, tackle: 0.9, intercept: 0.26, turnover: 0.06, react: 0.14, conv: 0.82, jackal: 0.26, blitz: 0.5, lineSpeed: 1.45, offload: 0.32, kickIQ: 1.5, loRead: 0.42, loCrooked: 0.03, dropErr: 0.85 },
   };
   const BASE_SPEED = 7.0, SPRINT_SPEED = 9.2, ACC = 24;
@@ -28,7 +28,18 @@
     momentum: 0.5,     // above this the team gets a lift
     carrierSpeed: 0.97, // ball in hand costs a little top speed
     chaseBoost: 1.0,    // a defender closing from behind (1 = no extra; >1 made every line break get run down)
-    carrierDrain: 0.14, // stamina per second a sprinting ball carrier burns
+    // stamina has two layers, like a real match. The short tank (p.stamina) empties in a flat-out sprint and refills while
+    // easing off: from fresh, a wing (endurance ~1.1) runs ~85 m flat out, a prop (~0.65) ~45 m. Match fatigue (p.fat, 0..1)
+    // builds with the clock and with every sprint, lowers the tank's ceiling (p.maxSt), slows the refill and a touch of top
+    // speed; half time takes some of it back. Endurance p.end comes from position, pace and size (ratingsFor).
+    sprintDrain: 0.10,  // tank per second of flat-out running at endurance 1
+    carrierDrain: 1.12, // a ball carrier sprinting burns this much more
+    humanDrain: 1.1,    // the human's sprint is held at will (the AI eases off): keeps normal difficulty even
+    recover: 0.15,      // tank refill per second standing / walking (jogging about half)
+    fatClock: 0.12,     // match fatigue per half from the clock alone, at endurance 1
+    fatWork: 0.0016,    // match fatigue per second of sprinting, at endurance 1 (normalised to a 3-minute half at 0.75)
+    fatCap: 0.5,        // the tank's ceiling at full fatigue: 1 - fatCap
+    fatSpeed: 0.05,     // top speed lost at full fatigue
     aiPassDist: 3.5,    // AI carriers move the ball on when the nearest defender is this close
     clearKick: 0.2,     // chance per decision of a clearing kick under pressure near the own line (sevens sides mostly run it)
     slip: 0.08,         // wet pitch: slip rate per second of hard cutting at full speed (scaled by rain intensity)
@@ -86,12 +97,16 @@
     for (let i = 0; i < 7; i++) if (!out[i]) out[i] = g[i];
     return out;
   }
+  const POS_END = { PR: 0.74, HK: 0.8, LK: 0.8, FL: 0.92, N8: 0.88, SH: 1.08, FH: 1.0, CE: 1.0, WG: 1.04, FB: 1.04 };
+  const POS_END_SLOT = [1.04, 1.08, 0.82, 0.82, 0.82, 1.0, 1.04];
   function ratingsFor(r, slot) {
     const n = (v, d) => (typeof v === 'number' ? v : d);
     return {
       name: r.name, pos: r.pos, nat: r.nat, ovr: n(r.ovr, 75),
       spd: 0.85 + n(r.pac, 75) * 0.0025, str: 0.7 + n(r.pow, 75) * 0.0058,
       tac: n(r.tac, 75), han: n(r.han, 75), kic: n(r.kic, 60),
+      // endurance: front rows tire first, half-backs and outside backs last; quick legs help, a big frame costs
+      end: clamp((POS_END[r.pos] || POS_END_SLOT[slot] || 0.95) + (n(r.pac, 75) - 75) * 0.004 - (n(r.pow, 75) - 75) * 0.003, 0.6, 1.2),
     };
   }
 
@@ -168,7 +183,7 @@
             tx: 0, ty: 0, sprint: false, down: 0, cooldown: 0, dive: 0, stamina: 1,
             ...ratingsFor(lineups[t][s], s), phase: 0, fx: 1, fy: 0, decT: 0, kickCharge: 0, step: 0, stepCd: 0, juke: 0, offloadT: 0,
             hdx: 0, hdy: 0, svx: 0, svy: 0, fend: 0, fendCd: 0, bind: null, calls: 0,
-            off: 0, held: false, maxSt: 1, kickType: '', kickSide: 0, offside: 0,
+            off: 0, held: false, maxSt: 1, fat: 0, kickType: '', kickSide: 0, offside: 0,
             dropCharge: 0, dropSet: 0, dropArmed: false,
             st: { tries: 0, tackles: 0, missed: 0, breaks: 0, metres: 0, passes: 0, offloads: 0, turnovers: 0, kicks: 0, drops: 0 },
           });
@@ -574,7 +589,7 @@
       this.clock = 0;
       this.timeUp = false;
       for (const t of this.teams) t.dir *= -1;
-      for (const p of this.players) { p.maxSt = Math.min(1, p.maxSt + 0.5 * (1 - p.maxSt)); p.stamina = p.maxSt; }
+      for (const p of this.players) { p.fat *= 0.75; p.maxSt = 1 - TUNE.fatCap * p.fat; p.stamina = p.maxSt; }
     }
     startSecondHalf() {
       this.half = 2;
@@ -1119,14 +1134,14 @@
       if (this.wet && this.rand() < TUNE.stepSlip * this.wetK) { p.stepCd = 1.4; this.slip(p); return; }
       p.vx = d * 6.5; p.vy = side * 7.5;
       p.step = 0.28; p.stepCd = 1.4; p.juke = 0.65;
-      p.stamina = Math.max(0, p.stamina - 0.08);
+      p.stamina = Math.max(0, p.stamina - 0.08 / p.end);
       this.ev('sidestep', { x: p.x, y: p.y, team: p.team });
     }
 
     // hand-off: a stiff arm that beats front-on tacklers for a moment
     handOff(p) {
       p.fend = 0.45; p.fendCd = 1.6;
-      p.stamina = Math.max(0, p.stamina - 0.06);
+      p.stamina = Math.max(0, p.stamina - 0.06 / p.end);
       this.ev('fend', { x: p.x, y: p.y, team: p.team });
     }
 
@@ -1202,6 +1217,7 @@
         }
         // tired legs: below 45 % stamina the top speed drops (up to 12 %); a team on a roll finds a little extra
         mult *= 0.88 + 0.12 * Math.min(1, p.stamina / 0.45);
+        mult *= 1 - TUNE.fatSpeed * p.fat;
         mult *= 1 + 0.03 * this.momK(p.team);
         mult *= 1 - 0.03 * this.wetK; // heavy going on a wet pitch
         let sprinting = false;
@@ -1222,12 +1238,17 @@
             dvx = (dx / d) * sp; dvy = (dy / d) * sp;
           }
         }
-        // stamina: sprinting drains it (carriers most), easing off refills it; every sprint also chips at the
-        // ceiling a little, so a player flogged all half has less in the tank (half time gives some back)
-        if (sprinting) {
-          p.stamina = Math.max(0, p.stamina - dt * (this.ball.carrier === p ? TUNE.carrierDrain : human ? 0.15 : 0.12));
-          p.maxSt = Math.max(0.55, p.maxSt - dt * 0.0035);
-        } else p.stamina = Math.min(p.maxSt, p.stamina + dt * (Math.hypot(p.vx, p.vy) < 3 ? 0.2 : 0.12));
+        // stamina (see TUNE.sprintDrain): the tank drains flat out (carriers most) and refills easing off; match
+        // fatigue builds with the clock and the sprints, lowers the ceiling and slows the refill
+        const halfK = 135 / (this.halfLength * this.timeScale);
+        p.fat = Math.min(0.9, p.fat + dt * halfK * (TUNE.fatClock / 135 + (sprinting ? TUNE.fatWork : 0)) / p.end);
+        p.maxSt = 1 - TUNE.fatCap * p.fat;
+        if (sprinting) p.stamina = Math.max(0, p.stamina - dt * TUNE.sprintDrain / p.end * (this.ball.carrier === p ? TUNE.carrierDrain : 1) * (human ? TUNE.humanDrain : 1) * (1 + 0.35 * p.fat));
+        else {
+          const v = Math.hypot(p.vx, p.vy);
+          p.stamina = Math.min(p.maxSt, p.stamina + dt * TUNE.recover * (v < 3.5 ? 1 : 0.5) * (0.75 + 0.25 * p.end) * (1 - 0.45 * p.fat));
+        }
+        if (p.stamina > p.maxSt) p.stamina = p.maxSt;
         p.isSprinting = sprinting;
         const acc = (this.ball.carrier === p ? (sprinting ? 13 : 18) : ACC) * (1 - 0.12 * this.wetK); // ball carriers can't cut as sharply
         const ax = dvx - p.vx, ay = dvy - p.vy, am = Math.hypot(ax, ay), maxA = acc * dt;
@@ -1708,7 +1729,7 @@
       const u = Math.min(1, ct.t / ct.dur);
       // leg drive decays as the tackle bites; a human carrier pumping forward adds a little
       let v = ct.drive * (1 - u) * (ct.gang ? 0.35 : 1);
-      if (this.isHuman(c) && (inp.mx || 0) * d > 0.4 && c.stamina > 0.05 && v > -0.5) { v += 1.1 * (1 - u); c.stamina = Math.max(0, c.stamina - dt * 0.3); }
+      if (this.isHuman(c) && (inp.mx || 0) * d > 0.4 && c.stamina > 0.05 && v > -0.5) { v += 1.1 * (1 - u); c.stamina = Math.max(0, c.stamina - dt * 0.3 / c.end); }
       const step = v * dt;
       c.x += d * step;
       c.vx = d * v; c.vy = 0;

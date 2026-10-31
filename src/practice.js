@@ -277,7 +277,7 @@
     g.state = 'play'; g.stateT = 0; g.clock = 0; g.timeUp = false; g.half = 1; g.restart = null; g.ruck = null; g.tryInfo = null; g.passRead = null; g.tryReplayed = false;
     g.events = [];
     for (const p of g.players) {
-      Object.assign(p, { down: 0, dive: 0, cooldown: 0, step: 0, stepCd: 0, juke: 0, fend: 0, fendCd: 0, stamina: 1, kickCharge: 0, bind: null, vx: 0, vy: 0, svx: 0, svy: 0, isSprinting: false });
+      Object.assign(p, { down: 0, dive: 0, cooldown: 0, step: 0, stepCd: 0, juke: 0, fend: 0, fendCd: 0, stamina: 1, maxSt: 1, fat: 0, kickCharge: 0, bind: null, vx: 0, vy: 0, svx: 0, svy: 0, isSprinting: false });
       const base = p.team === 0 ? SQUAD_A : TEAM_B.players;
       p.tac = base[p.slot].tac; p.str = 0.7 + base[p.slot].pow * 0.0058;
     }

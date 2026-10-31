@@ -530,6 +530,7 @@
       if (h && !g.autopilot && g.state === 'play') {
         const X = this.sx(h.x) - s * 0.9, Y = this.sy(h.y) + s * 1.0;
         ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(X, Y, s * 1.8, s * 0.22);
+        ctx.fillStyle = 'rgba(244,239,230,0.16)'; ctx.fillRect(X, Y, s * 1.8 * (h.maxSt == null ? 1 : h.maxSt), s * 0.22);
         ctx.fillStyle = h.stamina > 0.3 ? '#E8B64C' : '#E5484D'; ctx.fillRect(X, Y, s * 1.8 * h.stamina, s * 0.22);
         if (h.kickCharge > 0) {
           // predicted landing spot (mirrors Game.kick)

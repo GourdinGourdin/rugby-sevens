@@ -4882,6 +4882,8 @@
       if (!p.ok) return;
       const W = 46, X = p.x - W / 2, Y = p.y + 16;
       ctx.fillStyle = 'rgba(8,12,24,0.7)'; rr(ctx, X - 2, Y - 2, W + 4, 8, 4); ctx.fill();
+      // the lighter track is the tank's ceiling: it shrinks as match fatigue builds
+      ctx.fillStyle = 'rgba(244,239,230,0.16)'; rr(ctx, X, Y, Math.max(3, W * (h.maxSt == null ? 1 : h.maxSt)), 4, 2); ctx.fill();
       ctx.fillStyle = h.stamina > 0.3 ? '#E8B64C' : '#E5484D'; rr(ctx, X, Y, Math.max(3, W * h.stamina), 4, 2); ctx.fill();
       if (h.kickCharge > 0) {
         const KW = 120, KX = p.x - KW / 2, KY = Y + 12;

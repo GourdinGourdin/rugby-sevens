@@ -27,7 +27,7 @@
   const seqNewer = (a, b) => ((a - b) & 0xffff) !== 0 && ((a - b) & 0xffff) < 0x8000;   // u16 sequence a after b
 
   // ======================================================================= match: encoding
-  const P_SKIP = new Set(['id', 'team', 'slot', 'num', 'name', 'pos', 'nat', 'ovr', 'spd', 'str', 'tac', 'han', 'kic', 'st', 'decT', '_open', '_lane', 'hdx', 'hdy', 'offloadT']);
+  const P_SKIP = new Set(['id', 'team', 'slot', 'num', 'name', 'pos', 'nat', 'ovr', 'spd', 'str', 'tac', 'han', 'kic', 'end', 'st', 'decT', '_open', '_lane', 'hdx', 'hdy', 'offloadT']);
   const G_SKIP = new Set(['diffName', 'diff', 'halfLength', 'rand', 'autopilot', 'humanOn', 'versus', 'hT', 'hc', 'inp', 'knockout', 'weather', 'wet', 'wetK', 'advOk', 'assist',
     'timeScale', 'teamDefs', 'teams', 'stats', 'players', 'ball', 'events', 'firstKicker', 'tryReplayed', '_loose', 'time', 'stateT', 'clock']);
   const B_SKIP = new Set(['rolled']);

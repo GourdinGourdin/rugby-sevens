@@ -24,7 +24,7 @@
 
   // ---------- routing ----------
   const SCREENS = ['hub', 'register', 'online', 'teams', 'packs', 'club', 'challenges', 'pint', 'cup', 'season', 'training', 'settings'];
-  const MUSIC = { hub: 'menu', register: 'menu', online: 'menu', teams: 'menu', packs: 'packs', club: 'packs', pint: 'pint', cup: 'menu', season: 'menu', training: 'menu', settings: 'menu' };
+  const MUSIC = { hub: 'menu', register: 'menu', online: 'menu', teams: 'menu', packs: 'packs', club: 'club', pint: 'pint', cup: 'comp', season: 'comp', training: 'club', settings: 'club', challenges: 'club', achievements: 'club' };
   const renderers = {}, refreshers = [], inits = [], syncers = [];   // extra screens register themselves (cupui.js, trainingui.js, settings.js)
   let ctx = null, current = 'hub';
   function show(name) {
@@ -181,16 +181,26 @@
 
   // ---------- club: squad builder (pick the seven starters on a pitch) + collection ----------
   let clubFilter = 'all', slotSel = -1;
-  const PITCH = [[15, 67], [30, 35], [21, 7], [50, 4], [79, 7], [68, 41], [85, 67]];   // x, y % per engine slot
+  const PITCH = [[17, 79], [31, 49], [18, 17], [50, 17], [82, 17], [69, 49], [83, 79]];   // card centre x, y % per engine slot
   function slotHTML(c, i, ch) {
-    const S = R.Squad.SLOTS[i], sel = slotSel === i ? ' sel' : '';
-    if (!c) return `<button class="sq-slot empty${sel}" data-slot="${i}" style="left:${PITCH[i][0]}%;top:${PITCH[i][1]}%"><b>+</b><span>${S.label}</span></button>`;
+    const S = R.Squad.SLOTS[i], sel = slotSel === i ? ' sel' : '', at = `left:${PITCH[i][0]}%;top:${PITCH[i][1]}%`;
+    if (!c) return `<button class="sq-slot empty${sel}" data-slot="${i}" style="${at}"><b>+</b><span>${S.label}</span></button>`;
     const out = !R.Squad.fits(i, c);
-    return `<button class="sq-slot sq-${R.Cards.tier(c)}${sel}${out ? ' out' : ''}" data-slot="${i}" style="left:${PITCH[i][0]}%;top:${PITCH[i][1]}%" title="${esc(c.name)} · ${c.pos}">
-      <span class="sq-ovr">${c.ovr}</span><span class="sq-pos">${c.pos}</span>
-      <span class="sq-nm">${esc(R.Cards.surnameOf(c.name))}</span>
-      <span class="sq-chem" aria-label="${tr('Cohésion {c} sur 3', 'Chemistry {c} of 3', { c: ch })}">${[0, 1, 2].map((k) => `<i class="${k < ch ? 'on' : ''}"></i>`).join('')}</span>
+    return `<button class="sq-slot sq-card${sel}${out ? ' out' : ''}" data-slot="${i}" style="${at}" title="${esc(c.name)} · ${c.pos}">
+      ${R.Cards.html(c, '', { size: '82px' })}
+      <span class="sq-ch c${ch}" title="${tr('Cohésion {c} sur 3', 'Chemistry {c} of 3', { c: ch })}">${ch}</span>
       <span class="sq-lbl">${S.label}</span></button>`;
+  }
+  // chemistry links between neighbouring slots only: gold = same nation and club, ivory = one of them, faint = none
+  function linksSVG(st) {
+    const ln = R.Squad.ADJ.map(([a, b]) => {
+      const x = st[a], y = st[b];
+      if (!x || !y) return '';
+      const n = (x.nat === y.nat ? 1 : 0) + (x.teamId && x.teamId === y.teamId ? 1 : 0);
+      const xy = `x1="${PITCH[a][0]}" y1="${PITCH[a][1]}" x2="${PITCH[b][0]}" y2="${PITCH[b][1]}"`;
+      return `<line class="lk-under" ${xy}/><line class="lk-${['none', 'one', 'both'][n]}" ${xy}/>`;
+    }).join('');
+    return `<svg class="sq-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${ln}</svg>`;
   }
   function saveSquad(st) { R.Save.set('squad', st.map((c) => (c ? c.id : null))); }
   function renderClub() {
@@ -199,12 +209,19 @@
     const st = R.Squad.starters(R.Save.owned()), chem = R.Squad.chemistry(st);
     const team = R.myClubTeam(R.Save.owned());
     const ovr = R.Squad.rating(st);
-    $('lineupList').innerHTML = `<div class="sq-head"><div><small>${tr('Note', 'Rating')}</small><b>${ovr}</b></div><div><small>${tr('Cohésion', 'Chemistry')}</small><b>${chem.total}<em>/21</em></b></div>
+    const cid = R.ClubId ? R.ClubId.get() : {};
+    $('lineupList').innerHTML = `<div class="sq-club"><span class="sq-crest" style="--p:${cid.primary || '#111A2E'};--s:${cid.secondary || '#E8B64C'}">${esc(R.ClubId ? R.ClubId.short() : 'MC')}</span><div><b>${esc(team.name)}</b><small>${R.Stadium ? R.Stadium.meta() : ''}</small></div></div>
+      <div class="sq-head"><div><small>${tr('Note', 'Rating')}</small><b>${ovr}</b></div><div><small>${tr('Cohésion', 'Chemistry')}</small><b>${chem.total}<em>/21</em></b></div>
         <div class="sq-actions"><button class="sq-btn" data-sq="auto">${tr('Compo auto', 'Auto-pick')}</button><button class="sq-btn" data-sq="clear">${tr('Vider', 'Clear')}</button></div></div>
-      <div class="sq-pitch${slotSel >= 0 ? ' picking' : ''}"><i class="sq-line l1"></i><i class="sq-line l2"></i><i class="sq-line l3"></i>${st.map((c, i) => slotHTML(c, i, chem.per[i])).join('')}</div>
-      <div class="sq-hint">${slotSel >= 0 ? tr('Choisis un joueur pour <b>{s}</b> dans ta collection', 'Pick a player for <b>{s}</b> from your collection', { s: R.Squad.SLOTS[slotSel].label }) + (st[slotSel] ? ` · <button class="link" data-sq="remove">${tr('retirer', 'remove')}</button>` : '') : owned.length ? tr('Touche un poste, puis une carte. Même nation, même club et joueur à son poste augmentent la cohésion.', 'Tap a position, then a card. Same nation, same club and playing in position raise chemistry.') : tr('Ouvre des packs pour signer tes premiers joueurs.', 'Open packs to sign your first players.')}</div>
+      <div class="sq-pitch${slotSel >= 0 ? ' picking' : ''}"><i class="sq-line l1"></i><i class="sq-line l2"></i><i class="sq-line l3"></i>${linksSVG(st)}${st.map((c, i) => slotHTML(c, i, chem.per[i])).join('')}</div>
+      <div class="sq-legend"><span><i class="lk-both"></i>${tr('Même nation et même club', 'Same nation and club')}</span><span><i class="lk-one"></i>${tr('Nation ou club', 'Nation or club')}</span><span><i class="lk-none"></i>${tr('Aucun lien', 'No link')}</span></div>
+      <div class="sq-hint">${slotSel >= 0 ? tr('Choisis un joueur pour <b>{s}</b> dans ta collection', 'Pick a player for <b>{s}</b> from your collection', { s: R.Squad.SLOTS[slotSel].label }) + (st[slotSel] ? ` · <button class="link" data-sq="remove">${tr('retirer', 'remove')}</button>` : '') : owned.length ? tr('Touche un poste, puis une carte. Un voisin de même nation ou de même club et un joueur à son poste augmentent la cohésion.', 'Tap a position, then a card. A neighbour from the same nation or club and playing in position raise chemistry.') : tr('Ouvre des packs pour signer tes premiers joueurs.', 'Open packs to sign your first players.')}</div>
       ${owned.length < 7 ? `<div class="team-ovr">${tr('Signe encore {n} joueur(s) pour aligner un sept complet · des amateurs complètent', 'Sign {n} more to field a full seven · amateurs fill the gaps', { n: 7 - owned.length })}</div>` : ''}`;
-    void team;
+    if (slotSel >= 0) $('clubColl').open = true;
+    if (R.Stadium) {
+      $('stadMeta').textContent = R.Stadium.meta(); $('stadBody').innerHTML = R.Stadium.html();
+      $('identMeta').textContent = R.ClubId.name(); $('identBody').innerHTML = R.ClubId.html();
+    }
     $('playClub').disabled = !owned.length;
     const rank = (r) => R.RARITIES.indexOf(r);
     const starting = new Set(st.filter(Boolean).map((c) => c.id));
@@ -475,6 +492,13 @@
         clubFilter = b.dataset.r; renderClub();
       });
       $('lineupList').addEventListener('click', clubClick);
+      if (R.Stadium) { R.Stadium.bind($('stadBody'), () => { renderClub(); refresh(); }); R.Stadium.bind($('identBody'), () => { renderClub(); refresh(); }); }
+      // folds remember whether they are open (collection open by default)
+      { const K = 'rugby7.clubFold'; let fs = {}; try { fs = JSON.parse(localStorage.getItem(K) || '{}'); } catch (e) { /* ignore */ }
+        for (const d of document.querySelectorAll('#club .club-sec')) {
+          d.open = d.dataset.k in fs ? fs[d.dataset.k] : d.dataset.k === 'coll';
+          d.addEventListener('toggle', () => { fs[d.dataset.k] = d.open; try { localStorage.setItem(K, JSON.stringify(fs)); } catch (e) { /* ignore */ } });
+        } }
       $('cardGrid').addEventListener('click', placeCard, true);
       $('cardGrid').addEventListener('click', cardClick);
       $('playClub').onclick = () => { pick.mode = 'match'; pick.A = 'myclub'; pick.side = 'B'; show('teams'); };

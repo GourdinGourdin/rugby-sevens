@@ -44,7 +44,8 @@ Some files are generated and far too large to read into a session (they blow the
   wrist clamp) and `curlHands(rig)` (finger curl in the skinning shader, `rig.U.uCurl` = left/right curvature; the rig has no finger bones).
   A held glass is never placed on its own: it rests on the table or its pose is read from the solved hand. Visual QA: `node tools/qa/pub.js`
   (scripted frames → `docs/qa/pub/`, bug list in `docs/qa/pub/BUGS.md`), `tools/qa/sheet.js` contact sheets.
-- `src/audio.js` — procedural music (`music(track)`, `stinger()`) + effects. Sound is ON by default for players (2026-10-30); when testing in the preview, mute it (Settings or `Save.set("sfxMuted", true)`).
+- `src/ytmusic.js` (2026-11-01) — music = real tracks from the owner's Rugby 25 playlist streamed by a hidden YouTube IFrame player (`Rugby.YTMusic.TRACKS`: menu = Release The Hounds for the landing page and all menus, match = Never Fall Back, pint = I Just Wanna Celebrate). Owner's choice; never replace them with synth music.
+- `src/audio.js` — `music(name)` maps screens to those tracks (follows mute / music volume), synth `stinger()` + effects (keep the effects as they are). Sound is ON by default for players (2026-10-30); when testing in the preview, mute it (Settings or `Save.set("sfxMuted", true)`).
 
 ## World conventions
 - Units are metres. Field x ∈ [0,120] (in-goals 0–10 and 110–120, try lines at 10 and 110, halfway 60), y ∈ [0,70].
@@ -186,6 +187,12 @@ Defence: Space switch player · L dive tackle · Conversion: Space to strike · 
   Cards keep Bebas Neue.
 - Hub is a bento grid with 3D hero renders; the pack store shows one pack at a time (`Packs.shelfHTML(credits, idx)`).
 - `src/daily.js`: welcome gift (free Gold Pack once) and 7-day login streak behind the hub Rewards chip (never pops up by itself); `UI.openPack(id, free)` opens a pack without spending.
+- `src/income.js` (2026-11-01, local only — not deployed yet): CLUB INCOME. Every owned card earns credits per second, `R.Income.rateOf(card)` =
+  flat by tier (`PER_H`): bronze 10/h, silver 20/h, gold 40/h, icon 100/h. Earnings pile up in a vault,
+  also while the game is closed, capped at `CAP_H` = 4 h of income; `Save.data.income = {last, bank}` (only that field is written back on its own
+  15 s / pagehide saves). Hub panel `.hub-vault` bottom right (rate /s, live amount, fill bar, ENCAISSER → `R.Income.collect()`). Pack reveal and recap
+  badges show `+N/h` on new cards and the recap totals the income gained.
+- `src/stadium.js` + `src/stadium.css` (2026-11-02, local only): My Club folds. `R.Stadium` = home ground bought with credits (14 features in `FEATURES`, levels, `req`; `Save.data.stadium`), adds seats and an income bonus (`Income.rate` × (1 + `Stadium.bonus()`)), drawn as a procedural SVG; `R.ClubId` = club name / short / colours (`Save.data.club`) used by `R.myClubTeam`. My Club's right side = foldable Collection / Stade / Identité (`.club-sec`, open state in localStorage); the starting seven shows card photos and chemistry links (shortest tree per shared nation / club) instead of bars.
 - `src/progress.js`: manager level/XP, 3 daily objectives, milestones (`Save.data.progress`). Wraps `R.matchReward` and reads `__rugby.game`; XP box on the full-time screen.
 - `src/squad.js`: My Club starting seven (`Save.data.squad`, card ids by engine slot) + chemistry; `R.myClubTeam` sets `team.lineup`, which the engine uses as a fixed line-up.
 - `src/challenges.js`: squad-building challenges, node-loadable + `R.Challenges` (2026-10-26): 6 career + 3 weekly (reset by ISO week), predicates over the seven fielded

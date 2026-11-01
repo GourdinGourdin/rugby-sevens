@@ -32,13 +32,13 @@
   const tr = (f, e, v) => (R.I18n ? R.I18n.tr(f, e, v) : (v ? e.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m)) : e));
   // ---------- packs ----------
   R.PACKS = [
-    { id: 'bronze', price: 40, cards: 3, odds: { bronze: 0.8, silver: 0.18, gold: 0.02 }, guarantee: null,
+    { id: 'bronze', price: 50, cards: 3, odds: { bronze: 0.8, silver: 0.18, gold: 0.02 }, guarantee: null,
       get name() { return 'Bronze Pack'; }, get blurb() { return tr('3 joueurs · surtout du bronze', '3 players · mostly bronze'); } },
-    { id: 'silver', price: 90, cards: 4, odds: { bronze: 0.45, silver: 0.45, gold: 0.1 }, guarantee: 'silver',
+    { id: 'silver', price: 100, cards: 4, odds: { bronze: 0.45, silver: 0.45, gold: 0.1 }, guarantee: 'silver',
       get name() { return 'Silver Pack'; }, get blurb() { return tr('4 joueurs · 1 argent ou mieux', '4 players · 1 silver or better'); } },
-    { id: 'gold', price: 180, cards: 5, odds: { bronze: 0.15, silver: 0.5, gold: 0.33, icon: 0.02 }, guarantee: 'gold',
+    { id: 'gold', price: 250, cards: 5, odds: { bronze: 0.15, silver: 0.5, gold: 0.33, icon: 0.02 }, guarantee: 'gold',
       get name() { return 'Gold Pack'; }, get blurb() { return tr('5 joueurs · 1 or garanti · chance de légende', '5 players · 1 gold guaranteed · icon chance'); } },
-    { id: 'icon', price: 450, cards: 3, odds: { silver: 0.2, gold: 0.8 }, guarantee: 'icon',
+    { id: 'icon', price: 1000, cards: 3, odds: { silver: 0.2, gold: 0.8 }, guarantee: 'icon',
       get name() { return 'Icon Pack'; }, get blurb() { return tr('3 joueurs · 1 légende garantie', '3 players · 1 icon legend guaranteed'); } },
   ];
   R.DUPE_REFUND = { bronze: 12, silver: 30, gold: 70, icon: 180 };
@@ -91,6 +91,11 @@
       team.players = team.lineup.filter(Boolean).concat(players.filter((c) => !used.has(c.id)));
       team.rating = R.Squad.rating(team.lineup);
       team.chemistry = chem.total;
+    }
+    if (R.ClubId) {   // the name and colours the player gave their club (stadium.js)
+      const c = R.ClubId.get();
+      team.name = R.ClubId.name(); team.short = R.ClubId.short();
+      team.colors = { primary: c.primary, secondary: c.secondary, shorts: '#0A0E1A', socks: c.primary, text: c.secondary };
     }
     return team;
   };

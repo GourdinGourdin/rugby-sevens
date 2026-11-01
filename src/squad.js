@@ -1,6 +1,6 @@
 // My Club squad: the seven starters the player picks (Save.data.squad, card ids by engine slot 0..6) and chemistry.
-// Chemistry per starter (0..3): in position +1 (out of position −1 instead), shares a nation with another starter +1,
-// shares a club with another starter +1. Chemistry nudges the starter's ratings in the match (−2 .. +3 on every stat).
+// Chemistry per starter (0..3): in position +1 (out of position −1 instead), shares a nation with a NEIGHBOUR on the
+// pitch (ADJ) +1, shares a club with a neighbour +1. Chemistry nudges the starter's ratings in the match (−2 .. +3 on every stat).
 // No DOM; loads after data.js (node-loadable).
 (function (root) {
   'use strict';
@@ -18,6 +18,9 @@
     slot('FH', 'DO', ['FH', 'CE']),
     slot('WING', 'AILIER', ['WG', 'FB', 'CE']),
   ];
+  // neighbouring slots on the My Club pitch: front row 2-3-4, half-backs 1 / 5, wings 0 / 6
+  const ADJ = [[2, 3], [3, 4], [2, 1], [3, 1], [3, 5], [4, 5], [1, 5], [1, 0], [5, 6]];
+  const near = (i) => ADJ.filter((p) => p.includes(i)).map((p) => (p[0] === i ? p[1] : p[0]));
   const fits = (slot, card) => !!card && SLOTS[slot].fits.includes(card.pos);
 
   // per-starter chemistry for a lineup of cards (nulls allowed)
@@ -25,8 +28,8 @@
     const per = cards.map((c, i) => {
       if (!c) return 0;
       let ch = fits(i, c) ? 1 : -1;
-      if (cards.some((o, j) => j !== i && o && o.nat === c.nat)) ch++;
-      if (c.teamId && cards.some((o, j) => j !== i && o && o.teamId === c.teamId)) ch++;
+      if (near(i).some((j) => cards[j] && cards[j].nat === c.nat)) ch++;
+      if (c.teamId && near(i).some((j) => cards[j] && cards[j].teamId === c.teamId)) ch++;
       return Math.max(0, ch);
     });
     return { per, total: per.reduce((a, b) => a + b, 0), max: 21 };
@@ -68,5 +71,5 @@
     return Math.round((list.reduce((a, c) => a + c.ovr, 0) + (7 - list.length) * 55) / 7);
   }
 
-  R.Squad = { SLOTS, fits, chemistry, boost, saved, auto, starters, withChem, rating };
+  R.Squad = { SLOTS, ADJ, fits, chemistry, boost, saved, auto, starters, withChem, rating };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

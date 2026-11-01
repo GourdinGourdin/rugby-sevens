@@ -13,194 +13,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const clamp01 = (v) => (v > 1 ? 1 : v < 0 ? 0 : (+v || 0));
 
-  // ---------------------------------------------------------------- music data
-  // Melodies: per bar, a list of [stepInBar, midiNote, lengthInSteps]. 16 steps per bar.
-  function lookup(bars) {
-    const out = new Array(bars.length * 16);
-    bars.forEach((list, b) => list.forEach(([s, m, l]) => { out[b * 16 + s] = [m, l]; }));
-    return out;
-  }
-  const triad = (root, minor) => [root, root + (minor ? 3 : 4), root + 7];
-
-  // MENU: D major anthem, 100 bpm. I V vi IV | I V IV V
-  const MENU_BASS = [38, 45, 47, 43, 38, 45, 43, 45];
-  const MENU_MIN = [0, 0, 1, 0, 0, 0, 0, 0];
-  const MENU_MEL = lookup([
-    [[0, 74, 6], [6, 76, 2], [8, 78, 8]],
-    [[0, 81, 6], [6, 79, 2], [8, 78, 8]],
-    [[0, 78, 4], [4, 81, 4], [8, 79, 4], [12, 78, 4]],
-    [[0, 74, 8], [8, 79, 4], [12, 78, 2], [14, 76, 2]],
-    [[0, 74, 6], [6, 76, 2], [8, 78, 4], [12, 81, 4]],
-    [[0, 85, 8], [8, 83, 4], [12, 81, 4]],
-    [[0, 83, 6], [6, 81, 2], [8, 79, 4], [12, 78, 2], [14, 76, 2]],
-    [[0, 76, 4], [4, 78, 4], [8, 81, 8]]
-  ]);
-
-  // MATCH: A minor groove, 128 bpm. Am F C G | Am F G E
-  const MATCH_BASS = [45, 41, 48, 43, 45, 41, 43, 40];
-  const MATCH_MIN = [1, 0, 0, 0, 1, 0, 0, 0];
-  const MATCH_BASSP = { 0: 0, 3: 0, 6: 12, 8: 0, 10: 0, 12: 0, 14: 12 };
-  const MATCH_MEL = lookup([
-    [[0, 69, 3], [3, 72, 3], [6, 76, 2], [8, 74, 4], [12, 72, 4]],
-    [[0, 69, 3], [3, 72, 3], [6, 77, 2], [8, 76, 4], [12, 72, 4]],
-    [[0, 72, 3], [3, 76, 3], [6, 79, 2], [8, 76, 4], [12, 72, 4]],
-    [[0, 71, 3], [3, 74, 3], [6, 79, 2], [8, 78, 4], [12, 74, 4]],
-    [[0, 69, 3], [3, 72, 3], [6, 76, 2], [8, 74, 4], [12, 76, 2], [14, 77, 2]],
-    [[0, 77, 4], [4, 76, 4], [8, 72, 4], [12, 69, 4]],
-    [[0, 74, 4], [4, 71, 4], [8, 74, 4], [12, 79, 4]],
-    [[0, 76, 3], [3, 80, 3], [6, 83, 2], [8, 80, 8]]
-  ]);
-
-  // PACKS: C major sparkle, 112 bpm. C Am F G | C Em F G7
-  const PACKS_BASS = [48, 45, 41, 43, 48, 40, 41, 43];
-  const PACKS_MIN = [0, 1, 0, 0, 0, 1, 0, 0];
-  const PACKS_ARP = [0, 1, 2, 3, 2, 1, 3, 2, 0, 1, 2, 3, 2, 3, 2, 1];
-  const PACKS_MEL = lookup([
-    [[0, 79, 4], [4, 84, 2], [6, 83, 2], [8, 79, 8]],
-    [[0, 81, 4], [4, 84, 2], [6, 81, 2], [8, 76, 8]],
-    [[0, 77, 4], [4, 81, 2], [6, 84, 2], [8, 81, 4], [12, 77, 4]],
-    [[0, 79, 4], [4, 83, 4], [8, 86, 6], [14, 83, 2]],
-    [[0, 84, 4], [4, 79, 2], [6, 84, 2], [8, 88, 8]],
-    [[0, 83, 4], [4, 79, 2], [6, 76, 2], [8, 79, 8]],
-    [[0, 81, 4], [4, 84, 2], [6, 81, 2], [8, 77, 4], [12, 81, 4]],
-    [[0, 79, 2], [2, 83, 2], [4, 86, 2], [6, 83, 2], [8, 86, 8]]
-  ]);
-
-  // PINT: G major oom-pah, 140 bpm. G C G D7 | G C D7 G
-  const PINT_TUBA = [[43, 50], [48, 43], [43, 50], [50, 45], [43, 50], [48, 43], [50, 45], [43, 50]];
-  const PINT_CH = [[59, 62, 67], [60, 64, 67], [59, 62, 67], [60, 62, 66, 69], [59, 62, 67], [60, 64, 67], [60, 62, 66, 69], [59, 62, 67]];
-  const PINT_MEL = lookup([
-    [[0, 79, 2], [2, 83, 2], [4, 86, 4], [8, 83, 2], [10, 81, 2], [12, 79, 4]],
-    [[0, 76, 2], [2, 79, 2], [4, 84, 4], [8, 79, 4], [12, 76, 4]],
-    [[0, 79, 2], [2, 83, 2], [4, 86, 4], [8, 88, 4], [12, 86, 4]],
-    [[0, 85, 4], [4, 81, 4], [8, 78, 4], [12, 81, 4]],
-    [[0, 79, 2], [2, 83, 2], [4, 86, 4], [8, 83, 2], [10, 81, 2], [12, 79, 4]],
-    [[0, 84, 4], [4, 83, 2], [6, 84, 2], [8, 88, 4], [12, 84, 4]],
-    [[0, 81, 2], [2, 84, 2], [4, 81, 2], [6, 78, 2], [8, 81, 4], [12, 74, 4]],
-    [[0, 79, 2], [2, 83, 2], [4, 86, 2], [6, 83, 2], [8, 79, 8]]
-  ]);
-
-  // calm menu loop (owner 2026-10-29: the old brass/drum menu was grating): soft triangle pads, a sine bass,
-  // a slow plucked arpeggio and a light kick — sine/triangle only, low peaks, so nothing buzzes or clips
-  const CALM_ARP = [0, 7, 12, 16, 19, 16, 12, 7];
-  function calm(bpm, chords, level = 0.55, swing) {
-    return {
-      bpm, bars: 8, level,
-      step(a, out, i, t, sd) {
-        const bar = i >> 4, s = i & 15, [root, q] = chords[(bar >> 1) % 4], minor = q === 'm', bl = 16 * sd;
-        const tt = swing && (s & 1) ? t + sd * 0.25 : t;
-        if (s === 0 && !(bar & 1)) triad(root, minor).forEach((m) => a._pad(out, t, m, bl * 2 * 0.92, 0.035, true));
-        if (s === 0) a._pluck(out, t, root - 12, 0.16, 1.4, true);
-        if (s === 8) a._pluck(out, t, root - 5, 0.1, 0.9, true);
-        if (s % 2 === 0) { const k = (s >> 1) % 8, iv = CALM_ARP[k] === 16 && minor ? 15 : CALM_ARP[k]; a._pluck(out, tt, root + 12 + iv, 0.035, 0.5); }
-        if (bar >= 2 && (s === 0 || s === 8)) a._kick(out, t, 0.12);
-      }
-    };
-  }
-  const TRACKS = {
-    menu: calm(84, [[57, 'm'], [53, 'M'], [48, 'M'], [55, 'M']]),                 // Am F C G
-    packs: calm(92, [[48, 'M'], [57, 'm'], [53, 'M'], [55, 'M']], 0.5),             // C Am F G
-    pint: calm(96, [[50, 'm'], [55, 'M'], [48, 'M'], [57, 'm']], 0.5, true),         // Dm G C Am, a little swing for the pub
-
-    menuOld: {
-      bpm: 100, bars: 8, level: 0.9,
-      step(a, out, i, t, sd) {
-        const bar = i >> 4, s = i & 15, root = MENU_BASS[bar], bl = 16 * sd;
-        // percussion
-        if (s === 0) { a._timp(out, t, root, 0.55); a._kick(out, t, 0.45); }
-        if (s === 8) { a._timp(out, t, root + (bar & 1 ? 7 : 0), 0.35); a._kick(out, t, 0.4); }
-        if (s === 10 && (bar & 1)) a._kick(out, t, 0.25);
-        if (s === 4 || s === 12) { a._snare(out, t, 0.28); if (bar % 4 === 3 && s === 12) a._clap(out, t, 0.15); }
-        if (bar % 4 === 3 && s > 12) a._snare(out, t, 0.12 + (s - 12) * 0.05);
-        if (s % 2 === 0) a._hat(out, t, s % 4 === 2 ? 0.07 : 0.045);
-        if (bar % 4 === 3 && s === 0) a._swell(out, t, bl, 0.2);
-        if (bar % 4 === 0 && s === 0 && bar > 0) a._tom(out, t, 90, 0.3);
-        // bass
-        if (s === 0) a._bass(out, t, root, sd * 7, 0.26);
-        if (s === 8) a._bass(out, t, root, sd * 3, 0.22);
-        if (s === 11) a._bass(out, t, root + 12, sd * 2, 0.16);
-        if (s === 14) a._bass(out, t, root + 7, sd * 2, 0.16);
-        // brass pad: slow swell on the downbeat
-        if (s === 0) {
-          const ch = triad(root + 12, MENU_MIN[bar]);
-          ch.forEach((m) => a._brass(out, t, m, bl * 0.95, 0.045, 0.28));
-        }
-        // lead
-        const n = MENU_MEL[i];
-        if (n) a._brass(out, t, n[0], n[1] * sd * 0.95, 0.12, 0.09);
-      }
-    },
-
-    match: {
-      bpm: 128, bars: 8, level: 0.8,
-      step(a, out, i, t, sd) {
-        const bar = i >> 4, s = i & 15, root = MATCH_BASS[bar], minor = MATCH_MIN[bar];
-        // drums
-        if (s % 4 === 0) a._kick(out, t, 0.5);
-        if (s === 10 && (bar & 1)) a._kick(out, t, 0.3);
-        if (s === 4 || s === 12) a._snare(out, t, 0.3);
-        if (bar === 7 && s >= 12) a._snare(out, t, 0.1 + (s - 12) * 0.05);
-        a._hat(out, t, s % 4 === 2 ? 0.06 : 0.025, s === 14 && (bar & 1));
-        if (bar % 4 === 3 && s === 0) a._swell(out, t, 16 * sd, 0.16);
-        // bass ostinato
-        const bo = MATCH_BASSP[s];
-        if (bo !== undefined) a._bass(out, t, root + bo, sd * 1.7, 0.2);
-        // pad + syncopated stabs
-        const ch = triad(root + 24, minor);
-        if (s === 0) ch.forEach((m) => a._pad(out, t, m, 16 * sd, 0.028));
-        if (s === 6 || s === 14) ch.forEach((m) => a._stab(out, t, m, 0.035));
-        // hook
-        const n = MATCH_MEL[i];
-        if (n) a._lead(out, t, n[0], n[1] * sd, 0.085);
-      }
-    },
-
-    packsOld: {
-      bpm: 112, bars: 8, level: 0.85,
-      step(a, out, i, t, sd) {
-        const bar = i >> 4, s = i & 15, root = PACKS_BASS[bar], minor = PACKS_MIN[bar];
-        const ch = [root + 24, root + 24 + (minor ? 3 : 4), root + 31, root + 36];
-        if (bar === 7) ch[1] = root + 24 + 4; // G7 colour handled by melody
-        // arpeggio
-        a._pluck(out, t, ch[PACKS_ARP[s]], s % 4 === 0 ? 0.075 : 0.04, 0.22);
-        // bass
-        if (s === 0 || s === 6 || s === 10) a._pluck(out, t, root, 0.2, 0.3, true);
-        // percussion
-        if (s === 0) a._kick(out, t, 0.32);
-        if (s === 10 && (bar & 1)) a._kick(out, t, 0.2);
-        if (s === 4 || s === 12) a._clap(out, t, 0.12);
-        if (s % 4 === 2) a._hat(out, t, 0.04);
-        if (s % 2 === 1) a._hat(out, t, 0.012);
-        // pad
-        if (s === 0) triad(root + 12, minor).forEach((m) => a._pad(out, t, m, 16 * sd, 0.02, true));
-        // bells
-        const n = PACKS_MEL[i];
-        if (n) a._bell(out, t, mtof(n[0]), 0.085, Math.min(1.6, 0.5 + n[1] * sd));
-        if (bar === 7 && s === 0) a._noise(out, t, 16 * sd, { ty: 'bandpass', f: 400, f1: 7000, q: 1.5, vel: 0.05, a: 16 * sd * 0.92 });
-      }
-    },
-
-    pintOld: {
-      bpm: 140, bars: 8, level: 0.85,
-      step(a, out, i, t, sd) {
-        const bar = i >> 4, s = i & 15, tuba = PINT_TUBA[bar], ch = PINT_CH[bar];
-        // oom
-        if (s === 0) { a._tuba(out, t, tuba[0], sd * 3, 0.3); a._kick(out, t, 0.4); }
-        if (s === 8) { a._tuba(out, t, tuba[1], sd * 3, 0.28); a._kick(out, t, 0.32); }
-        // pah
-        if (s === 4 || s === 12) {
-          a._snare(out, t, 0.25);
-          ch.forEach((m) => a._accordion(out, t, m, sd * 2.2, 0.05, false));
-        }
-        if (s % 4 === 2) a._hat(out, t, 0.05);
-        if (bar === 7 && s >= 12) a._snare(out, t, 0.1 + (s - 12) * 0.05);
-        if (bar === 3 && s === 14) a._tuba(out, t, tuba[1] - 2, sd * 1.5, 0.2);
-        // tune
-        const n = PINT_MEL[i];
-        if (n) a._accordion(out, t, n[0], n[1] * sd * 0.93, 0.09, true);
-      }
-    }
-  };
+  // music: real tracks streamed by src/ytmusic.js; the instruments below play the stingers and effects
 
   // Stinger note lists: [timeOffset, [midi...], duration, velocity]
   const STING = {
@@ -231,7 +44,7 @@
       this.musicVolume = 0.5;
       this.crowdLevel = 0;
       this.track = null;      // requested track (kept even before init)
-      this.cur = null;        // running track {def,out,next,i}
+      this.cur = null;
       this.fading = [];
       this._last = {};
       this._swellA = 1; this._swellB = 1;
@@ -285,7 +98,7 @@
 
       this._seqTimer = setInterval(() => this._tick(), 25);
       this._crowdTimer = setInterval(() => this._crowdTick(), 300);
-      if (this.track) { const tr = this.track; this.track = null; this.music(tr); }
+      this._ytSync();
     }
 
     makeNoise(sec, pink) {
@@ -315,12 +128,12 @@
       if (!this.ctx) return;
       this.master.gain.cancelScheduledValues(this.ctx.currentTime);
       this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.02);
-      if (!this.muted && this.cur) this.cur.next = this.ctx.currentTime + 0.05;
+      this._ytSync();
     }
 
     setMusicVolume(v) {
       this.musicVolume = clamp01(v);
-      if (this.ctx) this.musicVol.gain.setTargetAtTime(this.musicVolume * 1.1, this.ctx.currentTime, 0.05);
+      if (this.ctx) { this.musicVol.gain.setTargetAtTime(this.musicVolume * 1.1, this.ctx.currentTime, 0.05); this._ytSync(); }
     }
 
     // ------------------------------------------------------------- node helpers
@@ -464,41 +277,52 @@
       o.connect(g); g.connect(out); this._end([o], [o, g]);
       this._noise(out, t, 0.08, { ty: 'lowpass', f: 700, vel: vel * 0.5 });
     }
+    mtof(m) { return mtof(m); }
+    _sub(out, t, m, d, vel) {      // round sine bass with a touch of second harmonic
+      const f = mtof(m);
+      this._note(out, t, { w: ['sine', 'triangle'], dets: [0], f, a: 0.008, d, r: 0.12, vel, lp: [700, 260, 0.08] });
+    }
+    _keys(out, t, m, vel) {        // electric piano: soft FM tine + sine body
+      const f = mtof(m);
+      this._bell(out, t, f, vel * 0.55, 1.1, 1, 0.9);
+      this._note(out, t, { w: ['sine'], dets: [0], f, a: 0.004, d: 0.05, r: 0.9, vel: vel * 0.6 });
+    }
+    _chug(out, t, m, d, vel) {     // muted electric guitar: two detuned saws through a closing low-pass
+      const f = mtof(m);
+      this._note(out, t, { w: ['sawtooth'], dets: [-8, 8], f, a: 0.003, d: Math.max(0.02, d * 0.5), r: 0.06, vel, lp: [2200, 700, 0.04], q: 1.6 });
+    }
+    _horn2(out, t, m, d, vel) {    // soft lead horn: slow attack, gentle filter
+      const f = mtof(m);
+      this._note(out, t, { w: ['sawtooth', 'triangle'], dets: [-4, 4], f, a: 0.05, d: Math.max(0.05, d * 0.85), r: 0.18, vel, lp: [f * 1.5, f * 3.5, 0.08], q: 0.6, vib: [5, 6] });
+    }
+    _flute(out, t, m, d, vel) {    // tin whistle: sine + breath
+      const f = mtof(m + 12);
+      this._note(out, t, { w: ['sine'], dets: [0], f, a: 0.025, d: Math.max(0.05, d * 0.85), r: 0.1, vel, vib: [5.5, 10] });
+      this._noise(out, t, Math.min(0.3, d), { f: f * 1.5, q: 4, vel: vel * 0.25, a: 0.02 });
+    }
+    _shaker(out, t, vel) { this._noise(out, t, 0.06, { ty: 'highpass', f: 5500, q: 0.5, vel, a: 0.02 }); }
+    _rim(out, t, vel) { this._noise(out, t, 0.04, { f: 1700, q: 4, vel }); this._tom(out, t, 420, vel * 0.5); }
+    _tamb(out, t, vel) { this._noise(out, t, 0.12, { ty: 'highpass', f: 6500, q: 1.5, vel, a: 0.004 }); this._ping(t, 5200, vel * 0.3, 0.12); }
+    _crash(out, t, vel) { this._noise(out, t, 1.6, { ty: 'highpass', f: 5000, q: 0.4, vel, a: 0.004 }); }
     _swell(out, t, dur, vel) {
       this._noise(out, t, dur + 1.1, { ty: 'highpass', f: 5000, q: 0.5, vel, a: dur });
     }
 
-    // ------------------------------------------------------------- sequencer
+    // ------------------------------------------------------------- music
+    // music(name): real tracks through Rugby.YTMusic (src/ytmusic.js): 'match' = the match track, 'pint' = the pub,
+    // any other screen name = the menu track, null = silence. Follows setMuted / setMusicVolume.
     music(track) {
-      track = TRACKS[track] ? track : null;
-      if (track === this.track) return;
-      this.track = track;
-      if (!this.ctx) return;
-      const c = this.ctx, now = c.currentTime;
-      if (this.cur) {
-        const old = this.cur; this.cur = null;
-        old.out.gain.cancelScheduledValues(now);
-        old.out.gain.setValueAtTime(old.out.gain.value, now);
-        old.out.gain.linearRampToValueAtTime(0, now + 1);
-        setTimeout(() => { try { old.out.disconnect(); } catch (e) { /* ignore */ } }, 3500);
-      }
-      if (!track) return;
-      const def = TRACKS[track], out = c.createGain();
-      out.gain.setValueAtTime(0, now); out.gain.linearRampToValueAtTime(def.level, now + 1);
-      out.connect(this.crowdDuck);
-      this.cur = { def, out, next: now + 0.08, i: 0 };
+      this.track = track || null;
+      this._ytSync();
     }
-
-    _tick() {
-      const c = this.ctx, cur = this.cur;
-      if (!c || !cur || this.muted) return;
-      if (cur.next < c.currentTime + 0.02) cur.next = c.currentTime + 0.06;
-      const sd = 60 / cur.def.bpm / 4, n = cur.def.bars * 16;
-      while (cur.next < c.currentTime + 0.35) {   // generous lookahead: main-thread jank (3D hub) must not make notes start late and click
-        try { cur.def.step(this, cur.out, cur.i, cur.next, sd); } catch (e) { if (Audio.debug) throw e; }
-        cur.next += sd; cur.i = (cur.i + 1) % n;
-      }
+    _ytSync() {
+      const Y = root.Rugby.YTMusic;
+      if (!Y || !this.ctx) return;   // starts on init(), which runs on the first user gesture (autoplay rules)
+      const T = Y.TRACKS, tr = this.track;
+      Y.setVolume(this.musicVolume * 0.7);
+      Y.play(this.muted || !this.musicVolume || !tr ? null : tr === 'match' ? T.match : tr === 'pint' ? T.pint : T.menu);
     }
+    _tick() { /* the synth sequencer is gone: music is streamed */ }
 
     stinger(name, ev) {
       const list = STING[name];
@@ -509,7 +333,8 @@
       const t0 = now + 0.02, out = this.sfx;
       let end = 0;
       for (const [dt, notes, d, vel] of list) {
-        notes.forEach((m) => this._brass(out, t0 + dt, m, d, vel / 1.6, 0.04));
+        notes.forEach((m, k) => { this._keys(out, t0 + dt + k * 0.006, m, vel * 0.9); this._pad(out, t0 + dt, m, d, vel * 0.22, true); });
+        if (d > 0.9) this._bell(out, t0 + dt, mtof(notes[notes.length - 1] + 12), vel * 0.5, 1.4);
         end = Math.max(end, dt + d);
       }
       if (name === 'try' || name === 'win' || name === 'kickoff') { this._timp(out, t0, 50, 0.5); this._timp(out, t0 + 0.44, 55, 0.4); }
@@ -870,7 +695,7 @@
           this._thud(t + 0.16, 110, 50, 0.3, 0.15);
           break;
         case 'sidestep': this._noise(out, t, 0.12, { f: 1500, f1: 3200, q: 1.8, vel: 0.1, a: 0.03 }); break;
-        case 'switch': this._beep(t, 700, 0.05, 0.05, 'triangle'); this._beep(t + 0.05, 930, 0.06, 0.05, 'triangle'); break;
+        case 'switch': this._noise(out, t, 0.05, { f: 1800, q: 2.5, vel: 0.035 }); this._tom(out, t, 520, 0.035); break;
         case 'try': this.stinger('try', e); break;
         case 'cheer':
           this._roar(1.5, e.team === 1 ? 0.26 : 0.4, 1);
@@ -878,7 +703,10 @@
           this._pulse(0.25);
           break;
         case 'groan': this._roar(1.3, 0.35, -1); this._pulse(0.15); break;
-        case 'menu': this._beep(t, 660, 0.05, 0.06, 'triangle'); this._beep(t + 0.04, 990, 0.05, 0.04, 'triangle'); break;
+        case 'menu':      // soft wooden tick, a little higher on each quick repeat so browsing never drones
+          { const up = this._lastMenu && t - this._lastMenu < 0.4 ? 1.06 : 1; this._lastMenu = t;
+            this._noise(out, t, 0.03, { f: 2400 * up, q: 3, vel: 0.05 }); this._tom(out, t, 640 * up, 0.05); }
+          break;
         case 'fumble':
           this._thud(t, 150, 70, 0.4, 0.12); this._thud(t + 0.1, 130, 65, 0.25, 0.1);
           this._noise(out, t, 0.08, { ty: 'lowpass', f: 900, vel: 0.2 });
@@ -916,8 +744,8 @@
           this._noise(out, t + 0.08, 0.03, { f: 3500, q: 1, vel: 0.12 });
           break;
         case 'coin':
-          this._beep(t, 988, 0.07, 0.07, 'square'); this._beep(t + 0.07, 1319, 0.32, 0.07, 'square');
-          this._ping(t + 0.07, 2638, 0.04, 0.3);
+          this._bell(out, t, mtof(88), 0.05, 0.25, 2.01, 0.6); this._bell(out, t + 0.06, mtof(95), 0.06, 0.6, 2.01, 0.6);
+          this._noise(out, t, 0.02, { ty: 'highpass', f: 6000, vel: 0.04 });
           break;
         case 'pack_shake': {
           for (let k = 0; k < 9; k++) this._noise(out, t + k * 0.055 + rnd(0, 0.02), 0.05, { f: rnd(1500, 3000), q: 2, vel: rnd(0.07, 0.14) });
@@ -935,13 +763,13 @@
         case 'reveal_gold':
           this._swell(out, t, 0.35, 0.1);
           [67, 72, 76, 79, 84, 88].forEach((m, k) => this._bell(out, t + 0.3 + k * 0.06, mtof(m), 0.13, 1.4));
-          [60, 67, 72, 76].forEach((m) => this._brass(out, t + 0.3, m, 0.9, 0.06, 0.03));
+          [60, 67, 72, 76].forEach((m) => this._keys(out, t + 0.3, m, 0.05));
           this._timp(out, t + 0.3, 48, 0.4);
           break;
         case 'reveal_icon': {
           this._noise(out, t, 1.0, { f: 300, f1: 8000, q: 1.5, vel: 0.14, a: 0.95 });
           this._timp(out, t, 43, 0.5); this._timp(out, t + 0.35, 43, 0.5); this._timp(out, t + 0.7, 48, 0.55);
-          [[1.0, [60, 67, 72, 76], 1.6, 0.075], [1.0, [48, 55], 1.6, 0.08]].forEach(([dt, ns, d, v]) => ns.forEach((m) => this._brass(out, t + dt, m, d, v, 0.03)));
+          [60, 67, 72, 76, 79].forEach((m) => { this._keys(out, t + 1.0, m, 0.06); this._pad(out, t + 1.0, m, 1.8, 0.03, true); }); this._sub(out, t + 1.0, 36, 1.4, 0.25);
           [72, 76, 79, 84, 88, 91, 96].forEach((m, k) => this._bell(out, t + 1.0 + k * 0.07, mtof(m), 0.12, 1.8));
           this._swell(out, t + 1.0, 0.1, 0.12);
           this._timp(out, t + 1.0, 48, 0.6); this._kick(out, t + 1.0, 0.5);
@@ -955,8 +783,8 @@
           this._beep(t + 0.13, 1568, 0.2, 0.03, 'triangle');
           break;
         case 'error':
-          this._note(out, t, { w: ['square'], dets: [0], f: 220, a: 0.005, d: 0.12, r: 0.04, vel: 0.14, lp: [900, null] });
-          this._note(out, t + 0.16, { w: ['square'], dets: [0], f: 165, a: 0.005, d: 0.2, r: 0.06, vel: 0.14, lp: [800, null] });
+          this._note(out, t, { w: ['triangle'], dets: [0], f: 196, a: 0.005, d: 0.06, r: 0.1, vel: 0.1, lp: [700, null] });
+          this._note(out, t + 0.09, { w: ['triangle'], dets: [0], f: 147, a: 0.005, d: 0.1, r: 0.15, vel: 0.1, lp: [600, null] });
           break;
         case 'countdown': this._beep(t, 880, 0.14, 0.12); break;
         case 'go':

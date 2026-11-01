@@ -63,52 +63,13 @@
       : t === 'silver' ? `<g transform="rotate(-32 100 150)"><rect x="-120" y="-80" width="440" height="460" filter="${u('t')}" style="mix-blend-mode:overlay" opacity=".9"/></g>`
       : t === 'gold' ? `<rect width="200" height="300" filter="${u('t')}" style="mix-blend-mode:screen" opacity=".55"/>`
       : `<rect width="200" height="300" filter="${u('t')}" opacity=".9"/>`;
-    const players = tr('{n} JOUEURS', '{n} PLAYERS', { n: p.cards });
-    let art = '';
-    if (t === 'bronze') {
-      // aged copper: dark patina in the corners, scratches, rivets, an engraved frame, the shield crest with a ball and a star
-      const shield = 'M100 72L142 85V124C142 153 123 170 100 181C77 170 58 153 58 124V85Z';
-      art = `<rect width="200" height="300" fill="${u('pat')}"/>
-        <g stroke="#ffe2c8" stroke-opacity=".28" stroke-width=".5" fill="none"><path d="M24 58l30 9M140 230l26-14M38 250l12 4M150 60l14-6M60 196l-9 18M168 150l-4 22"/></g>
-        <g filter="${u('e')}" fill="none" stroke="${u('tx')}" stroke-width="2.2"><path d="M16 34H184V266H16Z" stroke-width="1.6"/></g>
-        <g filter="${u('e')}" fill="${u('tx')}">${[[24, 42], [176, 42], [24, 258], [176, 258]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.2"/>`).join('')}</g>
-        <g filter="${u('e2')}"><path d="${shield}" fill="${u('tx')}"/></g>
-        <path d="${shield}" transform="translate(100 126) scale(.84) translate(-100 -126)" fill="none" stroke="${M.dark}" stroke-opacity=".45" stroke-width="1.4"/>
-        <g filter="${u('e')}" transform="rotate(-30 100 120)"><ellipse cx="100" cy="120" rx="26" ry="15.5" fill="${u('ball')}"/>
-          <path d="M76 120H124" stroke="#4a1d08" stroke-opacity=".55" stroke-width="1.1"/><path d="M90 116v8M95 116v8M100 116v8M105 116v8M110 116v8" stroke="#ffe0c4" stroke-width="1.4" stroke-linecap="round"/></g>
-        <path d="${STAR(100, 160, 7.5)}" fill="${u('tx')}" filter="${u('e')}"/>
-        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="226" font-size="38" letter-spacing="2">BRONZE</text><text x="100" y="256" font-size="32" letter-spacing="3">PACK</text></g>`;
-    } else if (t === 'silver' || t === 'gold') {
-      // faceted chrome / gold: big diagonal light planes, a bevelled frame, huge embossed lettering
-      const g = t === 'gold';
-      art = `<g style="mix-blend-mode:screen"><path d="M0 70L200 -30V36L0 150Z" fill="${u('fa')}" opacity="${g ? 0.55 : 0.7}"/><path d="M0 238L200 128V156L0 266Z" fill="${u('fa')}" opacity=".45"/></g>
-        <path d="M118 300L200 196V300Z" fill="#000" opacity=".1"/><path d="M0 0H70L0 60Z" fill="#fff" opacity=".18"/>
-        <g filter="${u('e')}" fill="none" stroke="${u('tx')}" stroke-width="2"><path d="M26 32H174L186 44V256L174 268H26L14 256V44Z"/></g>
-        <path d="M14 44L1 22M186 44L199 22M14 256L1 278M186 256L199 278" stroke="#fff" stroke-opacity=".55" stroke-width="1"/>
-        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="${g ? 150 : 146}" font-size="${g ? 70 : 60}" letter-spacing="2">${g ? 'GOLD' : 'SILVER'}</text><text x="100" y="${g ? 204 : 198}" font-size="${g ? 54 : 50}" letter-spacing="4">PACK</text></g>
-        ${g ? `<g style="mix-blend-mode:screen" fill="none" stroke-linecap="round"><path d="M-6 236C40 214 70 238 112 196S168 120 214 108" stroke="#fff6c8" stroke-width="5" opacity=".55" filter="${u('bl')}"/><path d="M-6 236C40 214 70 238 112 196S168 120 214 108" stroke="#fff" stroke-width="1.1"/>
-          <path d="M-8 96C30 78 54 104 92 70S150 30 210 40" stroke="#fff6c8" stroke-width="4" opacity=".45" filter="${u('bl')}"/><path d="M-8 96C30 78 54 104 92 70S150 30 210 40" stroke="#fff" stroke-width=".8" opacity=".9"/></g>` : ''}`;
-    } else {
-      // icon: marble frame, black centre, gold laurel wreath around a white shield, three stars, ICON PACK
-      const leaves = []; const cx = 100, cy = 126, r = 46;
-      for (let side = -1; side <= 1; side += 2) for (let i = 0; i < 9; i++) {
-        const a = (90 + side * (14 + i * 17)) * Math.PI / 180, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r, rot = (a * 180 / Math.PI) + 90 + side * 28;
-        leaves.push(`<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="3.4" ry="8" transform="rotate(${f1(rot)} ${f1(x)} ${f1(y)})"/>`);
-        const x2 = cx + Math.cos(a) * (r - 9), y2 = cy + Math.sin(a) * (r - 9);
-        if (i < 8) leaves.push(`<ellipse cx="${f1(x2)}" cy="${f1(y2)}" rx="2.6" ry="6.4" transform="rotate(${f1(rot - side * 48)} ${f1(x2)} ${f1(y2)})"/>`);
-      }
-      const shield = 'M100 98L125 105V128C125 145 114 154 100 160C86 154 75 145 75 128V105Z';
-      art = `<rect x="18" y="32" width="164" height="236" rx="7" fill="${u('blk')}"/>
-        <rect x="18" y="32" width="164" height="236" rx="7" fill="none" stroke="${u('tx')}" stroke-width="2.2" filter="${u('e')}"/>
-        <rect x="24" y="38" width="152" height="224" rx="4" fill="none" stroke="#e8c45a" stroke-opacity=".55" stroke-width=".8"/>
-        <circle cx="100" cy="126" r="70" fill="${u('halo')}"/>
-        <g fill="${u('tx')}" filter="${u('e')}"><path d="M100 176c-8 0-16-3-22-8l2-2c6 5 13 7 20 7s14-2 20-7l2 2c-6 5-14 8-22 8z"/>${leaves.join('')}</g>
-        <g fill="${u('tx')}" filter="${u('e')}"><path d="${STAR(80, 72, 5)}"/><path d="${STAR(100, 66, 6.5)}"/><path d="${STAR(120, 72, 5)}"/></g>
-        <g filter="${u('e2')}"><path d="${shield}" fill="#f6f3ec" stroke="${u('tx')}" stroke-width="2.4"/></g>
-        <text x="100" y="138" ${FONT} font-size="22" letter-spacing="1.5" text-anchor="middle" fill="#14110b">ICON</text>
-        <g ${FONT} text-anchor="middle" filter="${u('e2')}" fill="${u('tx')}"><text x="100" y="232" font-size="36" letter-spacing="2.5">ICON PACK</text></g>`;
-    }
-    const engr = t === 'icon' ? '#e8c45a' : M.dark;
+    // illustrated window: a rugby scene per tier (assets/packs/<tier>.jpg) in a bevelled frame, the tier name below
+    const name = { bronze: "BRONZE", silver: "SILVER", gold: "GOLD", icon: "ICON" }[t];
+    const art = `<rect x="22" y="30" width="156" height="222" rx="5" fill="#05070d"/>
+        <image href="assets/packs/${t}.jpg" x="25" y="33" width="150" height="216" preserveAspectRatio="xMidYMid slice" clip-path="inset(0 round 3px)"/>
+        <rect x="25" y="33" width="150" height="216" rx="3" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="1"/>
+        <g filter="${u("e")}" fill="none" stroke="${u("tx")}" stroke-width="2.4"><rect x="21" y="29" width="158" height="224" rx="6"/></g>
+        <g ${FONT} text-anchor="middle" filter="${u("e2")}" fill="${u("tx")}"><text x="100" y="273" font-size="22" letter-spacing="4">${name}</text></g>`;
     return `<svg class="pk-svg" viewBox="0 0 200 300" preserveAspectRatio="none" aria-hidden="true"><defs>
       <clipPath id="${id}c"><path d="${PK_PATH}"/></clipPath>
       <linearGradient id="${id}g" x1="0" y1="0" x2="1" y2="1">${stops(M.body)}</linearGradient>
@@ -127,7 +88,6 @@
         <rect width="200" height="300" fill="${u('g')}"/>${texLayer}
         <rect width="200" height="300" fill="${u('sd')}"/><rect width="200" height="300" fill="${u('sv')}"/>
         ${art}
-        <g ${FONT} text-anchor="middle" font-size="11" letter-spacing="3.2" fill="${engr}" opacity=".75"><text x="100" y="${t === 'bronze' ? 31 : 29}" opacity="${t === 'icon' ? 1 : 0.7}">SEVENS</text><text x="100" y="276.5" font-size="8" letter-spacing="2.6" opacity="${t === 'icon' ? 1 : 0.7}">${players}</text></g>
         <g style="mix-blend-mode:overlay"><rect width="200" height="20" fill="${u('rg')}"/><rect y="280" width="200" height="20" fill="${u('rg')}"/></g>
         <path d="M0 20.5H200M0 279.5H200" stroke="#000" stroke-opacity=".35" stroke-width="1"/><path d="M0 21.6H200M0 278.4H200" stroke="#fff" stroke-opacity=".45" stroke-width=".8"/>
       </g></svg>`;
@@ -181,7 +141,6 @@
         <div class="psr-name">${esc(p.name)}</div>
         <p class="psr-blurb">${esc(p.blurb)}</p>
         <ul class="ps-odds">${odds.map(([r, v]) => `<li class="o-${r}"><span>${ODDS_LABEL[r]}</span><i><u style="--v:${v}"></u></i><b>${Math.round(v * 100)}%</b></li>`).join('')}${p.guarantee === 'icon' ? `<li class="o-icon"><span>${ODDS_LABEL.icon}</span><i><u style="--v:1"></u></i><b>×1</b></li>` : ''}</ul>
-        <p class="ps-guar">${p.guarantee ? (p.guarantee === 'icon' ? tr('Garanti : au moins une légende', 'Guaranteed: at least one icon') : tr('Garanti : au moins un {r} ou mieux', 'Guaranteed: at least one {r} or better', { r: ODDS_LABEL[p.guarantee].toLowerCase() })) : ''}</p>
         <button class="btn ps-buy" data-buy="${p.id}" ${can ? '' : 'data-poor="1"'}>${tr('Ouvrir', 'Open')} <span class="ps-price"><i class="coin"></i>${p.price}</span></button>
       </div>`;
     };
@@ -700,9 +659,12 @@
 
     function recap() {
       const fresh = results.filter((r) => r.isNew).length, refund = results.reduce((a, r) => a + (r.isNew ? 0 : R.DUPE_REFUND[r.card.rarity]), 0);
+      // club income (src/income.js): what each new card adds to the vault, per hour
+      const perH = (c) => (R.Income ? Math.round(R.Income.rateOf(c) * 3600) : 0);
+      const gain = results.reduce((a, r) => a + (r.isNew ? perH(r.card) : 0), 0);
       const canAgain = opts.canAgain && opts.canAgain();
       stage.innerHTML = `<div class="po-recap"><h2>${fresh ? (fresh > 1 ? tr('{n} NOUVEAUX JOUEURS', '{n} NEW PLAYERS', { n: fresh }) : tr('1 NOUVEAU JOUEUR', '1 NEW PLAYER')) : tr('QUE DES DOUBLONS', 'ALL DUPLICATES')}</h2>
-        <p>${tr('{n} cartes', '{n} cards', { n: results.length })}${refund ? tr(' · doublons convertis en <b style="color:var(--accent)">{r} crédits</b>', ' · duplicates converted into <b style="color:var(--accent)">{r} credits</b>', { r: refund }) : ''} · ${tr('clique sur une carte pour la retourner', 'click a card to flip it')}</p>
+        <p>${tr('{n} cartes', '{n} cards', { n: results.length })}${refund ? tr(' · doublons convertis en <b style="color:var(--accent)">{r} crédits</b>', ' · duplicates converted into <b style="color:var(--accent)">{r} credits</b>', { r: refund }) : ''}${gain ? tr(' · revenus du club <b style="color:var(--accent)">+{g} /h</b>', ' · club income <b style="color:var(--accent)">+{g} /h</b>', { g: gain }) : ''} · ${tr('clique sur une carte pour la retourner', 'click a card to flip it')}</p>
         <div class="po-grid">${results.map((r, i) => `<div style="--i:${i}">${R.Cards.html(r.card, r.isNew ? `<div class="badge">${tr('NOUVEAU', 'NEW')}</div>` : `<div class="badge dupe">+${R.DUPE_REFUND[r.card.rarity]} ◉</div>`, { flippable: true })}</div>`).join('')}</div>
         <div class="po-actions">${canAgain ? `<button class="btn" data-go="again">${tr('EN OUVRIR UN AUTRE', 'OPEN ANOTHER')} · ${pack.price}</button>` : ''}<button class="btn alt" data-go="club">${tr('VOIR MON CLUB', 'VIEW MY CLUB')}</button><button class="btn alt" data-go="done">${tr('RETOUR À LA BOUTIQUE', 'BACK TO STORE')}</button></div></div>`;
       stage.querySelector('.po-actions').addEventListener('click', (e) => {

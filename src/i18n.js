@@ -89,6 +89,9 @@
     'club.title': ['MON CLUB', 'MY CLUB'],
     'club.seven': ['LE SEPT DE DÉPART', 'STARTING SEVEN'],
     'club.play': ['JOUER AVEC MON CLUB', 'PLAY WITH MY CLUB'],
+    'club.coll': ['COLLECTION', 'COLLECTION'],
+    'club.stad': ['STADE', 'STADIUM'],
+    'club.ident': ['IDENTITÉ DU CLUB', 'CLUB IDENTITY'],
     'f.all': ['Tous', 'All'], 'f.icon': ['Légendes', 'Icons'], 'f.gold': ['Or', 'Gold'], 'f.silver': ['Argent', 'Silver'], 'f.bronze': ['Bronze', 'Bronze'],
     // challenges
     'chal.title': ['DÉFIS', 'CHALLENGES'],

@@ -31,40 +31,48 @@
     [tr('Couper le son', 'Mute sound'), kb('M'), ''],
   ];
 
+  // folding sections: open state remembered per viewer (Profil, Audio and Match open by default)
+  const FOLD = 'rugby7.stFold';
+  function fold() {
+    let st = {}; try { st = JSON.parse(localStorage.getItem(FOLD) || '{}'); } catch (e) { /* ignore */ }
+    document.querySelectorAll('#settingsBody .st-sec').forEach((d) => {
+      const k = d.dataset.k; d.open = k in st ? st[k] : ['1', '2', '3'].includes(k);
+      d.addEventListener('toggle', () => { st[k] = d.open; try { localStorage.setItem(FOLD, JSON.stringify(st)); } catch (e) { /* ignore */ } });
+    });
+  }
   function build() {
     $('settingsBody').innerHTML = `
-      <div class="st-grid">
-        <section class="cp-panel"><h3>${tr('PROFIL', 'PROFILE')}</h3>
+      <div class="st-list">
+        <details class="st-sec" data-k="1"><summary><h3>${tr('PROFIL &amp; LANGUE', 'PROFILE &amp; LANGUAGE')}</h3><i class="st-chev"></i></summary><div class="st-in">
           ${rowHTML(tr('Pseudo', 'Nickname'), tr('3 à 16 caractères : lettres, chiffres, espace, _ ou -', '3 to 16 characters: letters, digits, space, _ or -'), `<form class="st-nick" id="stNickForm" autocomplete="off"><input id="stNick" type="text" maxlength="16" spellcheck="false" aria-label="${tr('Pseudo', 'Nickname')}"><button class="btn-s" type="submit">${tr('Enregistrer', 'Save')}</button></form>`)}
-        </section>
-        <section class="cp-panel"><h3>${tr('LANGUE', 'LANGUAGE')}</h3>
           ${rowHTML(tr('Langue', 'Language'), tr('Français ou anglais. Le changement est immédiat.', 'French or English. Switches instantly.'), R.I18n.switchHTML())}
-        </section>
-        <section class="cp-panel"><h3>AUDIO</h3>
+        </div></details>
+        <details class="st-sec" data-k="2"><summary><h3>AUDIO</h3><i class="st-chev"></i></summary><div class="st-in">
           ${rowHTML(tr('Son', 'Sound'), tr('Effets, public et musique. Coupé par défaut.', 'Effects, crowd and music. Off by default.'), sw('sound'))}
           ${rowHTML(tr('Volume de la musique', 'Music volume'), '', `<input type="range" id="stVol" min="0" max="1" step="0.05" aria-label="${tr('Volume de la musique', 'Music volume')}">`)}
-        </section>
-        <section class="cp-panel"><h3>${tr('MATCH PAR DÉFAUT', 'MATCH DEFAULTS')}</h3>
+        </div></details>
+        <details class="st-sec" data-k="3"><summary><h3>${tr('MATCH PAR DÉFAUT', 'MATCH DEFAULTS')}</h3><i class="st-chev"></i></summary><div class="st-in">
           ${rowHTML(tr('Difficulté', 'Difficulty'), tr('Utilisée à l’ouverture d’un nouveau match', 'Used when you open a new match'), segHTML('difficulty', [['easy', tr('Facile', 'Easy')], ['normal', 'Normal'], ['hard', tr('Difficile', 'Hard')]]))}
           ${rowHTML(tr('Durée d’une mi-temps', 'Half length'), '', segHTML('halfLength', [['120', '2 min'], ['180', '3 min'], ['300', '5 min']]))}
           ${rowHTML(tr('Vitesse du jeu', 'Game speed'), '', segHTML('timeScale', [['0.6', tr('Lent', 'Slow')], ['0.75', 'Normal'], ['1', tr('Rapide', 'Fast')]]))}
           ${rowHTML(tr('Météo', 'Weather'), tr('Auto : environ un match sur cinq se joue sous la pluie. Un ballon mouillé glisse davantage.', 'Auto: about one match in five is played in the rain. A wet ball is harder to hold.'), segHTML('weather', [['auto', 'Auto'], ['clear', tr('Toujours sec', 'Always dry')], ['rain', tr('Toujours la pluie', 'Always rain')]]))}
           ${rowHTML(tr('Ralentis', 'Instant replays'), tr('Revoir chaque essai', 'Replay every try'), sw('replays'))}
           ${rowHTML(tr('Commentaires', 'Commentary'), tr('Bandeaux de commentaire en direct', 'Live lower-third lines'), sw('commentary'))}
-        </section>
-        <section class="cp-panel"><h3>${tr('CAMÉRA &amp; GRAPHISMES', 'CAMERA &amp; GRAPHICS')}</h3>
+        </div></details>
+        <details class="st-sec" data-k="4"><summary><h3>${tr('CAMÉRA &amp; GRAPHISMES', 'CAMERA &amp; GRAPHICS')}</h3><i class="st-chev"></i></summary><div class="st-in">
           ${rowHTML(tr('Caméra', 'Camera'), tr('Serrée suit l’action, Haute montre plus de terrain', 'Close follows the action, High shows more pitch'), segHTML('camera', [['broadcast', tr('Télé', 'Broadcast')], ['close', tr('Serrée', 'Close')], ['high', tr('Haute', 'High')]]))}
           ${rowHTML(tr('Graphismes', 'Graphics'), tr('Choisis Bas sur les machines lentes', 'Choose Low on slower devices'), segHTML('quality', [['high', tr('Élevé', 'High')], ['low', tr('Bas', 'Low')]]))}
-        </section>
-        <section class="cp-panel"><h3>${tr('DONNÉES', 'DATA')}</h3>
+        </div></details>
+        <details class="st-sec" data-k="5"><summary><h3>${tr('DONNÉES', 'DATA')}</h3><i class="st-chev"></i></summary><div class="st-in">
           ${rowHTML(tr('Réinitialiser la progression', 'Reset progress'), tr('Efface crédits, club, bilan, saison et entraînement. Les réglages sont conservés.', 'Erases credits, your club, record, season and training. Settings are kept.'), '<div id="stReset"></div>')}
-        </section>
-      </div>
-      <section class="cp-panel st-controls"><h3>${tr('COMMANDES', 'CONTROLS')}</h3>
+        </div></details>
+      <details class="st-sec st-controls" data-k="6"><summary><h3>${tr('COMMANDES', 'CONTROLS')}</h3><i class="st-chev"></i></summary><div class="st-in">
         <div class="tbl-wrap"><table class="ctl-table"><thead><tr><th class="l">Action</th><th class="l">${tr('Clavier', 'Keyboard')}</th><th class="l">${tr('Manette', 'Gamepad')}</th></tr></thead><tbody>
         ${CONTROLS().map((c) => `<tr><td class="l">${c[0]}</td><td class="l">${c[1]}</td><td class="l">${c[2] || '<span class="dim">–</span>'}</td></tr>`).join('')}</tbody></table></div>
         <p class="dim">${tr('Sur écran tactile, le stick et les boutons apparaissent pendant les matchs.', 'On touch screens the on-screen stick and buttons appear during matches.')} <button class="link" id="stTrain">${tr('Ouvrir l’entraînement', 'Open Training')}</button></p>
-      </section>`;
+      </div></details>
+      </div>`;
+    fold();
     drawReset();
   }
 

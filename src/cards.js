@@ -150,6 +150,7 @@
           <div class="rc-name" title="${esc(c.name)}">${esc(surname)}</div>
           <div class="rc-stats"><div class="rc-col">${STATS.slice(0, 3).map(cell).join('')}</div><div class="rc-col">${STATS.slice(3).map(cell).join('')}</div></div>
           ${league ? `<div class="rc-lg">${league}</div>` : ''}
+          ${R.Income ? `<div class="rc-inc"><i></i>+${Math.round(R.Income.rateOf(c) * 3600)}/h</div>` : ''}
         </div><div class="rc-glare"></div>${sparks(c, tr)}</div>
         ${opts.flippable ? back : ''}
       </div>${extra}</div>`;

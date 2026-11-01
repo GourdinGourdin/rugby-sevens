@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="src/achievements.css">
 <link rel="stylesheet" href="src/challenges.css">
 <link rel="stylesheet" href="src/hub.css">
+<link rel="stylesheet" href="src/stadium.css">
 <link rel="stylesheet" href="src/online.css">
 <link rel="preload" as="script" href="src/data/athlete.js">
 <link rel="preload" as="script" href="vendor/three.min.js">
@@ -206,12 +207,16 @@
       <div id="lineupList"></div>
       <button class="btn" id="playClub" data-i18n="club.play"></button>
     </aside>
-    <div class="collection">
-      <div class="filters" id="clubFilters">
-        <button data-r="all" class="on" data-i18n="f.all"></button><button data-r="icon" data-i18n="f.icon"></button><button data-r="gold" data-i18n="f.gold"></button><button data-r="silver" data-i18n="f.silver"></button><button data-r="bronze" data-i18n="f.bronze"></button>
-        <span class="count" id="clubCount"></span>
-      </div>
-      <div class="card-grid" id="cardGrid"></div>
+    <div class="club-main">
+      <details class="st-sec club-sec" id="clubColl" data-k="coll"><summary><h3 data-i18n="club.coll"></h3><span class="cs-meta" id="clubCount"></span><i class="st-chev"></i></summary>
+        <div class="st-in collection">
+          <div class="filters" id="clubFilters">
+            <button data-r="all" class="on" data-i18n="f.all"></button><button data-r="icon" data-i18n="f.icon"></button><button data-r="gold" data-i18n="f.gold"></button><button data-r="silver" data-i18n="f.silver"></button><button data-r="bronze" data-i18n="f.bronze"></button>
+          </div>
+          <div class="card-grid" id="cardGrid"></div>
+        </div></details>
+      <details class="st-sec club-sec" id="clubStad" data-k="stad"><summary><h3 data-i18n="club.stad"></h3><span class="cs-meta" id="stadMeta"></span><i class="st-chev"></i></summary><div class="st-in" id="stadBody"></div></details>
+      <details class="st-sec club-sec" id="clubIdent" data-k="ident"><summary><h3 data-i18n="club.ident"></h3><span class="cs-meta" id="identMeta"></span><i class="st-chev"></i></summary><div class="st-in" id="identBody"></div></details>
     </div>
   </div>
 </section>
@@ -358,6 +363,7 @@
 <script defer src="src/save.js"></script>
 <script defer src="src/upgrade.js"></script>
 <script defer src="src/squad.js"></script>
+<script defer src="src/stadium.js"></script>
 <script defer src="src/challenges.js"></script>
 <script defer src="src/data/photos.js"></script>
 <script defer src="src/data/looks.js"></script>
@@ -373,12 +379,14 @@
 <script defer src="src/intro3d.js"></script>
 <script defer src="src/portraits.js"></script>
 <script defer src="src/broadcast.js"></script>
+<script defer src="src/ytmusic.js"></script>
 <script defer src="src/audio.js"></script>
 <script defer src="src/pint.js"></script>
 <script defer src="src/pint-hud.js"></script>
 <script defer src="src/pint3d.js"></script>
 <script defer src="src/ui.js"></script>
 <script defer src="src/daily.js"></script>
+<script defer src="src/income.js"></script>
 <script defer src="src/progress.js"></script>
 <script defer src="src/cup.js"></script>
 <script defer src="src/cupui.js"></script>

@@ -110,7 +110,18 @@
         }
       }
       if (q.band) o.push(`<rect x="${x}" y="${y}" width="${w}" height="5" fill="${q.band}"/>`);
-      if (q.door) o.push(`<rect x="${x + w / 2 - 6}" y="${y + h - 12}" width="12" height="12" fill="#0A0E1A"/>`);
+      if (q.door) o.push(`<rect x="${x + w / 2 - 6}" y="${y + h - 12}" width="12" height="12" fill="#0A0E1A"/><rect x="${x + w / 2 - 9}" y="${y + h - 14}" width="18" height="2.5" fill="#05070D" opacity=".7"/>`);
+      // parapet: a slightly sunk roof inside a rim, plus plant boxes on top
+      o.push(`<polygon points="${pts([[x + 3, y - 1.2], [x + dx + 1.5, y - dy + 1.2], [x + w + dx - 3, y - dy + 1.2], [x + w - 1.5, y - 1.2]])}" fill="${shade(q.roof || shade(c, 1.25), .86)}"/>`);
+      for (let k = 0; k < (q.units || 0); k++) {
+        const ux = x + 6 + dx * .3 + k * Math.min(14, (w - 16) / q.units), uy = y - dy * .55;
+        o.push(`<rect x="${r1(ux)}" y="${r1(uy - 3)}" width="8" height="4" fill="#8E96A3"/><rect x="${r1(ux)}" y="${r1(uy - 4.5)}" width="8" height="1.5" fill="#C9CED6"/><rect x="${r1(ux + 8)}" y="${r1(uy - 4.5)}" width="2" height="5.5" fill="#5E6670"/>`);
+      }
+    };
+    // top-down car: body, roof, front and rear glass (dir 1 = nose down)
+    const car = (x, y, c, dir) => {
+      const ws = dir > 0 ? y + 11 : y + 2, rs = dir > 0 ? y + 2.5 : y + 12.5;
+      o.push(`<rect x="${x + 1}" y="${y + 1.5}" width="11" height="17" rx="3" fill="#000" opacity=".35"/><rect x="${x}" y="${y}" width="11" height="17" rx="3" fill="${c}"/><rect x="${x + 1.5}" y="${ws}" width="8" height="4" rx="1.2" fill="#141A22"/><rect x="${x + 1.5}" y="${rs}" width="8" height="2.5" rx="1" fill="#141A22" opacity=".8"/><rect x="${x + 2}" y="${dir > 0 ? y + 5 : y + 6}" width="7" height="6" rx="1" fill="#fff" opacity=".12"/>`);
     };
     const tree = (x, y, r) => o.push(`<ellipse cx="${x + 3}" cy="${y + r * .8}" rx="${r}" ry="${r * .4}" fill="#000" opacity=".3"/><circle cx="${x}" cy="${y}" r="${r}" fill="#1B3626"/><circle cx="${x - r * .3}" cy="${y - r * .3}" r="${r * .6}" fill="#26503A"/>`);
     // mini rugby pitch (training grounds): stripes, lines and posts
@@ -136,23 +147,32 @@
       <linearGradient id="sdRoof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E4E7EC"/><stop offset="1" stop-color="#8E96A3"/></linearGradient>
       <filter id="sdSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter>
     </defs>`);
-    o.push(`<rect width="${WW}" height="${WH}" fill="url(#sdGround)"/><rect width="${WW}" height="40" fill="url(#sdSky)"/>`);
-    for (let i = 0; i < 34; i++) { const h = 8 + ((i * 47) % 24); o.push(`<rect x="${i * 30}" y="${40 - h}" width="26" height="${h}" fill="#0C1424"/>`); if (night && i % 3 === 0) o.push(`<rect x="${i * 30 + 6}" y="${44 - h}" width="3" height="3" fill="#F2D58E" opacity=".6"/>`); }
+    o.push(`<rect width="${WW}" height="${WH}" fill="url(#sdGround)"/>`);
+    // boulevard along the top: tarmac, kerb, lane dashes, street lamps and traffic
+    o.push(`<rect width="${WW}" height="32" fill="#1B1F25"/><rect y="32" width="${WW}" height="5" fill="#363D46"/><rect y="37" width="${WW}" height="1.5" fill="#0A0E1A" opacity=".6"/><line x1="0" y1="16" x2="${WW}" y2="16" stroke="#C9CED6" stroke-opacity=".4" stroke-dasharray="14 12"/>`);
+    for (let i = 0; i < 13; i++) { const x = 30 + i * 80; o.push(`<rect x="${x}" y="31" width="2" height="5" fill="#8E96A3"/>`); if (night) o.push(`<circle cx="${x + 1}" cy="31" r="12" fill="url(#sdGlow)" opacity=".5"/>`); }
+    for (const [x, d, c] of [[120, 1, '#9AA1AB'], [300, -1, '#4B525C'], [470, 1, '#C9CED6'], [640, -1, '#6E7580'], [860, 1, '#2B2F36']]) {
+      const y = d > 0 ? 20 : 5;
+      o.push(`<rect x="${x}" y="${y}" width="18" height="8" rx="2.5" fill="${c}"/><rect x="${d > 0 ? x + 11 : x + 3}" y="${y + 1.2}" width="4" height="5.6" rx="1" fill="#141A22"/>`);
+    }
     // concourse around the ground
     o.push(`<ellipse cx="500" cy="330" rx="350" ry="214" fill="url(#sdPave)"/>`);
-    for (const [x, y, r] of [[30, 230, 13], [62, 252, 10], [26, 470, 12], [250, 600, 11], [968, 262, 12], [940, 240, 9], [980, 470, 11], [460, 606, 9], [720, 606, 10], [210, 75, 10], [240, 60, 8], [770, 60, 9]]) tree(x, y, r);
+    for (const [x, y, r] of [[30, 230, 13], [62, 252, 10], [26, 470, 12], [226, 606, 10], [968, 262, 12], [940, 240, 9], [980, 470, 11], [460, 606, 9], [720, 606, 10], [210, 75, 10], [240, 60, 8], [770, 60, 9]]) tree(x, y, r);
 
     // FL / FR / NR / NL = pitch corners
-    const FL = [390, 262], FR = [610, 262], NR = [690, 392], NL = [310, 392];
+    // the bowl's pitch is a touch smaller so it sits inside the inner ring
     const arena = L.arena > 0;
+    const [FL, FR, NR, NL] = arena ? [[400, 272], [600, 272], [668, 384], [332, 384]] : [[390, 262], [610, 262], [690, 392], [310, 392]];
 
     if (arena) {
-      // the new stadium: a closed bowl, lit facade, ring roof
-      o.push(`<ellipse cx="500" cy="338" rx="326" ry="190" fill="#000" opacity=".4" filter="url(#sdSoft)"/>`);
-      o.push(`<ellipse cx="500" cy="330" rx="322" ry="186" fill="url(#sdFacade)"/>`);
-      for (let i = 0; i < 4; i++) o.push(`<ellipse cx="500" cy="${330 + i * 2}" rx="${318 - i * 4}" ry="${182 - i * 3}" fill="none" stroke="${sc}" stroke-opacity="${.5 - i * .1}" stroke-width="1.2"/>`);
-      o.push(`<ellipse cx="500" cy="326" rx="290" ry="156" fill="url(#sdStand)"/><ellipse cx="500" cy="326" rx="290" ry="156" fill="url(#sdCrowd)"/><ellipse cx="500" cy="326" rx="290" ry="156" fill="url(#sdSeats)"/>`);
-      o.push(`<ellipse cx="500" cy="327" rx="226" ry="96" fill="#0B1A12"/>`);
+      // the new stadium: a closed bowl, lit facade, stands cut by aisles, ring roof
+      o.push(`<ellipse cx="500" cy="340" rx="334" ry="198" fill="#000" opacity=".4" filter="url(#sdSoft)"/>`);
+      o.push(`<ellipse cx="500" cy="330" rx="330" ry="194" fill="url(#sdFacade)"/>`);
+      for (let i = 0; i < 4; i++) o.push(`<ellipse cx="500" cy="${330 + i * 2}" rx="${326 - i * 4}" ry="${190 - i * 3}" fill="none" stroke="${sc}" stroke-opacity="${.5 - i * .1}" stroke-width="1.2"/>`);
+      o.push(`<ellipse cx="500" cy="326" rx="300" ry="166" fill="url(#sdStand)"/><ellipse cx="500" cy="326" rx="300" ry="166" fill="url(#sdCrowd)"/><ellipse cx="500" cy="326" rx="300" ry="166" fill="url(#sdSeats)"/>`);
+      o.push(`<ellipse cx="500" cy="326" rx="274" ry="138" fill="none" stroke="#05070D" stroke-opacity=".55" stroke-width="3"/>`);
+      for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2 + .13; o.push(`<line x1="${r1(500 + 246 * Math.cos(a))}" y1="${r1(328 + 108 * Math.sin(a))}" x2="${r1(500 + 300 * Math.cos(a))}" y2="${r1(326 + 166 * Math.sin(a))}" stroke="#05070D" stroke-opacity=".5" stroke-width="2.2"/>`); }
+      o.push(`<ellipse cx="500" cy="328" rx="246" ry="108" fill="#0B1A12"/><ellipse cx="500" cy="328" rx="246" ry="108" fill="none" stroke="#05070D" stroke-width="3"/>`);
     } else {
       // main stand (far side): tiers, crowd, VIP glass
       const mh = [0, 30, 50, 70][L.main], mainTop = FL[1] - 8 - mh;
@@ -201,11 +221,12 @@
     const screenAt = (x, y, w) => o.push(`<rect x="${x}" y="${y}" width="${w}" height="${w * .56}" rx="3" fill="#05070D" stroke="#2B2F36" stroke-width="3"/><rect x="${x + 5}" y="${y + 5}" width="${w - 10}" height="${w * .16}" fill="${pc}"/><text x="${x + w / 2}" y="${r1(y + 5 + w * .12)}" text-anchor="middle" fill="${sc}" font-family="Bebas Neue, Inter, sans-serif" font-size="${r1(w * .13)}" letter-spacing=".5">${esc(ClubId.short())}  24 - 7</text><text x="${x + w / 2}" y="${r1(y + w * .45)}" text-anchor="middle" fill="#F4EFE6" font-family="Bebas Neue, Inter, sans-serif" font-size="${r1(w * .16)}" letter-spacing="1">ESSAI !</text>`);
     if (arena) {
       // ring roof with trusses and an LED edge, screens hung under it at both ends
-      o.push(`<path d="M178 330a322 186 0 1 0 644 0a322 186 0 1 0 -644 0ZM262 330a238 116 0 1 1 476 0a238 116 0 1 1 -476 0Z" fill="#DDE2EA" fill-opacity=".34" fill-rule="evenodd"/>`);
-      for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; o.push(`<line x1="${r1(500 + 238 * Math.cos(a))}" y1="${r1(330 + 116 * Math.sin(a))}" x2="${r1(500 + 322 * Math.cos(a))}" y2="${r1(330 + 186 * Math.sin(a))}" stroke="#E8ECF2" stroke-opacity=".45" stroke-width="1.4"/>`); }
-      o.push(`<ellipse cx="500" cy="330" rx="238" ry="116" fill="none" stroke="${sc}" stroke-width="2.5" stroke-opacity=".9"/><ellipse cx="500" cy="330" rx="238" ry="116" fill="none" stroke="#FFF6DC" stroke-width="8" stroke-opacity=".12"/>`);
-      if (L.screen) { screenAt(276, 300, 46); screenAt(678, 300, 46); }
-      o.push(`<rect x="420" y="498" width="160" height="18" rx="3" fill="#05070D"/><text x="500" y="511.5" text-anchor="middle" fill="${sc}" font-family="Bebas Neue, Inter, sans-serif" font-size="14" letter-spacing="2">${esc(ClubId.name().toUpperCase())} ARENA</text>`);
+      o.push(`<path d="M170 330a330 194 0 1 0 660 0a330 194 0 1 0 -660 0ZM238 330a262 122 0 1 1 524 0a262 122 0 1 1 -524 0Z" fill="#DDE2EA" fill-opacity=".3" fill-rule="evenodd"/>`);
+      for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2; o.push(`<line x1="${r1(500 + 262 * Math.cos(a))}" y1="${r1(330 + 122 * Math.sin(a))}" x2="${r1(500 + 330 * Math.cos(a))}" y2="${r1(330 + 194 * Math.sin(a))}" stroke="#E8ECF2" stroke-opacity=".4" stroke-width="1.4"/>`); }
+      o.push(`<ellipse cx="500" cy="330" rx="296" ry="158" fill="none" stroke="#E8ECF2" stroke-opacity=".22" stroke-width="1.2"/><ellipse cx="500" cy="330" rx="262" ry="122" fill="none" stroke="${sc}" stroke-width="2.5" stroke-opacity=".9"/><ellipse cx="500" cy="330" rx="262" ry="122" fill="none" stroke="#FFF6DC" stroke-width="8" stroke-opacity=".12"/>`);
+      if (L.screen) { screenAt(212, 302, 44); screenAt(744, 302, 44); }
+      const an = esc(ClubId.name().toUpperCase()) + ' ARENA', aw = Math.max(150, an.length * 8.2 + 24);
+      o.push(`<rect x="${r1(500 - aw / 2)}" y="498" width="${r1(aw)}" height="18" rx="3" fill="#05070D" stroke="${sc}" stroke-opacity=".35"/><text x="500" y="511.5" text-anchor="middle" fill="${sc}" font-family="Bebas Neue, Inter, sans-serif" font-size="14" letter-spacing="2">${an}</text>`);
     } else {
       // big screen behind the right end, clear of the masts
       if (L.screen) { o.push(`<line x1="726" y1="214" x2="726" y2="252" stroke="#2B2F36" stroke-width="5"/>`); screenAt(686, 168, 80); }
@@ -240,74 +261,106 @@
 
     // training centre (top right): pitch + changing rooms, then gym, then an indoor hall
     if (L.gym) {
-      minipitch([[808, 66], [944, 66], [972, 150], [826, 150]], '#2F8A44', '#287A3B', true);
-      box(812, 176, 50, 20, 12, '#5E6670', { win: [4, 1, 3], band: sc });
-      if (L.gym > 1) box(880, 178, 90, 30, 16, '#3E4651', { win: [7, 2, 4], band: pc });
       if (L.gym > 2) {
-        o.push(`<ellipse cx="764" cy="128" rx="44" ry="8" fill="#000" opacity=".3" filter="url(#sdSoft)"/><rect x="720" y="92" width="86" height="34" fill="#4A525E"/><path d="M720 92q43 -26 86 0z" fill="#9AA2AE"/><path d="M720 92q43 -26 86 0" fill="none" stroke="#C9CED6" stroke-width="1.5"/>`);
-        for (let i = 0; i < 6; i++) o.push(`<rect x="${726 + i * 13}" y="104" width="9" height="12" fill="#9FC2FF" opacity=".55"/>`);
+        // indoor hall: barrel-vault roof with ribs, glazed gable, side wall
+        const hx = 672, hy = 98, hw = 82, hh = 30, dx = 13, dy = 8, arc = [];
+        for (let i = 0; i <= 12; i++) { const t = i / 12; arc.push([hx + hw * t, hy - 18 * Math.sin(Math.PI * t)]); }
+        o.push(`<ellipse cx="${hx + hw / 2 + 8}" cy="${hy + hh + 2}" rx="${hw / 2 + 12}" ry="7" fill="#000" opacity=".35" filter="url(#sdSoft)"/>`);
+        P([[hx + hw, hy], [hx + hw + dx, hy - dy], [hx + hw + dx, hy + hh - dy], [hx + hw, hy + hh]], '#353C46');
+        P(arc.concat(arc.slice().reverse().map(([x, y]) => [x + dx, y - dy])), '#A7AFBA');
+        for (let i = 0; i <= 12; i += 2) o.push(`<line x1="${r1(arc[i][0])}" y1="${r1(arc[i][1])}" x2="${r1(arc[i][0] + dx)}" y2="${r1(arc[i][1] - dy)}" stroke="#7D8592" stroke-width="1"/>`);
+        o.push(`<path d="M${pts(arc).replace(/ /g, 'L')}L${hx + hw},${hy + hh}L${hx},${hy + hh}Z" fill="#4A525E"/>`);
+        for (let i = 0; i < 7; i++) o.push(`<rect x="${hx + 5 + i * 10.8}" y="${hy - (i > 0 && i < 6 ? 8 : 2)}" width="7" height="${hh - 2 + (i > 0 && i < 6 ? 6 : 0)}" fill="#9FC2FF" opacity=".42"/>`);
+        o.push(`<rect x="${hx + hw / 2 - 7}" y="${hy + hh - 12}" width="14" height="12" fill="#0A0E1A"/>`);
       }
-    } else ghost([[808, 66], [944, 66], [972, 150], [826, 150]]);
+      o.push(`<polygon points="764,58 920,58 946,154 780,154" fill="#1E4A2C"/>`);
+      minipitch([[772, 64], [912, 64], [936, 148], [790, 148]], '#2F8A44', '#287A3B', true);
+      for (const [x, y] of [[766, 60], [918, 60], [944, 152], [782, 152]]) o.push(`<rect x="${x - 1}" y="${y - 12}" width="2" height="12" fill="#8E96A3"/><rect x="${x - 3}" y="${y - 14}" width="6" height="3" fill="#E4E7EC"/>`);
+      box(786, 178, 50, 20, 12, '#5E6670', { win: [4, 1, 3], band: sc, units: 1 });
+      if (L.gym > 1) box(850, 180, 92, 30, 16, '#3E4651', { win: [7, 2, 4], band: pc, units: 3 });
+    } else ghost([[764, 58], [920, 58], [946, 154], [780, 154]]);
 
     // hotel (left): a tower, then a second wing
     if (L.hotel) {
-      box(30, 300, 58, 118, 22, '#2E3946', { win: [5, 10, 3], band: sc });
+      box(30, 300, 58, 118, 22, '#2E3946', { win: [5, 10, 3], band: sc, units: 2 });
       o.push(`<rect x="30" y="292" width="58" height="8" fill="#0A0E1A"/><text x="59" y="298.5" text-anchor="middle" fill="${sc}" font-family="Bebas Neue, Inter, sans-serif" font-size="7" letter-spacing="1">HOTEL</text>`);
-      if (L.hotel > 1) box(98, 372, 52, 46, 16, '#3A4552', { win: [4, 3, 3] });
+      o.push(`<rect x="44" y="412" width="30" height="4" fill="#C9CED6"/><rect x="52" y="406" width="14" height="12" fill="#F2D58E" opacity=".85"/>`);
+      if (L.hotel > 1) box(98, 372, 52, 46, 16, '#3A4552', { win: [4, 3, 3], units: 2 });
     } else ghostR(30, 290, 120, 128);
 
     // academy (right): artificial pitch and boarding house
     if (L.academy) {
-      minipitch([[880, 290], [972, 290], [988, 352], [892, 352]], '#2A6E8A', '#246079', true);
-      box(890, 384, 56, 28, 14, '#4C4A44', { win: [5, 2, 3], band: pc });
-      if (L.academy > 1) box(952, 392, 38, 22, 10, '#3E3C37', { win: [3, 1, 2] });
-    } else ghost([[880, 290], [972, 290], [990, 414], [886, 414]]);
+      o.push(`<polygon points="844,279 948,279 966,351 854,351" fill="#1B3A48"/>`);
+      minipitch([[850, 284], [942, 284], [958, 346], [862, 346]], '#2A6E8A', '#246079', true);
+      box(858, 380, 56, 28, 14, '#4C4A44', { win: [5, 2, 3], band: pc, units: 2 });
+      if (L.academy > 1) box(922, 388, 38, 22, 10, '#3E3C37', { win: [3, 1, 2], units: 1 });
+    } else ghost([[850, 284], [942, 284], [966, 412], [856, 412]]);
 
     // shop (bottom left)
     if (L.shop) {
       const w = L.shop > 1 ? 110 : 72;
-      box(54, 520, w, 38, 16, '#3A424D', { roof: '#555E6A' });
+      box(54, 520, w, 38, 16, '#3A424D', { roof: '#555E6A', units: L.shop > 1 ? 2 : 1 });
       o.push(`<rect x="58" y="530" width="${w - 8}" height="22" fill="#E9D7A8" opacity=".75"/>`);
       for (let i = 0; i < Math.floor((w - 12) / 14); i++) o.push(`<path d="M${64 + i * 14} 535h7l2 2.5-2 1v8h-7v-8l-2-1z" fill="${i % 2 ? sc : pc}"/>`);
       o.push(`<rect x="54" y="520" width="${w}" height="7" fill="${pc}"/><rect x="${54 + w / 2 - 16}" y="521.5" width="32" height="4" fill="${sc}"/>`);
     } else ghostR(54, 504, 120, 56);
 
-    // fan zone (bottom, left of the plaza): food trucks, stage, string lights
+    // fan zone (bottom, left of the plaza): food trucks, gazebos, festoon on poles, then a stage
     if (L.fanzone) {
-      for (let i = 0; i < (L.fanzone > 1 ? 4 : 2); i++) { box(250 + i * 38, 548, 28, 14, 8, ['#8A929E', '#5E6670', '#9AA2AE', '#4A525E'][i]); o.push(`<rect x="${254 + i * 38}" y="551" width="20" height="5" fill="#F2D58E" opacity=".8"/>`); }
-      o.push(`<path d="M246 538q40 10 80 0t80 0" fill="none" stroke="#F4EFE6" stroke-opacity=".25"/>`);
-      for (let i = 0; i < 10; i++) o.push(`<circle cx="${250 + i * 16}" cy="${540 + (i % 2) * 3}" r="1.4" fill="#FFE7A0"/>`);
-      if (L.fanzone > 1) box(270, 580, 70, 14, 14, '#2B2F36', { band: sc });
-    } else ghostR(246, 532, 160, 64);
-
-    // statue on the plaza
-    if (L.statue) o.push(`<g transform="translate(0 42)"><ellipse cx="500" cy="534" rx="30" ry="4" fill="#000" opacity=".35"/><rect x="478" y="520" width="44" height="12" fill="#6E7682"/><rect x="478" y="520" width="44" height="2" fill="#9AA2AE"/><rect x="485" y="510" width="30" height="10" fill="#8A929E"/><rect x="485" y="510" width="30" height="2" fill="#B5BCC6"/><path d="M500 468c4 0 7 3 7 7l-1 5 7 6-2 16h-4l-2-11-3 11h-4l-2-11-2 11h-4l2-16 6-6-1-5c0-4 3-7 6-7z" fill="#8C6A2E"/><path d="M500 468c4 0 7 3 7 7l-1 5 7 6-2 16h-2l1-16-6-6 1-5c0-4-2-7-5-7z" fill="#B88C42"/></g>`);
-    else ghostR(478, 512, 44, 62);
-
-    // clubhouse (bottom right of the plaza)
-    if (L.bar) box(590, 528, L.bar > 1 ? 96 : 66, 32, 14, '#4A3A30', { win: [L.bar > 1 ? 6 : 4, 1, 4], door: true, roof: '#2E2520' });
-    else ghostR(590, 514, 110, 46);
-
-    // car park (far bottom right): plain tarmac, painted bays, grey cars
-    if (L.parking) {
-      P([[760, 486], [994, 486], [994, 600], [744, 600]], '#22272D');
-      for (let row = 0; row < 3; row++) {
-        const y = 494 + row * 36;
-        for (let i = 0; i <= 12; i++) o.push(`<line x1="${764 + i * 18}" y1="${y}" x2="${762 + i * 18}" y2="${y + 22}" stroke="#D8DDE3" stroke-opacity=".5" stroke-width="1"/>`);
-        for (let i = 0; i < 12; i++) if ((i * 5 + row * 3) % 7 < 4) {
-          const x = 766 + i * 18, c = ['#6E7580', '#9AA1AB', '#4B525C', '#B8BEC6', '#5E6570'][(i + row) % 5];
-          o.push(`<rect x="${x}" y="${y + 3}" width="12" height="17" rx="3" fill="${c}"/><rect x="${x + 2}" y="${y + 6}" width="8" height="4" rx="1" fill="#1E2630" opacity=".75"/><rect x="${x + 2}" y="${y + 13}" width="8" height="3" rx="1" fill="#1E2630" opacity=".5"/>`);
-        }
+      o.push(`<rect x="246" y="540" width="166" height="56" rx="4" fill="url(#sdPave)" opacity=".8"/>`);
+      o.push(`<line x1="250" y1="574" x2="250" y2="542" stroke="#8E96A3" stroke-width="1.5"/><line x1="408" y1="574" x2="408" y2="542" stroke="#8E96A3" stroke-width="1.5"/><path d="M250 543q40 9 79 0t79 0" fill="none" stroke="#F4EFE6" stroke-opacity=".3"/>`);
+      for (let i = 0; i < 11; i++) { const t = i / 10, x = 250 + t * 158, s = Math.sin((t * 2 % 1) * Math.PI); o.push(`<circle cx="${r1(x)}" cy="${r1(543 + s * 4.5)}" r="1.4" fill="#FFE7A0"/>`); }
+      const truck = (x, c) => { box(x, 558, 32, 14, 8, c, { roof: '#C9CED6' }); o.push(`<rect x="${x + 5}" y="561" width="20" height="5" fill="#F2D58E" opacity=".85"/><rect x="${x + 4}" y="566" width="22" height="1.5" fill="#E4E7EC"/><circle cx="${x + 6}" cy="572.5" r="2" fill="#0A0E1A"/><circle cx="${x + 26}" cy="572.5" r="2" fill="#0A0E1A"/>`); };
+      const tent = (x, y, c) => {
+        const ax = x + 14, ay = y - 10;
+        o.push(`<rect x="${x}" y="${y}" width="22" height="9" fill="#D9DDE3"/><rect x="${x + 3}" y="${y + 2}" width="16" height="7" fill="#2B2F36"/><polygon points="${x + 22},${y} ${x + 28},${y - 4} ${x + 28},${y + 5} ${x + 22},${y + 9}" fill="#9AA2AE"/>`);
+        o.push(`<polygon points="${x},${y} ${x + 22},${y} ${ax},${ay}" fill="${c}"/><polygon points="${x + 22},${y} ${x + 28},${y - 4} ${ax},${ay}" fill="${shade(c, .7)}"/>`);
+      };
+      truck(256, '#8A929E'); truck(296, '#5E6670');
+      tent(336, 558, sc); tent(370, 558, '#E8ECF2');
+      if (L.fanzone > 1) {
+        box(276, 582, 76, 10, 12, '#2B2F36', { band: sc });
+        o.push(`<g stroke="#8E96A3" stroke-width="1.5"><line x1="278" y1="582" x2="278" y2="576"/><line x1="350" y1="582" x2="350" y2="576"/><line x1="277" y1="576" x2="351" y2="576"/></g>`);
+        tent(376, 584, pc);
       }
-    } else ghost([[760, 486], [994, 486], [994, 600], [744, 600]]);
+    } else ghostR(246, 540, 166, 56);
 
-    // tram line along the bottom edge, with a stop and a tram
+    // statue (left plaza, clear of the bowl and its name board)
+    if (L.statue) o.push(`<ellipse cx="215" cy="532" rx="36" ry="9" fill="url(#sdPave)"/><g transform="translate(-285 -2)"><ellipse cx="500" cy="534" rx="30" ry="4" fill="#000" opacity=".35"/><rect x="478" y="520" width="44" height="12" fill="#6E7682"/><rect x="478" y="520" width="44" height="2" fill="#9AA2AE"/><rect x="485" y="510" width="30" height="10" fill="#8A929E"/><rect x="485" y="510" width="30" height="2" fill="#B5BCC6"/><path d="M500 468c4 0 7 3 7 7l-1 5 7 6-2 16h-4l-2-11-3 11h-4l-2-11-2 11h-4l2-16 6-6-1-5c0-4 3-7 6-7z" fill="#8C6A2E"/><path d="M500 468c4 0 7 3 7 7l-1 5 7 6-2 16h-2l1-16-6-6 1-5c0-4-2-7-5-7z" fill="#B88C42"/></g>`);
+    else ghostR(193, 466, 44, 66);
+
+    // clubhouse (bottom right of the plaza) with its terrace
+    if (L.bar) {
+      const w = L.bar > 1 ? 96 : 66;
+      box(590, 528, w, 30, 14, '#4A3A30', { win: [L.bar > 1 ? 6 : 4, 1, 4], door: true, roof: '#2E2520', units: L.bar > 1 ? 2 : 1 });
+      // terrace: paving, a striped awning over the front, small tables with benches
+      o.push(`<rect x="588" y="558" width="${w + 4}" height="14" fill="url(#sdPave)"/><polygon points="590,548 ${590 + w},548 ${592 + w},556 588,556" fill="#2B2F36"/>`);
+      for (let i = 0; i < w / 8; i++) o.push(`<polygon points="${590 + i * 8},548 ${594 + i * 8},548 ${594.2 + i * 8},556 ${590.2 + i * 8},556" fill="${sc}" opacity=".8"/>`);
+      for (let i = 0; i < Math.floor(w / 22); i++) o.push(`<rect x="${596 + i * 22}" y="562" width="10" height="6" fill="#8C6A2E"/><rect x="${596 + i * 22}" y="560" width="10" height="1.2" fill="#5E4A2A"/><rect x="${596 + i * 22}" y="569" width="10" height="1.2" fill="#5E4A2A"/>`);
+    } else ghostR(590, 514, 110, 58);
+
+    // car park (bottom right): plain tarmac, painted bays, grey cars, lamp posts
+    if (L.parking) {
+      P([[764, 488], [980, 488], [980, 598], [750, 598]], '#23282E', 'stroke="#3A414B" stroke-width="2"');
+      const rows = [[494, 1], [530, -1], [551, 1]];
+      o.push(`<line x1="770" y1="550.5" x2="974" y2="550.5" stroke="#D8DDE3" stroke-opacity=".45"/>`);
+      rows.forEach(([y, d], row) => {
+        for (let i = 0; i <= 12; i++) o.push(`<line x1="${770 + i * 16}" y1="${y}" x2="${770 + i * 16}" y2="${y + 20}" stroke="#D8DDE3" stroke-opacity=".45"/>`);
+        for (let i = 0; i < 12; i++) if ((i * 5 + row * 3) % 7 < 5) car(772.5 + i * 16, y + 1.5, ['#6E7580', '#9AA1AB', '#2B2F36', '#C9CED6', '#4B525C', '#E4E7EC'][(i * 3 + row) % 6], d);
+      });
+      for (const [x, y] of [[820, 522], [920, 522], [820, 585], [920, 585]]) { if (night) o.push(`<circle cx="${x}" cy="${y}" r="14" fill="url(#sdGlow)" opacity=".45"/>`); o.push(`<circle cx="${x}" cy="${y}" r="2" fill="#C9CED6"/>`); }
+    } else ghost([[764, 488], [980, 488], [980, 598], [750, 598]]);
+
+    // tram line along the bottom edge, with a stop and a two-car tram
     if (L.tram) {
-      o.push(`<rect y="604" width="${WW}" height="10" fill="#1A1F25"/><line x1="0" y1="607" x2="${WW}" y2="607" stroke="#8A929E" stroke-width="1"/><line x1="0" y1="611" x2="${WW}" y2="611" stroke="#8A929E" stroke-width="1"/>`);
-      o.push(`<rect x="430" y="594" width="140" height="8" fill="#3A414B"/><rect x="440" y="584" width="120" height="3" fill="#C9CED6"/><line x1="444" y1="587" x2="444" y2="594" stroke="#C9CED6"/><line x1="556" y1="587" x2="556" y2="594" stroke="#C9CED6"/>`);
-      o.push(`<rect x="590" y="596" width="150" height="14" rx="4" fill="#E8ECF2"/><rect x="590" y="604" width="150" height="3" fill="${pc}"/>`);
-      for (let i = 0; i < 10; i++) o.push(`<rect x="${596 + i * 14}" y="598" width="10" height="5" rx="1" fill="#1E2A3A"/>`);
-    } else ghostR(430, 594, 140, 16);
+      o.push(`<rect y="603" width="${WW}" height="11" fill="#1A1F25"/><line x1="0" y1="606.5" x2="${WW}" y2="606.5" stroke="#8A929E" stroke-width="1"/><line x1="0" y1="611" x2="${WW}" y2="611" stroke="#8A929E" stroke-width="1"/><line x1="0" y1="602" x2="${WW}" y2="602" stroke="#5E6670" stroke-width=".8" stroke-dasharray="1 40"/>`);
+      o.push(`<rect x="430" y="592" width="140" height="10" fill="#3A414B"/><rect x="430" y="592" width="140" height="1.5" fill="#E8B64C" opacity=".7"/><rect x="452" y="582" width="96" height="4" fill="#C9CED6" opacity=".8"/><rect x="452" y="586" width="96" height="6" fill="#9FC2FF" opacity=".25"/>`);
+      for (const x of [590, 668]) {
+        o.push(`<rect x="${x}" y="597" width="74" height="13" rx="4" fill="#E8ECF2"/><rect x="${x}" y="605" width="74" height="2.5" fill="${pc}"/>`);
+        for (let i = 0; i < 6; i++) o.push(`<rect x="${x + 5 + i * 11.2}" y="599" width="8" height="4.5" rx="1" fill="#1E2A3A"/>`);
+      }
+      o.push(`<rect x="664" y="599" width="4" height="9" fill="#5E6670"/>`);
+    } else ghostR(430, 592, 140, 18);
 
     return `<svg class="sd-svg" viewBox="${vb()}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${tr('Ton stade', 'Your ground')}">${o.join('')}</svg>`;
   }
@@ -339,7 +392,7 @@
       else if (lock) act = `<span class="sd-lock">${tr('Requiert {f} niv. {n}', 'Needs {f} lv {n}', { f: FEATURES.find((x) => x.id === lock).name, n: f.req[lock] })}</span>`;
       else act = `<button class="sd-buy" data-sd-buy="${f.id}" ${credits < cost ? 'disabled' : ''}><i class="coin"></i>${cost.toLocaleString(lang())}</button>`;
       return `<li class="${n ? 'own' : ''}${!cost ? ' max' : ''}${lock ? ' locked' : ''}"><span class="sd-ic"><svg viewBox="0 0 24 24">${ICON[f.id] || ''}</svg></span>
-        <div class="sd-n"><b>${f.name}</b><small>${f.desc}</small><span class="sd-pips">${pips}<em>${cost ? tr('Niv. {n} : {b} revenus', 'Lv {n}: {b} income', { n: n + 1, b: pct(nb) }) : tr('Niveau max', 'Max level')}</em></span></div>${act}</li>`;
+        <div class="sd-n"><b>${f.name}</b><small title="${esc(f.desc)}">${f.desc}</small><span class="sd-pips">${pips}<em>${cost ? tr('Niv. {n} : {b} revenus', 'Lv {n}: {b} income', { n: n + 1, b: pct(nb) }) : tr('Niveau max', 'Max level')}</em></span></div>${act}</li>`;
     }).join('');
     return `<div class="sd-wrap"><div class="sd-view">${svg()}<div class="sd-zoom"><button type="button" data-sd-z="in" aria-label="Zoom +">+</button><button type="button" data-sd-z="out" aria-label="Zoom −">−</button><button type="button" data-sd-z="fit" aria-label="${tr('Vue d’ensemble', 'Whole map')}"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div><span class="sd-hint">${tr('Molette pour zoomer · glisser pour se déplacer', 'Scroll to zoom · drag to move')}</span></div>
       <div class="sd-stats"><div><small>${tr('Capacité', 'Capacity')}</small><b>${Stadium.seats().toLocaleString(lang())}</b></div><div><small>${tr('Bonus revenus', 'Income bonus')}</small><b>${pct(Stadium.bonus())}</b></div><div><small>${tr('Chantiers', 'Built')}</small><b>${Stadium.built()}<em>/${Stadium.total()}</em></b></div></div></div>

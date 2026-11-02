@@ -55,14 +55,16 @@
 .sd-zoom button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(244, 239, 230, .14); background: rgba(5, 7, 13, .75); color: #F4EFE6; font: 600 18px/1 Inter, sans-serif; cursor: pointer; display: grid; place-items: center; backdrop-filter: blur(6px); }
 .sd-zoom button:hover { background: rgba(5, 7, 13, .95); }
 .sd-zoom svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.sd-hint { position: absolute; left: 12px; top: 12px; font: 600 11px/1 Inter, sans-serif; color: rgba(244, 239, 230, .5); pointer-events: none; }
+.sd-hint { position: absolute; left: 10px; top: 10px; padding: 6px 10px; border-radius: 8px; background: rgba(5, 7, 13, .72); backdrop-filter: blur(6px); font: 600 11px/1 Inter, sans-serif; color: rgba(244, 239, 230, .7); pointer-events: none; }
 .sd-stats { display: flex; gap: 8px; }
 .sd-stats > div { flex: 1; border-radius: 10px; background: rgba(244, 239, 230, .05); padding: 10px 12px; display: flex; flex-direction: column; justify-content: center; }
 .sd-stats small { font: 800 9.5px/1 Inter, sans-serif; letter-spacing: .18em; text-transform: uppercase; color: rgba(244, 239, 230, .5); }
 .sd-stats b { margin-top: 6px; font: 700 22px/1 Inter, sans-serif; color: #F4EFE6; }
 .sd-stats b em { font-style: normal; font-size: 13px; color: rgba(244, 239, 230, .5); }
-.sd-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-.sd-list li { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: rgba(244, 239, 230, .04); border: 1px solid rgba(244, 239, 230, .06); transition: background .15s; }
+/* upgrades: two rows on screen, the rest scrolls inside so the map stays in view */
+.sd-list { list-style: none; margin: 14px 0 0; padding: 0 6px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); grid-auto-rows: 76px; gap: 8px;
+  max-height: 160px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(244, 239, 230, .25) transparent; }
+.sd-list li { box-sizing: border-box; height: 76px; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: rgba(244, 239, 230, .04); border: 1px solid rgba(244, 239, 230, .06); transition: background .15s; }
 .sd-list li:hover { background: rgba(244, 239, 230, .07); }
 .sd-list li.own .sd-ic { background: rgba(232, 182, 76, .14); color: #E8B64C; }
 .sd-list li.locked { opacity: .55; }
@@ -70,6 +72,7 @@
 .sd-ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .sd-n { flex: 1; min-width: 0; }
 .sd-n b { display: block; font: 700 13.5px/1.2 Inter, sans-serif; color: #F4EFE6; }
+.sd-n b, .sd-n small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sd-n small { display: block; margin-top: 2px; font: 500 11.5px/1.3 Inter, sans-serif; color: rgba(244, 239, 230, .5); }
 .sd-pips { display: flex; align-items: center; gap: 3px; margin-top: 7px; }
 .sd-pips i { width: 14px; height: 4px; border-radius: 2px; background: rgba(244, 239, 230, .15); }

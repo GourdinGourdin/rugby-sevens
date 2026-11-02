@@ -38,7 +38,7 @@
       get name() { return 'Silver Pack'; }, get blurb() { return tr('4 joueurs · 1 argent ou mieux', '4 players · 1 silver or better'); } },
     { id: 'gold', price: 250, cards: 5, odds: { bronze: 0.15, silver: 0.5, gold: 0.33, icon: 0.02 }, guarantee: 'gold',
       get name() { return 'Gold Pack'; }, get blurb() { return tr('5 joueurs · 1 or garanti · chance de légende', '5 players · 1 gold guaranteed · icon chance'); } },
-    { id: 'icon', price: 1000, cards: 3, odds: { silver: 0.2, gold: 0.8 }, guarantee: 'icon',
+    { id: 'icon', price: 500, cards: 3, odds: { silver: 0.2, gold: 0.8 }, guarantee: 'icon',
       get name() { return 'Icon Pack'; }, get blurb() { return tr('3 joueurs · 1 légende garantie', '3 players · 1 icon legend guaranteed'); } },
   ];
   R.DUPE_REFUND = { bronze: 12, silver: 30, gold: 70, icon: 180 };

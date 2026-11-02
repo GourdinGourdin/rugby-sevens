@@ -1,11 +1,13 @@
-// CLUB INCOME: every card owned earns credits per second by tier: bronze 10/h, silver 20/h, gold 40/h, icon 100/h. Earnings pile up in the club vault, also while the game is closed, up to
-// CAP_H hours of income; the hub panel ticks live and COLLECT pays the vault into the credits.
+// CLUB INCOME: every card owned earns credits per second by tier: bronze 10/h, silver 20/h, gold 40/h, icon 100/h. Earnings pile up in the club vault at the full rate while the game is open and
+// on screen, at AWAY (10 %) while it is closed, hidden or asleep, up to CAP_H hours of full income; the hub panel ticks live and COLLECT pays the vault into the credits.
 // State: Save.data.income = { last: ms, bank: credits not yet collected }. Node-loadable for the rate maths.
 (function (root) {
   'use strict';
   const R = root.Rugby = root.Rugby || {};
   const CAP_H = 4;            // the vault fills up after this many hours of income
   const PER_H = { bronze: 10, silver: 20, gold: 40, icon: 100 };   // credits per hour per card, by tier
+  const GAP = 30e3;           // a longer gap since the last tick means the player was away
+  const AWAY = 0.1;           // share of the rate earned while away (closed, hidden tab, asleep)
 
   // credits per second for one card (duplicates earn nothing more: they are refunded)
   function rateOf(card) {
@@ -25,10 +27,12 @@
     return d.income;
   };
   // move the time since the last settle into the bank at the rate held until now, capped
-  let held = null;
+  let held = null, away = false;
+  // full-rate seconds since the last settle: all of it on screen, AWAY of it across a gap or while hidden; never negative
+  const live = (s, now) => { const g = Math.min(now - (s.last || now), 30 * 864e5); return g <= 0 ? 0 : (!away && g <= GAP ? g : g * AWAY) / 1000; };
   function settle() {
     const s = st(), now = Date.now(), r = held == null ? rate() : held;
-    const dt = Math.max(0, Math.min(now - (s.last || now), 30 * 864e5)) / 1000;   // a clock set back never takes anything away
+    const dt = live(s, now);
     s.bank = Math.min(Math.max(s.bank || 0, 0) + r * dt, Math.max(capOf(r), s.bank || 0));
     s.last = now;
     held = rate();
@@ -39,8 +43,8 @@
   const fmtRate = (r) => (r >= 10 ? r.toFixed(1) : r >= 1 ? r.toFixed(2) : r.toFixed(3)).replace('.', R.I18n && R.I18n.lang === 'fr' ? ',' : '.');
 
   R.Income = {
-    CAP_H, rateOf, rate, fmtRate,
-    get pending() { if (!R.Save) return 0; const s = st(), r = held == null ? rate() : held; return Math.min(Math.max(capOf(r), s.bank || 0), (s.bank || 0) + r * Math.max(0, Date.now() - (s.last || Date.now())) / 1000); },
+    CAP_H, AWAY, rateOf, rate, fmtRate,
+    get pending() { if (!R.Save) return 0; const s = st(), r = held == null ? rate() : held; return Math.min(Math.max(capOf(r), s.bank || 0), (s.bank || 0) + r * live(s, Date.now())); },
     get cap() { return capOf(held == null ? rate() : held); },
     collect() {
       const s = settle(), n = Math.floor(s.bank);
@@ -50,6 +54,9 @@
       return n;
     },
     settle,
+    // the page went off screen / came back: bank the time so far, then count at the away rate until it is back
+    pause() { settle(); away = true; },
+    resume() { settle(); away = false; },
   };
 
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = R.Income; return; }
@@ -113,7 +120,8 @@
   };
   function boot() {
     if (!R.Save) return;
-    settle();
+    settle();   // time since the last visit is a gap: it earns at the away rate
+    if (document.hidden) R.Income.pause();
     persist();
     mount();
     // the owned set or card levels change the rate: bank what was earned at the old rate first
@@ -127,7 +135,12 @@
     setInterval(() => { if (!document.hidden) draw(); }, 250);
     // keep the stored timestamp fresh so a reload never double counts
     setInterval(() => { settle(); persist(); }, 15000);
-    addEventListener('pagehide', () => { settle(); persist(); });
+    addEventListener('pagehide', () => { R.Income.pause(); persist(); });
+    addEventListener('pageshow', () => { if (!document.hidden) { R.Income.resume(); persist(); shown = -1; draw(); } });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) R.Income.pause(); else { R.Income.resume(); shown = -1; draw(); }
+      persist();
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })(typeof window !== 'undefined' ? window : globalThis);
